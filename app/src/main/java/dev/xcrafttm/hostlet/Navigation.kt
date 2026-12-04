@@ -7,11 +7,15 @@ import androidx.navigation.compose.rememberNavController
 import dev.xcrafttm.hostlet.ui.create.CreateServerScreen
 import dev.xcrafttm.hostlet.ui.detail.ServerDetailScreen
 import dev.xcrafttm.hostlet.ui.servers.ServersScreen
+import dev.xcrafttm.hostlet.ui.settings.PropertiesScreen
+import dev.xcrafttm.hostlet.ui.settings.ServerSettingsScreen
 import kotlinx.serialization.Serializable
 
 @Serializable object ServersRoute
 @Serializable object CreateRoute
 @Serializable data class ServerRoute(val id: Long)
+@Serializable data class ServerSettingsRoute(val id: Long)
+@Serializable data class PropertiesRoute(val id: Long)
 
 @Composable
 fun HostletNavHost() {
@@ -26,6 +30,14 @@ fun HostletNavHost() {
                 onCreated = { id -> nav.navigate(ServerRoute(id)) { popUpTo(ServersRoute) } },
             )
         }
-        composable<ServerRoute> { ServerDetailScreen(onBack = { nav.popBackStack() }) }
+        composable<ServerRoute> {
+            ServerDetailScreen(
+                onBack = { nav.popBackStack() },
+                onSettings = { nav.navigate(ServerSettingsRoute(it)) },
+                onProperties = { nav.navigate(PropertiesRoute(it)) },
+            )
+        }
+        composable<ServerSettingsRoute> { ServerSettingsScreen(onBack = { nav.popBackStack() }) }
+        composable<PropertiesRoute> { PropertiesScreen(onBack = { nav.popBackStack() }) }
     }
 }

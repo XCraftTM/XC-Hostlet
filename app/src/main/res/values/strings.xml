@@ -111,4 +111,12 @@
         <item quantity="one">%1$d server running</item>
         <item quantity="other">%1$d servers running</item>
     </plurals>
+    <string name="save">Save</string>
+    <string name="saved">Saved</string>
+    <string name="saved_restart">Saved. Restart the server to apply.</string>
+    <string name="server_settings">Server settings</string>
+    <string name="port_taken">Another server uses this port</string>
+    <string name="search_settings">Search settings…</string>
+    <string name="properties_missing">server.properties is created on the first start.</string>
+    <string name="managed_by_app">Set in the server settings.</string>
 </resources>

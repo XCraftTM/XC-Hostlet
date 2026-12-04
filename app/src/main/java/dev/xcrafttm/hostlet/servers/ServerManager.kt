@@ -144,7 +144,11 @@ class ServerManager @Inject constructor(
     private fun configure(server: ServerEntity, dir: File) {
         if (server.eulaAccepted) File(dir, "eula.txt").writeText("# Accepted in XC Hostlet (https://aka.ms/MinecraftEULA)\neula=true\n")
         if (!server.proxy) {
-            ServerProperties.update(File(dir, "server.properties"), mapOf("server-port" to server.port.toString(), "motd" to server.name))
+            val file = File(dir, "server.properties")
+            // The port is managed by the app; the MOTD only starts as the server's name.
+            val values = mutableMapOf("server-port" to server.port.toString())
+            if (ServerProperties.read(file)["motd"] == null) values["motd"] = server.name
+            ServerProperties.update(file, values)
             return
         }
         ProxyConfig.setPort(dir, server.software, server.port)
@@ -261,8 +265,39 @@ object ProxyConfig {
     }
 }
 
-/** Updates keys of a server.properties file, keeping its comments and order. */
+/** Reads and updates server.properties files, keeping their comments and order. */
 object ServerProperties {
+    /** Key/value pairs in file order (values unescaped). */
+    fun read(file: File): LinkedHashMap<String, String> {
+        val map = LinkedHashMap<String, String>()
+        if (!file.isFile) return map
+        for (line in file.readLines()) {
+            val t = line.trimStart()
+            if (t.isEmpty() || t.startsWith("#") || t.startsWith("!")) continue
+            val i = t.indexOfFirst { it == '=' || it == ':' }
+            if (i < 0) { map[t.trim()] = ""; continue }
+            map[t.substring(0, i).trim()] = unescape(t.substring(i + 1).trimStart())
+        }
+        return map
+    }
+
+    private fun unescape(v: String) = buildString {
+        var i = 0
+        while (i < v.length) {
+            val c = v[i]
+            if (c == '\\' && i + 1 < v.length) {
+                val n = v[i + 1]
+                when (n) {
+                    'u' -> if (i + 5 < v.length) { v.substring(i + 2, i + 6).toIntOrNull(16)?.let { append(it.toChar()) }; i += 6; continue }
+                    'n' -> append('\n')
+                    't' -> append('\t')
+                    else -> append(n)
+                }
+                i += 2
+            } else { append(c); i++ }
+        }
+    }
+
     fun update(file: File, values: Map<String, String>) {
         val lines = if (file.isFile) file.readLines().toMutableList() else mutableListOf("#Minecraft server properties")
         val remaining = values.toMutableMap()

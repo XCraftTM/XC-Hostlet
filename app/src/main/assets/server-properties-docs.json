@@ -1,0 +1,140 @@
+{
+ "allow-flight": "Lets players fly in survival (with mods or plugins) without being kicked for flying.",
+ "allow-nether": "Whether players can travel to the Nether.",
+ "broadcast-console-to-ops": "Sends the output of console commands to online operators.",
+ "broadcast-rcon-to-ops": "Sends the output of RCON commands to online operators.",
+ "debug": "Extra debug logging.",
+ "difficulty": {
+  "desc": "How hard the game is: hostile mobs, damage and hunger.",
+  "choices": [
+   "peaceful",
+   "easy",
+   "normal",
+   "hard"
+  ]
+ },
+ "enable-command-block": "Whether command blocks work.",
+ "enable-jmx-monitoring": "Exposes tick times over JMX (for monitoring tools).",
+ "enable-query": "Answers GameSpy4 query requests (server lists, status tools) on query.port.",
+ "enable-rcon": "Remote console access over the RCON protocol on rcon.port (set rcon.password).",
+ "enable-status": "Shows the server as online in the multiplayer list. Off makes it look offline (it still accepts joins).",
+ "enforce-secure-profile": "Only players with a Mojang-signed chat key can join (signed chat).",
+ "enforce-whitelist": "Kicks players who are not whitelisted when the whitelist is reloaded or turned on.",
+ "entity-broadcast-range-percentage": {
+  "desc": "How far away entities are sent to players, in percent of the default.",
+  "min": 10,
+  "max": 1000
+ },
+ "force-gamemode": "Puts players into the default game mode every time they join.",
+ "function-permission-level": {
+  "desc": "Permission level of functions (datapacks).",
+  "choices": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ]
+ },
+ "gamemode": {
+  "desc": "Game mode of new players.",
+  "choices": [
+   "survival",
+   "creative",
+   "adventure",
+   "spectator"
+  ]
+ },
+ "generate-structures": "Whether villages, temples and other structures generate in new chunks.",
+ "generator-settings": "Settings for the world generator as JSON (superflat layers and similar).",
+ "hardcore": "Players become spectators when they die; the difficulty is locked to hard.",
+ "hide-online-players": "Hides the list of online players in the server list ping.",
+ "initial-disabled-packs": "Datapacks not turned on when the world is created.",
+ "initial-enabled-packs": "Datapacks turned on when the world is created.",
+ "level-name": "The folder of the main world.",
+ "level-seed": "Seed of the world when it is created (empty = random).",
+ "level-type": "World type when the world is created (minecraft:normal, flat, large_biomes, amplified).",
+ "log-ips": "Writes player IP addresses into the log.",
+ "max-chained-neighbor-updates": "Limits chained block updates (redstone and similar); negative means no limit.",
+ "max-players": {
+  "desc": "How many players can be online at the same time.",
+  "min": 0,
+  "max": 2147483647
+ },
+ "max-tick-time": "Milliseconds a single tick may take before the watchdog stops the server (-1 turns it off).",
+ "max-world-size": {
+  "desc": "Radius of the world border's maximum, in blocks.",
+  "min": 1,
+  "max": 29999984
+ },
+ "motd": "The text under the server name in the multiplayer list.",
+ "network-compression-threshold": "Packets larger than this many bytes are compressed (-1 off, 0 everything).",
+ "online-mode": "Checks every player with Mojang. Only turn off behind a proxy that checks them (Velocity, BungeeCord).",
+ "op-permission-level": {
+  "desc": "Permission level /op gives.",
+  "choices": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ]
+ },
+ "player-idle-timeout": "Kicks players who are idle this many minutes (0 = never).",
+ "prevent-proxy-connections": "Kicks players whose connection comes through a VPN or proxy different from their Mojang login.",
+ "pvp": "Whether players can hurt each other.",
+ "query.port": {
+  "desc": "UDP port of the query protocol.",
+  "min": 1,
+  "max": 65535
+ },
+ "rate-limit": "Kicks clients sending more packets per second than this (0 = no limit).",
+ "rcon.password": "Password for RCON.",
+ "rcon.port": {
+  "desc": "TCP port of RCON.",
+  "min": 1,
+  "max": 65535
+ },
+ "region-file-compression": {
+  "desc": "Compression of region files.",
+  "choices": [
+   "deflate",
+   "lz4",
+   "none"
+  ]
+ },
+ "require-resource-pack": "Players who decline the server resource pack are disconnected.",
+ "resource-pack": "URL of the server resource pack (a zip).",
+ "resource-pack-id": "UUID of the server resource pack (1.20.3+).",
+ "resource-pack-prompt": "Text shown when the client asks to download the resource pack (a text component).",
+ "resource-pack-sha1": "SHA-1 of the resource pack, so clients can check and cache it.",
+ "server-ip": "The address the server listens on; empty = all. Usually left empty on panels.",
+ "server-port": {
+  "desc": "The port the server listens on (set by the panel's allocation).",
+  "min": 1,
+  "max": 65535
+ },
+ "simulation-distance": {
+  "desc": "Chunks around each player in which mobs move, crops grow and redstone runs.",
+  "min": 3,
+  "max": 32
+ },
+ "spawn-animals": "Whether animals spawn.",
+ "spawn-monsters": "Whether monsters spawn.",
+ "spawn-npcs": "Whether villagers spawn.",
+ "spawn-protection": {
+  "desc": "Radius around the spawn where only operators can build (0 = off).",
+  "min": 0,
+  "max": 29999984
+ },
+ "sync-chunk-writes": "Writes chunk files synchronously (safer, slower).",
+ "text-filtering-config": "Configuration of chat filtering (Realms feature).",
+ "use-native-transport": "Uses Linux epoll for networking (faster).",
+ "view-distance": {
+  "desc": "Chunks sent to players around them.",
+  "min": 2,
+  "max": 32
+ },
+ "white-list": "Only whitelisted players can join.",
+ "accepts-transfers": "Accepts players transferred from another server (1.20.5+).",
+ "bug-report-link": "Link shown in the client's bug report screen (1.21+).",
+ "pause-when-empty-seconds": "Seconds without players after which the server stops ticking (0 = never)."
+}

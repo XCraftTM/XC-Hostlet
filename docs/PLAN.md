@@ -246,4 +246,5 @@ Build/test infrastructure reuses the XCMail images where possible (`xcmail-build
 | 1 | go (2026-12-04): Paper 26.3 (Java 25), Vanilla 1.20.1 (Java 17), Paper 1.12.2 (Java 8) run on the emulator; real arm64 device test pending |
 | 2 | done (2026-12-04): Room database, mcjars v3 client with caching, software info from the extension, wizard (software → version → build → settings), background install with progress, server list and detail with start/stop/restart/console (ANSI colors), DE/EN |
 | 3a | done (2026-12-04): foreground service (specialUse) with notification + stop all, wake/Wi-Fi lock, LAN-world announcement (verified), setup card for notifications/battery exemption/Data Saver, auto-restart after crashes (max 3 in 10 min, verified with kill -9), CPU/RAM/uptime, memory budget check, proxy ports (Velocity `--port`, BungeeCord config.yml), DB migration v1→v2 |
-| 3b–7 | open |
+| 3b | done (2026-12-04): server settings (name, memory, port with conflict check, JVM flags, stop setting, auto-restart, EULA), server.properties editor with the extension's descriptions, choices and limits (comments and order kept; port managed by the app, MOTD only set initially) |
+| 4a–7 | open |

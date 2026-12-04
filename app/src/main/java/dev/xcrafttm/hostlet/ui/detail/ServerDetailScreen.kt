@@ -27,6 +27,8 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -84,7 +86,12 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ServerDetailScreen(onBack: () -> Unit, vm: ServerDetailViewModel = hiltViewModel()) {
+fun ServerDetailScreen(
+    onBack: () -> Unit,
+    onSettings: (Long) -> Unit,
+    onProperties: (Long) -> Unit,
+    vm: ServerDetailViewModel = hiltViewModel(),
+) {
     val server by vm.server.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val console by vm.console.collectAsStateWithLifecycle()
@@ -103,8 +110,14 @@ fun ServerDetailScreen(onBack: () -> Unit, vm: ServerDetailViewModel = hiltViewM
                 title = { Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
+                    IconButton(onClick = { onSettings(s.id) }) { Icon(Icons.Rounded.Tune, stringResource(R.string.server_settings)) }
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, null) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (!s.proxy) DropdownMenuItem(
+                            text = { Text("server.properties") }, leadingIcon = { Icon(Icons.Rounded.EditNote, null) },
+                            enabled = s.installState == InstallState.Ready,
+                            onClick = { menu = false; onProperties(s.id) },
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.reinstall)) }, leadingIcon = { Icon(Icons.Rounded.Download, null) },
                             enabled = !running && s.installState != InstallState.Installing,

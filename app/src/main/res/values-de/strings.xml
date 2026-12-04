@@ -106,4 +106,12 @@
         <item quantity="one">%1$d Server läuft</item>
         <item quantity="other">%1$d Server laufen</item>
     </plurals>
+    <string name="save">Speichern</string>
+    <string name="saved">Gespeichert</string>
+    <string name="saved_restart">Gespeichert. Starte den Server neu, damit es wirkt.</string>
+    <string name="server_settings">Server-Einstellungen</string>
+    <string name="port_taken">Ein anderer Server nutzt diesen Port</string>
+    <string name="search_settings">Einstellungen suchen…</string>
+    <string name="properties_missing">server.properties wird beim ersten Start angelegt.</string>
+    <string name="managed_by_app">Wird in den Server-Einstellungen festgelegt.</string>
 </resources>
