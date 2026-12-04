@@ -53,6 +53,7 @@ dependencies {
     implementation(project(":core:server"))
     implementation(project(":core:mcjars"))
     implementation(project(":core:data"))
+    implementation(project(":core:tunnel"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

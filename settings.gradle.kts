@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "XC-Hostlet"
-include(":app", ":core:runtime", ":core:server", ":core:mcjars", ":core:data")
+include(":app", ":core:runtime", ":core:server", ":core:mcjars", ":core:data", ":core:tunnel")

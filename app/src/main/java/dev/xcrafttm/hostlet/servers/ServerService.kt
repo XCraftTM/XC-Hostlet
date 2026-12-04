@@ -70,11 +70,11 @@ class ServerService : Service() {
         }
         scope.launch {
             while (isActive) {
-                val running = manager.active.value.mapNotNull { id ->
-                    if (manager.process(id).state.value != ServerState.Running) null
-                    else dao.get(id)?.let { it.name to it.port }
-                }
+                val active = manager.active.value.mapNotNull { dao.get(it) }
+                val running = active.filter { manager.process(it.id).state.value == ServerState.Running }.map { it.name to it.port }
                 runCatching { announcer.announce(running) }
+                // The playit agent runs while a server with a tunnel is active.
+                manager.playit.run(active.any { it.playitTunnelId != null })
                 delay(1_500)
             }
         }
@@ -86,6 +86,7 @@ class ServerService : Service() {
     }
 
     override fun onDestroy() {
+        manager.playit.run(false)
         scope.cancel()
         announcer.close()
         wakeLock?.takeIf { it.isHeld }?.release()

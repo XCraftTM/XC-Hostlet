@@ -1,6 +1,8 @@
 package dev.xcrafttm.hostlet.ui.detail
 
 import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -77,6 +80,7 @@ import dev.xcrafttm.hostlet.R
 import dev.xcrafttm.hostlet.data.InstallState
 import dev.xcrafttm.hostlet.server.ServerState
 import dev.xcrafttm.hostlet.servers.InstallProgress
+import dev.xcrafttm.hostlet.tunnel.ClaimStep
 import dev.xcrafttm.hostlet.ui.common.SoftwareIcon
 import dev.xcrafttm.hostlet.ui.common.ansiLine
 import dev.xcrafttm.hostlet.ui.common.formatMb
@@ -164,6 +168,7 @@ fun ServerDetailScreen(
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     if (s.installState == InstallState.Ready) {
                         Addresses(vm.lanAddresses(), s.port)
+                        PublicAddress(vm, s.playitTunnelId, running)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth().toggleable(s.autoRestart, role = Role.Switch, onValueChange = vm::setAutoRestart),
@@ -244,6 +249,85 @@ private fun Addresses(addresses: List<String>, port: Int) {
             }
         }
     }
+}
+
+@Composable
+private fun PublicAddress(vm: ServerDetailViewModel, tunnelId: String?, running: Boolean) {
+    val linked by vm.playitLinked.collectAsStateWithLifecycle()
+    val agent by vm.playitState.collectAsStateWithLifecycle()
+    val busy by vm.publicBusy.collectAsStateWithLifecycle()
+    val error by vm.publicError.collectAsStateWithLifecycle()
+    val claim by vm.claim.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val public = tunnelId != null
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().toggleable(public, enabled = !busy, role = Role.Switch) { on ->
+                if (on && !linked) vm.linkPlayit() else vm.setPublic(on)
+            },
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.public_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.public_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = public, onCheckedChange = null, enabled = !busy)
+        }
+        if (public) {
+            val tunnel = agent.tunnels.firstOrNull { it.id == tunnelId }
+            when {
+                tunnel?.disabled != null -> Text(stringResource(R.string.public_disabled, tunnel.disabled.orEmpty()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                tunnel != null && tunnel.address.isNotBlank() -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("address", tunnel.address))) } },
+                ) {
+                    Text(tunnel.address, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copied), tint = MaterialTheme.colorScheme.primary)
+                }
+                !running -> Text(stringResource(R.string.public_starts_with_server), style = MaterialTheme.typography.bodySmall)
+                agent.error != null && !agent.connected -> Text(agent.error ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                else -> Text(stringResource(R.string.public_waiting), style = MaterialTheme.typography.bodySmall)
+            }
+            agent.notices.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    }
+
+    claim?.let { step -> ClaimDialog(step, onCancel = vm::cancelClaim) }
+}
+
+@Composable
+private fun ClaimDialog(step: ClaimStep, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text(stringResource(R.string.playit_link_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (step) {
+                    is ClaimStep.Open -> {
+                        Text(stringResource(R.string.playit_link_text))
+                        Text(stringResource(R.string.playit_code, step.code), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
+                        if (step.visited) Text(stringResource(R.string.playit_waiting_accept), style = MaterialTheme.typography.bodySmall)
+                    }
+                    ClaimStep.Done -> Text(stringResource(R.string.playit_linked))
+                    is ClaimStep.Failed -> Text(stringResource(R.string.playit_failed, step.reason), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            when (step) {
+                is ClaimStep.Open -> Button(onClick = {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(step.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }) { Text(stringResource(R.string.playit_open)) }
+                else -> TextButton(onClick = onCancel) { Text(stringResource(R.string.ok)) }
+            }
+        },
+        dismissButton = { if (step is ClaimStep.Open) TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

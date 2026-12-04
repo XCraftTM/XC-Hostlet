@@ -12,6 +12,8 @@ import dev.xcrafttm.hostlet.mcjars.McJarsClient
 import dev.xcrafttm.hostlet.runtime.JavaLauncher
 import dev.xcrafttm.hostlet.runtime.JavaRuntimes
 import dev.xcrafttm.hostlet.runtime.NetworkSetup
+import dev.xcrafttm.hostlet.tunnel.Playit
+import dev.xcrafttm.hostlet.tunnel.PlayitApi
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -53,4 +55,6 @@ object AppModule {
     @Provides @Singleton fun runtimes(@ApplicationContext c: Context) = JavaRuntimes(c)
     @Provides @Singleton fun launcher(@ApplicationContext c: Context) = JavaLauncher(c)
     @Provides @Singleton fun network(@ApplicationContext c: Context, l: JavaLauncher) = NetworkSetup(c, l)
+    @Provides @Singleton fun playitApi(http: HttpClient) = PlayitApi(http)
+    @Provides @Singleton fun playit(@ApplicationContext c: Context, api: PlayitApi, @AppScope scope: CoroutineScope) = Playit(c, api, scope)
 }

@@ -114,4 +114,17 @@
     <string name="search_settings">Einstellungen suchen…</string>
     <string name="properties_missing">server.properties wird beim ersten Start angelegt.</string>
     <string name="managed_by_app">Wird in den Server-Einstellungen festgelegt.</string>
+    <string name="public_title">Aus dem Internet erreichbar</string>
+    <string name="public_help">Über playit.gg: Freunde verbinden sich mit der Adresse unten, ohne Portfreigabe.</string>
+    <string name="public_waiting">Warte auf playit.gg…</string>
+    <string name="public_starts_with_server">Die Adresse erscheint, sobald der Server läuft.</string>
+    <string name="public_disabled">playit.gg hat den Tunnel deaktiviert: %1$s</string>
+    <string name="playit_link_title">playit.gg verbinden</string>
+    <string name="playit_link_text">Öffne playit.gg, melde dich an oder erstelle ein kostenloses Konto und bestätige das Hinzufügen dieses Agents. Prüfe, ob der Code übereinstimmt.</string>
+    <string name="playit_code">Code: %1$s</string>
+    <string name="playit_waiting_accept">Warte auf deine Bestätigung bei playit.gg…</string>
+    <string name="playit_linked">playit.gg ist verbunden.</string>
+    <string name="playit_failed">Verbinden fehlgeschlagen: %1$s</string>
+    <string name="playit_open">playit.gg öffnen</string>
+    <string name="ok">OK</string>
 </resources>

@@ -119,4 +119,17 @@
     <string name="search_settings">Search settings…</string>
     <string name="properties_missing">server.properties is created on the first start.</string>
     <string name="managed_by_app">Set in the server settings.</string>
+    <string name="public_title">Reachable from the internet</string>
+    <string name="public_help">Through playit.gg: friends join with the address below, no port forwarding needed.</string>
+    <string name="public_waiting">Waiting for playit.gg…</string>
+    <string name="public_starts_with_server">The address appears when the server runs.</string>
+    <string name="public_disabled">playit.gg disabled the tunnel: %1$s</string>
+    <string name="playit_link_title">Connect playit.gg</string>
+    <string name="playit_link_text">Open playit.gg, sign in or create a free account and accept adding this agent. Check that the code matches.</string>
+    <string name="playit_code">Code: %1$s</string>
+    <string name="playit_waiting_accept">Waiting for you to accept on playit.gg…</string>
+    <string name="playit_linked">playit.gg is connected.</string>
+    <string name="playit_failed">Connecting failed: %1$s</string>
+    <string name="playit_open">Open playit.gg</string>
+    <string name="ok">OK</string>
 </resources>

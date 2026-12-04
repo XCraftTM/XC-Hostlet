@@ -92,6 +92,7 @@ class ServerSettingsViewModel @Inject constructor(
         if (!f.valid) return@launch
         val updated = f.apply(original)
         dao.update(updated)
+        if (updated.port != original.port) runCatching { manager.portChanged(id) }
         _form.update { it.copy(original = updated, saved = true) }
     }
 }

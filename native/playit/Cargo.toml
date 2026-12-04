@@ -1,0 +1,28 @@
+[package]
+name = "hostlet-playit"
+version = "0.1.0"
+edition = "2024"
+description = "playit.gg tunnel agent for XC Hostlet (JNI)"
+license = "BSD-2-Clause"
+publish = false
+
+[lib]
+name = "hostletplayit"
+crate-type = ["cdylib"]
+
+[dependencies]
+# Official playit.gg agent (BSD-2-Clause), pinned to a release tag.
+playit-agent-core = { git = "https://github.com/playit-cloud/playit-agent", tag = "v2.1.0" }
+playit-api-client = { git = "https://github.com/playit-cloud/playit-agent", tag = "v2.1.0" }
+tokio = { version = "1.48", features = ["rt-multi-thread", "macros", "time", "sync"] }
+tokio-util = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+jni = "0.21"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind"
