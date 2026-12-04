@@ -11,7 +11,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -54,26 +53,28 @@ class PlayitApi(private val http: HttpClient, val base: String = "https://api.pl
     suspend fun agentId(secret: String): String =
         call("/v1/agents/rundata", JsonObject(emptyMap()), secret).jsonObject.getValue("agent_id").jsonPrimitive.content
 
-    /** Creates a Minecraft Java tunnel to 127.0.0.1:[localPort] on this agent; returns its id. */
+    /**
+     * Creates a Minecraft Java tunnel to 127.0.0.1:[localPort] on this agent; returns its id.
+     * Uses `/tunnels/create` (as the official playit Minecraft plugin does with an agent key).
+     */
     suspend fun createMinecraftTunnel(secret: String, agentId: String, localPort: Int, name: String): String =
-        call("/v1/tunnels/create", buildJsonObject {
-            put("ports", buildJsonObject { put("type", "tunnel-type"); put("details", "minecraft-java") })
+        call("/tunnels/create", buildJsonObject {
+            put("name", name)
+            put("tunnel_type", "minecraft-java")
+            put("port_type", "tcp")
+            put("port_count", 1)
             put("origin", buildJsonObject {
                 put("type", "agent")
                 put("data", buildJsonObject {
                     put("agent_id", agentId)
-                    put("config", buildJsonObject {
-                        put("fields", buildJsonArray {
-                            add(buildJsonObject { put("name", "local_ip"); put("value", "127.0.0.1") })
-                            add(buildJsonObject { put("name", "local_port"); put("value", localPort.toString()) })
-                        })
-                    })
+                    put("local_ip", "127.0.0.1")
+                    put("local_port", localPort)
                 })
             })
             put("enabled", true)
             put("alloc", JsonNull)
-            put("name", name)
             put("firewall_id", JsonNull)
+            put("proxy_protocol", JsonNull)
         }, secret).jsonObject.getValue("id").jsonPrimitive.content
 
     suspend fun deleteTunnel(secret: String, tunnelId: String) {
@@ -82,15 +83,12 @@ class PlayitApi(private val http: HttpClient, val base: String = "https://api.pl
 
     /** Points an existing tunnel at another local port. */
     suspend fun setTunnelPort(secret: String, tunnelId: String, agentId: String, localPort: Int) {
-        call("/v1/tunnels/config", buildJsonObject {
+        call("/tunnels/update", buildJsonObject {
             put("tunnel_id", tunnelId)
-            put("new_agent_id", agentId)
-            put("new_config", buildJsonObject {
-                put("fields", buildJsonArray {
-                    add(buildJsonObject { put("name", "local_ip"); put("value", "127.0.0.1") })
-                    add(buildJsonObject { put("name", "local_port"); put("value", localPort.toString()) })
-                })
-            })
+            put("local_ip", "127.0.0.1")
+            put("local_port", localPort)
+            put("agent_id", agentId)
+            put("enabled", true)
         }, secret)
     }
 

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -72,7 +73,7 @@ class Playit(context: Context, private val api: PlayitApi, private val scope: Co
         val code = PlayitApi.newClaimCode()
         val url = PlayitApi.claimUrl(code)
         emit(ClaimStep.Open(code, url, visited = false))
-        val deadline = System.currentTimeMillis() + 10 * 60_000
+        val deadline = System.currentTimeMillis() + 30 * 60_000
         while (System.currentTimeMillis() < deadline) {
             val status = runCatching { api.claimSetup(code, version) }.getOrElse {
                 emit(ClaimStep.Failed(it.message ?: "$it")); return@flow
@@ -130,8 +131,26 @@ class Playit(context: Context, private val api: PlayitApi, private val scope: Co
     /** Creates a Minecraft Java tunnel to [localPort]; returns its id. */
     suspend fun createTunnel(localPort: Int, name: String): String {
         val secret = secrets.get() ?: error("playit.gg is not linked")
+        // playit only creates tunnels for agents it has seen (it checks their version), so the
+        // agent connects once first.
+        connectOnce()
         val agentId = api.agentId(secret)
         return api.createMinecraftTunnel(secret, agentId, localPort, PlayitApi.tunnelName(name))
+    }
+
+    private suspend fun connectOnce() {
+        if (_state.value.connected) return
+        val wasRunning = running
+        if (!wasRunning) startAgent()
+        try {
+            kotlinx.coroutines.withTimeoutOrNull(45_000) { state.first { it.connected } }
+                ?: error(_state.value.error ?: "playit.gg agent could not connect")
+        } finally {
+            if (!wasRunning && !running) {
+                PlayitNative.stop()
+                poller?.cancel()
+            }
+        }
     }
 
     suspend fun setTunnelPort(tunnelId: String, localPort: Int) {
