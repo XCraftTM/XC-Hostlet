@@ -1,0 +1,243 @@
+package dev.xcrafttm.hostlet.ui.detail
+
+import android.content.ClipData
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.xcrafttm.hostlet.R
+import dev.xcrafttm.hostlet.data.InstallState
+import dev.xcrafttm.hostlet.server.ServerState
+import dev.xcrafttm.hostlet.servers.InstallProgress
+import dev.xcrafttm.hostlet.ui.common.SoftwareIcon
+import dev.xcrafttm.hostlet.ui.common.ansiLine
+import dev.xcrafttm.hostlet.ui.common.formatMb
+import dev.xcrafttm.hostlet.ui.common.stateColor
+import dev.xcrafttm.hostlet.ui.common.stateLabel
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ServerDetailScreen(onBack: () -> Unit, vm: ServerDetailViewModel = hiltViewModel()) {
+    val server by vm.server.collectAsStateWithLifecycle()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val console by vm.console.collectAsStateWithLifecycle()
+    val install by vm.install.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val type by vm.type.collectAsStateWithLifecycle()
+    var menu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val s = server ?: return
+    val running = state == ServerState.Running || state == ServerState.Starting || state == ServerState.Stopping
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                actions = {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, null) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.reinstall)) }, leadingIcon = { Icon(Icons.Rounded.Download, null) },
+                            enabled = !running && s.installState != InstallState.Installing,
+                            onClick = { menu = false; vm.reinstall() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.kill)) }, leadingIcon = { Icon(Icons.Rounded.Stop, null) },
+                            enabled = running, onClick = { menu = false; vm.kill() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.delete)) }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                            enabled = s.installState != InstallState.Installing,
+                            onClick = { menu = false; confirmDelete = true },
+                        )
+                    }
+                },
+            )
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SoftwareIcon(s.software, type, 48.dp)
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("${type?.name ?: s.software} ${s.version} · ${s.buildName}", style = MaterialTheme.typography.titleSmall)
+                            Text(stateLabel(state, s.installState), style = MaterialTheme.typography.labelLarge, color = stateColor(state, s.installState))
+                            Text(formatMb(s.memoryMb), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    install?.let { InstallBar(it) }
+                    if (s.installState == InstallState.Failed) {
+                        Text(s.installError ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = vm::reinstall) { Text(stringResource(R.string.retry)) }
+                    }
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    if (s.installState == InstallState.Ready) {
+                        Addresses(vm.lanAddresses(), s.port)
+                        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                            ToggleButton(checked = running, onCheckedChange = { if (it) vm.start() else vm.stop() }, enabled = state != ServerState.Stopping, modifier = Modifier.weight(1f)) {
+                                Icon(if (running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(if (running) R.string.stop else R.string.start))
+                            }
+                            ToggleButton(checked = false, onCheckedChange = { vm.restart() }, enabled = state == ServerState.Running, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Rounded.RestartAlt, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.restart))
+                            }
+                        }
+                    }
+                }
+            }
+            Console(console, running, Modifier.weight(1f), vm::send)
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.delete_title, s.name)) },
+            text = { Text(stringResource(R.string.delete_text)) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete(); onBack() }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun InstallBar(p: InstallProgress) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            stringResource(
+                when (p.phase) {
+                    InstallProgress.Phase.Java -> R.string.install_java
+                    InstallProgress.Phase.Files -> R.string.install_files
+                    InstallProgress.Phase.Configure -> R.string.install_configure
+                },
+            ) + if (p.message.isNotBlank()) " · ${p.message}" else "",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (p.fraction != null) LinearWavyProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth())
+        else LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun Addresses(addresses: List<String>, port: Int) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    Column {
+        Text(stringResource(R.string.lan_address), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (addresses.isEmpty()) Text(stringResource(R.string.no_network), style = MaterialTheme.typography.bodyMedium)
+        addresses.forEach { ip ->
+            val text = if (port == 25565) ip else "$ip:$port"
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("address", text))) } },
+            ) {
+                Text(text, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copied), Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Console(lines: List<String>, running: Boolean, modifier: Modifier, send: (String) -> Unit) {
+    Column(modifier.fillMaxWidth().navigationBarsPadding()) {
+        val list = rememberLazyListState()
+        LaunchedEffect(lines.size) { if (lines.isNotEmpty()) list.scrollToItem(lines.lastIndex) }
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.large)
+                .padding(10.dp),
+        ) {
+            if (lines.isEmpty()) {
+                Text(stringResource(R.string.console_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            LazyColumn(state = list) {
+                itemsIndexed(lines) { _, line ->
+                    Text(ansiLine(line), fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp)
+                }
+            }
+        }
+        var cmd by remember { mutableStateOf("") }
+        val submit = { if (cmd.isNotBlank()) { send(cmd.trim()); cmd = "" } }
+        OutlinedTextField(
+            value = cmd, onValueChange = { cmd = it }, enabled = running, singleLine = true,
+            placeholder = { Text(stringResource(R.string.command_hint)) },
+            trailingIcon = { FilledIconButton(onClick = submit, enabled = running && cmd.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.send)) } },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { submit() }),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        )
+    }
+}

@@ -244,4 +244,5 @@ Build/test infrastructure reuses the XCMail images where possible (`xcmail-build
 | Plan | done (2026-12-04) |
 | 0 | done (2026-12-04): build images, Gradle modules, Expressive theme |
 | 1 | go (2026-12-04): Paper 26.3 (Java 25), Vanilla 1.20.1 (Java 17), Paper 1.12.2 (Java 8) run on the emulator; real arm64 device test pending |
-| 2–7 | open |
+| 2 | done (2026-12-04): Room database, mcjars v3 client with caching, software info from the extension, wizard (software → version → build → settings), background install with progress, server list and detail with start/stop/restart/console (ANSI colors), DE/EN |
+| 3–7 | open |

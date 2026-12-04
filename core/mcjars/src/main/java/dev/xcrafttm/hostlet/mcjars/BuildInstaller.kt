@@ -21,18 +21,23 @@ import java.util.zip.ZipInputStream
  */
 class BuildInstaller(private val http: HttpClient) {
 
-    fun interface Progress {
-        fun onStep(message: String)
+    interface Progress {
+        /** A step started, e.g. "Downloading server.jar". */
+        fun onStep(message: String) {}
+        /** [done] of [total] steps are finished. */
+        fun onSteps(done: Int, total: Int) {}
     }
 
-    suspend fun install(build: Build, serverDir: File, progress: Progress = Progress {}) {
+    suspend fun install(build: Build, serverDir: File, progress: Progress = object : Progress {}) {
         serverDir.mkdirs()
-        val groups = build.installation.ifEmpty {
-            val url = build.jarUrl ?: throw IOException("build ${build.name} has no installation")
-            listOf(listOf(InstallStep(type = "download", url = url, file = "server.jar")))
-        }
+        val groups = build.installation.ifEmpty { throw IOException("build ${build.name} has no installation") }
+        val total = groups.sumOf { it.size }
+        var done = 0
+        progress.onSteps(0, total)
         for (group in groups) coroutineScope {
             group.map { step -> async { run(step, serverDir, progress) } }.awaitAll()
+            done += group.size
+            progress.onSteps(done, total)
         }
     }
 

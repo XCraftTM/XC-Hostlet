@@ -1,0 +1,201 @@
+package dev.xcrafttm.hostlet.servers
+
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.xcrafttm.hostlet.data.InstallState
+import dev.xcrafttm.hostlet.data.ServerDao
+import dev.xcrafttm.hostlet.data.ServerEntity
+import dev.xcrafttm.hostlet.di.AppScope
+import dev.xcrafttm.hostlet.mcjars.BuildInstaller
+import dev.xcrafttm.hostlet.mcjars.McJarsClient
+import dev.xcrafttm.hostlet.runtime.JavaLauncher
+import dev.xcrafttm.hostlet.runtime.JavaRuntimes
+import dev.xcrafttm.hostlet.runtime.NetworkSetup
+import dev.xcrafttm.hostlet.server.JvmFlagPreset
+import dev.xcrafttm.hostlet.server.JvmSettings
+import dev.xcrafttm.hostlet.server.ServerLaunch
+import dev.xcrafttm.hostlet.server.ServerProcess
+import dev.xcrafttm.hostlet.server.ServerState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Progress of a server installation. */
+data class InstallProgress(val phase: Phase, val message: String = "", val fraction: Float? = null) {
+    enum class Phase { Java, Files, Configure }
+}
+
+/**
+ * Owns every server's process, console and installation. Lives as long as the app process;
+ * phase 3 binds it to a foreground service so servers keep running in the background.
+ */
+@Singleton
+class ServerManager @Inject constructor(
+    @ApplicationContext private val context: Context,
+    @AppScope private val scope: CoroutineScope,
+    private val dao: ServerDao,
+    private val mcJars: McJarsClient,
+    private val runtimes: JavaRuntimes,
+    private val launcher: JavaLauncher,
+    private val network: NetworkSetup,
+    private val installer: BuildInstaller,
+) {
+    private val processes = HashMap<Long, ServerProcess>()
+
+    private val _installs = MutableStateFlow<Map<Long, InstallProgress>>(emptyMap())
+    val installs: StateFlow<Map<Long, InstallProgress>> = _installs.asStateFlow()
+
+    private val _errors = MutableStateFlow<Map<Long, String>>(emptyMap())
+    /** The last error per server when starting failed before the process ran. */
+    val errors: StateFlow<Map<Long, String>> = _errors.asStateFlow()
+
+    /** The process wrapper of [id] (created on first use, so its state can be observed). */
+    @Synchronized
+    fun process(id: Long): ServerProcess = processes.getOrPut(id) { ServerProcess(launcher, scope) }
+
+    fun isRunning(id: Long) = process(id).state.value.let { it != ServerState.Stopped && it != ServerState.Crashed }
+
+    /** Creates the server entry and installs it in the background. Returns its id. */
+    suspend fun create(server: ServerEntity): Long {
+        val id = dao.insert(server.copy(installState = InstallState.Installing))
+        install(id)
+        return id
+    }
+
+    /** (Re)installs the server's build into its folder; worlds and configs stay. */
+    fun install(id: Long) = scope.launch {
+        val server = dao.get(id) ?: return@launch
+        dao.setInstallState(id, InstallState.Installing, null)
+        try {
+            progress(id, InstallProgress(InstallProgress.Phase.Files, "mcjars.app"))
+            val build = mcJars.builds(server.software, server.version).firstOrNull { it.uuid == server.buildUuid }
+                ?: throw IOException("build ${server.buildName} of ${server.software} ${server.version} not found")
+
+            val major = runtimes.majorFor(server.requiredJava)
+            runtimes.ensure(major) { done, total ->
+                progress(id, InstallProgress(InstallProgress.Phase.Java, "Java $major", if (total > 0) done.toFloat() / total else null))
+            }
+
+            val dir = server.directory(context)
+            installer.install(build, dir, object : BuildInstaller.Progress {
+                override fun onStep(message: String) =
+                    _installs.update { it + (id to (it[id] ?: InstallProgress(InstallProgress.Phase.Files)).copy(phase = InstallProgress.Phase.Files, message = message)) }
+                override fun onSteps(done: Int, total: Int) =
+                    _installs.update { it + (id to (it[id] ?: InstallProgress(InstallProgress.Phase.Files)).copy(phase = InstallProgress.Phase.Files, fraction = if (total > 0) done.toFloat() / total else null)) }
+            })
+
+            progress(id, InstallProgress(InstallProgress.Phase.Configure))
+            withContext(Dispatchers.IO) { configure(server, dir) }
+            dao.setInstallState(id, InstallState.Ready, null)
+        } catch (e: Exception) {
+            dao.setInstallState(id, InstallState.Failed, e.message ?: e.toString())
+        } finally {
+            _installs.update { it - id }
+        }
+    }
+
+    /** Writes what the app manages: EULA consent, port and MOTD. */
+    private fun configure(server: ServerEntity, dir: File) {
+        if (server.eulaAccepted) File(dir, "eula.txt").writeText("# Accepted in XC Hostlet (https://aka.ms/MinecraftEULA)\neula=true\n")
+        if (!server.proxy) {
+            ServerProperties.update(File(dir, "server.properties"), mapOf("server-port" to server.port.toString(), "motd" to server.name))
+        }
+    }
+
+    suspend fun start(id: Long) {
+        val server = dao.get(id) ?: return
+        val process = process(id)
+        if (isRunning(id)) return
+        _errors.update { it - id }
+        try {
+            check(server.installState == InstallState.Ready) { "server is not installed" }
+            val runtime = runtimes.ensure(runtimes.majorFor(server.requiredJava))
+            val dir = server.directory(context)
+            withContext(Dispatchers.IO) { configure(server, dir) }
+            val jar = ServerProcess.pickJar(dir) ?: error("no server jar in the server folder")
+            val jvm = JvmSettings(
+                memoryMb = server.memoryMb,
+                preset = runCatching { JvmFlagPreset.valueOf(server.jvmPreset) }.getOrDefault(JvmFlagPreset.Aikar),
+                customJvmFlags = server.customJvmFlags,
+                serverArgs = server.serverArgs,
+            )
+            process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime)))
+        } catch (e: Exception) {
+            _errors.update { it + (id to (e.message ?: e.toString())) }
+        }
+    }
+
+    suspend fun stop(id: Long) {
+        val server = dao.get(id)
+        process(id).stop(server?.stopCommand?.ifBlank { null } ?: ServerProcess.DEFAULT_STOP)
+    }
+
+    suspend fun restart(id: Long) {
+        stop(id)
+        start(id)
+    }
+
+    suspend fun send(id: Long, command: String) = process(id).send(command)
+
+    /** Stops the server and deletes it with all its files. */
+    suspend fun delete(id: Long) {
+        val server = dao.get(id) ?: return
+        if (isRunning(id)) stop(id)
+        withContext(Dispatchers.IO) { server.directory(context).deleteRecursively() }
+        dao.delete(id)
+        synchronized(this) { processes.remove(id) }
+    }
+
+    // Fire-and-forget variants for the UI: they keep running when the screen goes away.
+    fun requestStart(id: Long) = scope.launch { start(id) }
+    fun requestStop(id: Long) = scope.launch { stop(id) }
+    fun requestRestart(id: Long) = scope.launch { restart(id) }
+    fun requestSend(id: Long, command: String) = scope.launch { send(id, command) }
+    fun requestDelete(id: Long) = scope.launch { delete(id) }
+
+    /** A port no other server uses, starting at [preferred]. */
+    suspend fun freePort(preferred: Int): Int {
+        val used = dao.all().map { it.port }.toSet()
+        var port = preferred
+        while (port in used) port++
+        return port
+    }
+
+    private fun progress(id: Long, p: InstallProgress) = _installs.update { it + (id to p) }
+}
+
+/** Updates keys of a server.properties file, keeping its comments and order. */
+object ServerProperties {
+    fun update(file: File, values: Map<String, String>) {
+        val lines = if (file.isFile) file.readLines().toMutableList() else mutableListOf("#Minecraft server properties")
+        val remaining = values.toMutableMap()
+        for (i in lines.indices) {
+            val line = lines[i]
+            if (line.startsWith("#") || '=' !in line) continue
+            val key = line.substringBefore('=').trim()
+            remaining.remove(key)?.let { lines[i] = "$key=${escape(it)}" }
+        }
+        remaining.forEach { (k, v) -> lines += "$k=${escape(v)}" }
+        file.parentFile?.mkdirs()
+        file.writeText(lines.joinToString("\n", postfix = "\n"))
+    }
+
+    /** Escapes like java.util.Properties (ISO-8859-1 file, \\uXXXX for the rest). */
+    private fun escape(value: String) = buildString {
+        for (c in value) when {
+            c == '\\' -> append("\\\\")
+            c == '\n' -> append("\\n")
+            c.code in 0x20..0x7e -> append(c)
+            else -> append("\\u%04x".format(c.code))
+        }
+    }
+}

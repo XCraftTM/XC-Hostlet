@@ -77,13 +77,15 @@ class ServerMatrixTest(private val case: String) {
         val launcher = JavaLauncher(context)
         val network = NetworkSetup(context, launcher)
 
-        val (version, info) = if (requested.isBlank()) {
+        val info = if (requested.isBlank()) {
             mcJars.latestRelease(type) ?: error("no release for $type")
         } else {
-            requested to (mcJars.versions(type)[requested] ?: error("$type has no version $requested"))
+            mcJars.version(type, requested) ?: error("$type has no version $requested")
         }
-        val build = mcJars.builds(type, version).first()
-        val runtime = runtimes.ensure(runtimes.majorFor(info.java))
+        val version = info.id
+        val builds = mcJars.builds(type, version)
+        val build = builds.firstOrNull { !it.experimental } ?: builds.first()
+        val runtime = runtimes.ensure(runtimes.majorFor(build.java ?: info.java))
         val dir = File(context.filesDir, "servers/test-$type-$version${if (forceJar) "-jar" else ""}").apply { deleteRecursively() }
         BuildInstaller(http).install(build, dir)
         File(dir, "eula.txt").writeText("eula=true\n")
