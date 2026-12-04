@@ -18,7 +18,7 @@ infrastructure, every user connects their own accounts/servers, licenses and sto
 | Java runtime | JREs for Android (8, 17, 21, 25) downloaded at runtime per server need, never bundled |
 | Process model | every server is its own child process, started through a launcher in `jniLibs` (W^X safe) |
 | Background | foreground service type `specialUse`, wake + wifi lock, battery optimization hint |
-| Reachability | `TunnelProvider` abstraction: playit.gg (default), self-hosted frp (Docker Compose), LAN/direct |
+| Reachability | `TunnelProvider` abstraction: Minekube Connect (plugin servers, first), playit.gg (all software), self-hosted frp (Docker Compose), LAN/direct |
 | Language | all code and docs in English; app UI German + English |
 | Name | XC Hostlet (no "Minecraft" in the name – Mojang brand guidelines) |
 
@@ -68,7 +68,16 @@ interface TunnelProvider {
 }
 ```
 
-### playit.gg (default)
+### Minekube Connect (first provider, plugin-capable servers)
+- Connect is a free plugin (Paper/Spigot/Purpur, Velocity, BungeeCord; client MIT, service closed
+  source) that opens an outbound tunnel to the Connect network. Players join
+  `<endpoint>.play.minekube.net` – no ports, no native code in the app.
+- The app installs the plugin (Hangar/Modrinth), writes the endpoint name into its config and shows the
+  address. Needs `enforce-secure-profile=false` or `online-mode=false`: verify how Connect authenticates
+  players before enabling, cracked accounts must not get in.
+- Vanilla/Fabric/Forge: later possibly via a small Velocity proxy in front (runs on the same JRE).
+
+### playit.gg (all server software)
 - Agent: `playit-agent-core` (Rust, BSD-2-Clause, github.com/playit-cloud/playit-agent) compiled with
   cargo-ndk into `hostlet-native`, driven over JNI.
 - Claim flow: app generates a claim code → opens `https://playit.gg/claim/<code>` → polls
@@ -154,7 +163,8 @@ Build/test infrastructure reuses the XCMail images where possible (`xcmail-build
 | 1 | Runtime spike | JRE + launcher, Paper runs on emulator and device → go/no-go |
 | 2 | mcjars | client, wizard, install engine, JRE selection |
 | 3 | Server management | foreground service, multiple servers, console, properties, notifications |
-| 4 | playit.gg + LAN | native agent, claim flow, automatic tunnels |
+| 4a | Minekube Connect + LAN | plugin install + endpoint, LAN address |
+| 4b | playit.gg | native agent, claim flow, automatic tunnels |
 | 5 | Self-hosted | frpc in app, `selfhost/compose.yml`, QR setup |
 | 6 | Management+ | files, backups, players, helper plugin bridge, Modrinth/Hangar |
 | 7 | Polish | motion, widget, QS tile, i18n, tests, release build |
@@ -165,4 +175,4 @@ Build/test infrastructure reuses the XCMail images where possible (`xcmail-build
 | Phase | Status |
 |---|---|
 | Plan | done (2026-12-04) |
-| 0–7 | open |
+| 0–7 | open (phase 0/1 started 2026-12-04) |
