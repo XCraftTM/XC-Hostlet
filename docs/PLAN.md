@@ -1,0 +1,168 @@
+# XC Hostlet – Plan
+
+XC Hostlet is an Android app (Kotlin, Jetpack Compose, Material 3 Expressive) that hosts one or more
+Minecraft: Java Edition servers on the phone and makes them reachable from the internet through a
+pluggable tunnel provider. Server software is picked from [mcjars.app](https://mcjars.app), like the
+"Server Version" page of the Calagopus Minecraft Server Manager extension.
+
+Audience: the author and friends first, but built so it can be published later (no hard-wired private
+infrastructure, every user connects their own accounts/servers, licenses and store policies respected).
+
+## 1. Key decisions
+
+| Topic | Decision |
+|---|---|
+| UI | Jetpack Compose, `MaterialExpressiveTheme`, dynamic color, expressive motion and shapes |
+| Stack | Kotlin, Coroutines/Flow, Hilt, Room, DataStore, Ktor client, kotlinx.serialization |
+| Native | one Rust library (`hostlet-native`, cargo-ndk, JNI/uniffi): Java launcher helper, playit agent core, later shared Minecraft data code |
+| Java runtime | JREs for Android (8, 17, 21, 25) downloaded at runtime per server need, never bundled |
+| Process model | every server is its own child process, started through a launcher in `jniLibs` (W^X safe) |
+| Background | foreground service type `specialUse`, wake + wifi lock, battery optimization hint |
+| Reachability | `TunnelProvider` abstraction: playit.gg (default), self-hosted frp (Docker Compose), LAN/direct |
+| Language | all code and docs in English; app UI German + English |
+| Name | XC Hostlet (no "Minecraft" in the name – Mojang brand guidelines) |
+
+## 2. Running Java on Android (highest risk → phase 1 spike)
+
+- Android 10+ forbids `execve()` of files in app-writable storage. `dlopen()` from there still works.
+- `libhostletlaunch.so` ships in `jniLibs` (packaged with `useLegacyPackaging = true` so it is extracted
+  and executable from `nativeLibraryDir`). It `dlopen`s `libjli.so` of the selected JRE from app storage and
+  calls `JLI_Launch` with the server's arguments.
+- The app starts it with `ProcessBuilder` → real child process, stdin/stdout pipes for the console,
+  `/proc/<pid>` for CPU/RAM, clean `stop` then SIGTERM/SIGKILL.
+- JRE sources to evaluate: PojavLauncher/Amethyst `android-openjdk-build-multiarch` (8/17/21), Termux
+  `openjdk-*` packages; Java 25 (needed by Minecraft 26.x according to mcjars) probably needs our own build
+  with the same patches. ABIs: `arm64-v8a` (devices), `x86_64` (emulator).
+- Java version per server comes from mcjars (`java` field of the version).
+- Known risk: the helper plugin uses junixsocket on Java < 16 (glibc natives) – check on bionic.
+
+**Go/No-Go:** Vanilla and Paper (Java 21) start, accept a client and stop cleanly on emulator and a
+real device.
+
+## 3. mcjars.app integration
+
+Same flow and API usage as `calagopus-mc-server-manager/src/versions.rs` + `ServerVersion.tsx`:
+
+- `GET /api/v2/types` – software by category with icon, color, description, fork info, compatibility.
+- `GET /api/v3/builds/types/{TYPE}/versions?page&per_page&search` – versions (snapshots hideable) with
+  release date, Java version, newest build.
+- `GET /api/v2/builds/{TYPE}/{version}` – builds with change notes and `installation` step groups
+  (`download`, `unzip`, `remove`; steps of one group run concurrently, groups in order).
+- Generic install engine executes the steps (https only, paths confined to the server folder), selects the
+  JRE, writes `eula.txt` on explicit consent, optional clean start.
+- Version detection of an existing server by SHA-256 of the jar (mcjars lookup), "newer build available".
+- Responses cached (types 1 h, versions 15 min) like the extension.
+
+Wizard: software (grid with icons/colors by category) → version → build → name, RAM, port →
+EULA → install with progress.
+
+## 4. Reachability: tunnel providers
+
+```kotlin
+interface TunnelProvider {
+    val id: String
+    suspend fun authorize(context: AuthContext): AuthResult        // e.g. playit claim flow
+    suspend fun ensureTunnel(server: ServerId, proto: Proto, localPort: Int): Endpoint
+    suspend fun start(); suspend fun stop()
+    val status: StateFlow<TunnelStatus>
+}
+```
+
+### playit.gg (default)
+- Agent: `playit-agent-core` (Rust, BSD-2-Clause, github.com/playit-cloud/playit-agent) compiled with
+  cargo-ndk into `hostlet-native`, driven over JNI.
+- Claim flow: app generates a claim code → opens `https://playit.gg/claim/<code>` → polls
+  `POST api.playit.gg/claim/setup` → `/claim/exchange` returns the agent secret → stored with Android
+  Keystore. Then tunnels (`minecraft-java`, later `minecraft-bedrock`) are created through the API.
+- Free tier: 4 ports (= 4 public servers at once), global anycast only; custom domains need Premium.
+- Caveats: the API is undocumented (keep it behind one client class); ToS §3.4 forbids redistributing the
+  service without written consent → every user claims into their **own** account, and ask playit
+  (Developed Methods LLC) for written permission before any public release.
+
+### Self-hosted (option)
+- `selfhost/compose.yml`: `frps` (+ optional `itzg/mc-router` for `name.mc.example.com` hostnames on
+  one port). README with DNS and firewall steps.
+- App embeds `frpc` (Apache-2.0, Go, gomobile `.aar`), configured by address + token or a QR code
+  generated by a small helper script in `selfhost/`.
+- Alternative if one native toolchain is preferred: rathole (Rust). Decide in phase 5.
+
+### LAN / direct
+- No tunnel: shows LAN IP (and public IP for users with a port forward).
+
+## 5. Reuse from calagopus-mc-server-manager
+
+- **mcjars logic and UX** of the Server Version page (see §3).
+- **Helper plugin / mod**: they already listen on `.mcmanager.sock` (unix socket in the server root,
+  newline-delimited JSON, `hello` + request/response + events, protocol 1). The app owns the server
+  folder, so it can connect directly with `LocalSocket` (filesystem namespace) – live players, TPS,
+  chat, moderation without RCON. Install the helper from the extension's release assets.
+- **Rust data code** (`src/mc`, `src/nbt`, configs, worlds, content stores) is written against the
+  `ServerFs` trait. Plan: extract a panel-independent crate (e.g. `mcmanager-core`) in the extension repo
+  and use it from `hostlet-native` with a local-filesystem `ServerFs`. This is a later phase; the panel
+  extension must keep building.
+- The React UI (inventory, item builder, map rendering) is not reusable 1:1 – Compose rewrites, in later
+  phases and only where useful on a phone.
+
+## 6. Architecture
+
+```
+app/                      Compose UI, navigation, DI wiring
+core/model                shared data types
+core/data                 Room, DataStore, repositories
+core/mcjars               mcjars API client + install engine
+core/runtime              JRE download/verify/select, launcher bridge
+core/server               process lifecycle, console stream, properties, EULA, stats
+core/tunnel               TunnelProvider API + playit / frp / lan implementations
+core/bridge               helper plugin socket client
+feature/servers           list, detail, console
+feature/create            mcjars wizard
+feature/settings          providers, runtimes, app settings
+native/hostlet-native     Rust: launcher, playit agent core, (later) mcmanager-core
+selfhost/                 compose.yml for frps (+ mc-router)
+deploy/                   build images (Android SDK + NDK + Rust), emulator image
+```
+
+Build/test infrastructure reuses the XCMail images where possible (`xcmail-build-android`,
+`xcmail-android-emulator` with KVM); emulator tests drive the app with UI Automator / Compose tests.
+
+## 7. Features
+
+- Server list: status, players, RAM/CPU, public address (copy/share), quick start/stop
+- Console: ANSI colors, command input with history, filter
+- Lifecycle: start, graceful stop, restart, auto-restart on crash, auto-start with the app/boot
+- `server.properties` as a form, RAM slider, JVM flag presets (Aikar), EULA switch
+- Multiple servers: one process each, RAM budget check before start, thermal warning
+  (`PowerManager.getThermalHeadroom`)
+- Players: online list, whitelist, ops, bans (files + console, helper plugin for live data)
+- Files, world import/export, backups as zip (SAF / cloud folders)
+- Later: plugin/mod browser (Modrinth, Hangar), Quick Settings tile, widget, Bedrock via Geyser
+
+## 8. Publishing readiness (built in from the start)
+
+- No private infrastructure hard-wired; all endpoints user-configured or official provider APIs.
+- Open-source license screen (JRE GPLv2+CE, playit BSD-2, frp Apache-2.0, …); JREs downloaded, not bundled.
+- Per-server Minecraft EULA consent; privacy policy draft.
+- `specialUse` foreground service justification for Google Play.
+- Written permission from playit.gg before release.
+- Release signing key kept outside git, backed up.
+
+## 9. Phases
+
+| # | Phase | Result |
+|---|---|---|
+| 0 | Setup | repo, Gradle version catalog, module skeleton, build image (SDK, NDK, cargo-ndk), emulator, Expressive theme |
+| 1 | Runtime spike | JRE + launcher, Paper runs on emulator and device → go/no-go |
+| 2 | mcjars | client, wizard, install engine, JRE selection |
+| 3 | Server management | foreground service, multiple servers, console, properties, notifications |
+| 4 | playit.gg + LAN | native agent, claim flow, automatic tunnels |
+| 5 | Self-hosted | frpc in app, `selfhost/compose.yml`, QR setup |
+| 6 | Management+ | files, backups, players, helper plugin bridge, Modrinth/Hangar |
+| 7 | Polish | motion, widget, QS tile, i18n, tests, release build |
+| later | Extras | Bedrock/Geyser, `mcmanager-core` reuse (inventories, worlds) |
+
+## 10. Status
+
+| Phase | Status |
+|---|---|
+| Plan | done (2026-12-04) |
+| 0–7 | open |
