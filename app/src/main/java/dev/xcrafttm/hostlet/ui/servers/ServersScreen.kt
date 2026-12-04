@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.xcrafttm.hostlet.R
 import dev.xcrafttm.hostlet.data.InstallState
 import dev.xcrafttm.hostlet.server.ServerState
+import dev.xcrafttm.hostlet.ui.common.BackgroundSetupCard
 import dev.xcrafttm.hostlet.ui.common.SoftwareIcon
 import dev.xcrafttm.hostlet.ui.common.stateColor
 import dev.xcrafttm.hostlet.ui.common.stateLabel
@@ -70,6 +71,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, vm: ServersViewM
         },
     ) { pad ->
         if (items.isEmpty()) {
+            Column(Modifier.padding(pad).padding(horizontal = 16.dp)) { BackgroundSetupCard() }
             Column(
                 Modifier.fillMaxSize().padding(pad).padding(32.dp),
                 verticalArrangement = Arrangement.Center,
@@ -90,6 +92,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, vm: ServersViewM
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(), bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item(key = "setup") { BackgroundSetupCard() }
                 items(items, key = { it.server.id }) { item ->
                     ServerCard(item, types[item.server.software], onOpen = { onOpen(item.server.id) }, onStart = { vm.start(item.server.id) }, onStop = { vm.stop(item.server.id) })
                 }

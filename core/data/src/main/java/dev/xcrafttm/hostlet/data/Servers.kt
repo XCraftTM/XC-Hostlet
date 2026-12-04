@@ -1,6 +1,8 @@
 package dev.xcrafttm.hostlet.data
 
 import android.content.Context
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -37,6 +39,8 @@ data class ServerEntity(
     val stopCommand: String = "^C",
     val proxy: Boolean = false,
     val eulaAccepted: Boolean = false,
+    /** Start again after a crash (at most 3 times in 10 minutes). */
+    @ColumnInfo(defaultValue = "1") val autoRestart: Boolean = true,
     val installState: InstallState = InstallState.Installing,
     val installError: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
@@ -72,7 +76,12 @@ interface ServerDao {
     suspend fun delete(id: Long)
 }
 
-@Database(entities = [ServerEntity::class], version = 1, exportSchema = true)
+@Database(
+    entities = [ServerEntity::class],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class HostletDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
 

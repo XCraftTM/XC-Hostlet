@@ -97,4 +97,18 @@
     <string name="send">Send</string>
     <string name="copied">Copied</string>
     <string name="console_empty">The console appears here when the server runs.</string>
+    <string name="stop_all">Stop all</string>
+    <string name="channel_servers">Running servers</string>
+    <string name="setup_title">Keep servers running</string>
+    <string name="setup_text">Servers run in the background. Android needs to allow this, or it pauses them when the screen is off.</string>
+    <string name="setup_notifications">Allow notifications</string>
+    <string name="setup_battery">Turn off battery optimization</string>
+    <string name="setup_data_saver">Data Saver is on: it may block players on mobile data.</string>
+    <string name="cpu_memory">CPU %1$d%% · RAM %2$s</string>
+    <string name="auto_restart">Restart after a crash</string>
+    <string name="uptime">Up %1$s</string>
+    <plurals name="servers_running">
+        <item quantity="one">%1$d server running</item>
+        <item quantity="other">%1$d servers running</item>
+    </plurals>
 </resources>

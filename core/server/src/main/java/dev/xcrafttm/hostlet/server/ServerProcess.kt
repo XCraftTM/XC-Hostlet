@@ -39,6 +39,13 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
     val console: StateFlow<List<String>> = _console.asStateFlow()
 
     private var process: Process? = null
+
+    /** The pid of the running server process, if any. */
+    val pid: Int? get() = process?.let(::pidOf)
+
+    /** Wall-clock start of the running process (ms), 0 when stopped. */
+    @Volatile var startedAt: Long = 0L
+        private set
     private var reader: Job? = null
 
     fun start(launch: ServerLaunch) {
@@ -67,6 +74,7 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
             return
         }
         process = p
+        startedAt = System.currentTimeMillis()
         // The console is also kept on disk, so a crash can be read after the app restarts.
         val log = File(launch.directory, "logs/hostlet-console.log").apply { parentFile?.mkdirs() }
         reader = scope.launch(Dispatchers.IO) {
@@ -85,6 +93,7 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
             val code = p.waitFor()
             append("> process exited with code $code")
             process = null
+            startedAt = 0L
             _state.update { if (it == ServerState.Stopping) ServerState.Stopped else if (code == 0) ServerState.Stopped else ServerState.Crashed }
         }
     }

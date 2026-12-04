@@ -92,4 +92,18 @@
     <string name="send">Senden</string>
     <string name="copied">Kopiert</string>
     <string name="console_empty">Die Konsole erscheint hier, sobald der Server läuft.</string>
+    <string name="stop_all">Alle stoppen</string>
+    <string name="channel_servers">Laufende Server</string>
+    <string name="setup_title">Server im Hintergrund laufen lassen</string>
+    <string name="setup_text">Server laufen im Hintergrund. Android muss das erlauben, sonst pausiert es sie bei ausgeschaltetem Bildschirm.</string>
+    <string name="setup_notifications">Benachrichtigungen erlauben</string>
+    <string name="setup_battery">Akku-Optimierung ausschalten</string>
+    <string name="setup_data_saver">Der Datensparmodus ist an: Er kann Spieler über mobile Daten blockieren.</string>
+    <string name="cpu_memory">CPU %1$d%% · RAM %2$s</string>
+    <string name="auto_restart">Nach Absturz neu starten</string>
+    <string name="uptime">Läuft seit %1$s</string>
+    <plurals name="servers_running">
+        <item quantity="one">%1$d Server läuft</item>
+        <item quantity="other">%1$d Server laufen</item>
+    </plurals>
 </resources>

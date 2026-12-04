@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -51,6 +52,13 @@ class ServerManager @Inject constructor(
 ) {
     private val processes = HashMap<Long, ServerProcess>()
 
+    private val _active = MutableStateFlow<List<Long>>(emptyList())
+    /** Servers whose process is starting, running or stopping. */
+    val active: StateFlow<List<Long>> = _active.asStateFlow()
+
+    /** Crash times per server, for the auto-restart limit. */
+    private val crashes = HashMap<Long, ArrayDeque<Long>>()
+
     private val _installs = MutableStateFlow<Map<Long, InstallProgress>>(emptyMap())
     val installs: StateFlow<Map<Long, InstallProgress>> = _installs.asStateFlow()
 
@@ -60,7 +68,36 @@ class ServerManager @Inject constructor(
 
     /** The process wrapper of [id] (created on first use, so its state can be observed). */
     @Synchronized
-    fun process(id: Long): ServerProcess = processes.getOrPut(id) { ServerProcess(launcher, scope) }
+    fun process(id: Long): ServerProcess = processes.getOrPut(id) { ServerProcess(launcher, scope).also { watch(id, it) } }
+
+    /** Tracks which servers are active (for the service) and restarts crashed ones. */
+    private fun watch(id: Long, process: ServerProcess) = scope.launch {
+        var previous = ServerState.Stopped
+        process.state.collect { state ->
+            val active = state == ServerState.Starting || state == ServerState.Running || state == ServerState.Stopping
+            _active.update { list -> if (active) (if (id in list) list else list + id) else list - id }
+            if (state == ServerState.Crashed && previous != ServerState.Crashed) onCrash(id)
+            previous = state
+        }
+    }
+
+    private suspend fun onCrash(id: Long) {
+        val server = dao.get(id) ?: return
+        if (!server.autoRestart) return
+        val now = System.currentTimeMillis()
+        val recent = synchronized(crashes) {
+            crashes.getOrPut(id) { ArrayDeque() }.apply {
+                addLast(now)
+                while (isNotEmpty() && now - first() > CRASH_WINDOW_MS) removeFirst()
+            }.size
+        }
+        if (recent > MAX_RESTARTS) {
+            _errors.update { it + (id to "crashed $recent times in 10 minutes, not restarting") }
+            return
+        }
+        delay(5_000)
+        if (process(id).state.value == ServerState.Crashed) start(id)
+    }
 
     fun isRunning(id: Long) = process(id).state.value.let { it != ServerState.Stopped && it != ServerState.Crashed }
 
@@ -108,6 +145,20 @@ class ServerManager @Inject constructor(
         if (server.eulaAccepted) File(dir, "eula.txt").writeText("# Accepted in XC Hostlet (https://aka.ms/MinecraftEULA)\neula=true\n")
         if (!server.proxy) {
             ServerProperties.update(File(dir, "server.properties"), mapOf("server-port" to server.port.toString(), "motd" to server.name))
+            return
+        }
+        ProxyConfig.setPort(dir, server.software, server.port)
+    }
+
+    /** Refuses to start when the running servers and this one would need more memory than the device can spare. */
+    private suspend fun checkMemory(server: ServerEntity) {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo().also(am::getMemoryInfo)
+        val budget = (info.totalMem / (1024 * 1024)).toInt() - 1536
+        var running = 0
+        for (id in active.value) if (id != server.id) running += dao.get(id)?.memoryMb ?: 0
+        check(running + server.memoryMb <= budget.coerceAtLeast(768)) {
+            "not enough memory: ${running} MB are used by running servers, ${server.memoryMb} MB more would exceed the ${budget} MB this device can spare"
         }
     }
 
@@ -118,6 +169,9 @@ class ServerManager @Inject constructor(
         _errors.update { it - id }
         try {
             check(server.installState == InstallState.Ready) { "server is not installed" }
+            checkMemory(server)
+            // The service keeps the app (and so the server) alive in the background.
+            ServerService.start(context)
             val runtime = runtimes.ensure(runtimes.majorFor(server.requiredJava))
             val dir = server.directory(context)
             withContext(Dispatchers.IO) { configure(server, dir) }
@@ -126,7 +180,10 @@ class ServerManager @Inject constructor(
                 memoryMb = server.memoryMb,
                 preset = runCatching { JvmFlagPreset.valueOf(server.jvmPreset) }.getOrDefault(JvmFlagPreset.Aikar),
                 customJvmFlags = server.customJvmFlags,
-                serverArgs = server.serverArgs,
+                // Velocity takes its port on the command line (velocity.toml is created on first start)
+                serverArgs = if (server.software.uppercase().startsWith("VELOCITY") && "--port" !in server.serverArgs) {
+                    "${server.serverArgs} --port ${server.port}".trim()
+                } else server.serverArgs,
             )
             process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime)))
         } catch (e: Exception) {
@@ -161,6 +218,7 @@ class ServerManager @Inject constructor(
     fun requestRestart(id: Long) = scope.launch { restart(id) }
     fun requestSend(id: Long, command: String) = scope.launch { send(id, command) }
     fun requestDelete(id: Long) = scope.launch { delete(id) }
+    fun requestStopAll() = scope.launch { active.value.map { id -> scope.launch { stop(id) } }.forEach { it.join() } }
 
     /** A port no other server uses, starting at [preferred]. */
     suspend fun freePort(preferred: Int): Int {
@@ -171,6 +229,36 @@ class ServerManager @Inject constructor(
     }
 
     private fun progress(id: Long, p: InstallProgress) = _installs.update { it + (id to p) }
+
+    private companion object {
+        const val MAX_RESTARTS = 3
+        const val CRASH_WINDOW_MS = 10 * 60_000L
+    }
+}
+
+/** Sets the listening port of proxies in their config files. */
+object ProxyConfig {
+    fun setPort(dir: File, software: String, port: Int) {
+        when (software.uppercase()) {
+            "BUNGEECORD", "WATERFALL" -> {
+                val file = File(dir, "config.yml")
+                if (file.isFile) {
+                    file.writeText(
+                        file.readText()
+                            .replace(Regex("(host:\\s*)([\\d.]+|\\[[^]]*]):\\d+"), "$1$2:$port")
+                            .replace(Regex("(query_port:\\s*)\\d+"), "$1$port"),
+                    )
+                } else {
+                    // BungeeCord fills in every missing key with its defaults on first start.
+                    file.writeText("listeners:\n- host: 0.0.0.0:$port\n  query_port: $port\n")
+                }
+            }
+            else -> {
+                val file = File(dir, "velocity.toml")
+                if (file.isFile) file.writeText(file.readText().replace(Regex("(?m)^bind\\s*=.*$"), "bind = \"0.0.0.0:$port\""))
+            }
+        }
+    }
 }
 
 /** Updates keys of a server.properties file, keeping its comments and order. */

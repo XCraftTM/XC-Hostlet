@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -45,6 +46,7 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -61,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +91,7 @@ fun ServerDetailScreen(onBack: () -> Unit, vm: ServerDetailViewModel = hiltViewM
     val install by vm.install.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val type by vm.type.collectAsStateWithLifecycle()
+    val usage by vm.usage.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val s = server ?: return
@@ -129,7 +133,14 @@ fun ServerDetailScreen(onBack: () -> Unit, vm: ServerDetailViewModel = hiltViewM
                         Column(Modifier.weight(1f)) {
                             Text("${type?.name ?: s.software} ${s.version} · ${s.buildName}", style = MaterialTheme.typography.titleSmall)
                             Text(stateLabel(state, s.installState), style = MaterialTheme.typography.labelLarge, color = stateColor(state, s.installState))
-                            Text(formatMb(s.memoryMb), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val u = usage
+                            Text(
+                                if (u != null && running) {
+                                    stringResource(R.string.cpu_memory, u.first.cpuPercent.toInt(), "${formatMb(u.first.memoryMb)} / ${formatMb(s.memoryMb)}") +
+                                        " · " + stringResource(R.string.uptime, formatUptime(System.currentTimeMillis() - u.second))
+                                } else formatMb(s.memoryMb),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                     install?.let { InstallBar(it) }
@@ -140,6 +151,13 @@ fun ServerDetailScreen(onBack: () -> Unit, vm: ServerDetailViewModel = hiltViewM
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     if (s.installState == InstallState.Ready) {
                         Addresses(vm.lanAddresses(), s.port)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().toggleable(s.autoRestart, role = Role.Switch, onValueChange = vm::setAutoRestart),
+                        ) {
+                            Text(stringResource(R.string.auto_restart), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Switch(checked = s.autoRestart, onCheckedChange = null)
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                             ToggleButton(checked = running, onCheckedChange = { if (it) vm.start() else vm.stop() }, enabled = state != ServerState.Stopping, modifier = Modifier.weight(1f)) {
                                 Icon(if (running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, null)
@@ -168,6 +186,11 @@ fun ServerDetailScreen(onBack: () -> Unit, vm: ServerDetailViewModel = hiltViewM
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+private fun formatUptime(ms: Long): String {
+    val m = ms / 60_000
+    return if (m < 60) "${m} min" else "${m / 60} h ${m % 60} min"
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

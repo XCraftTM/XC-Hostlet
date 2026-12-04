@@ -15,7 +15,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import dev.xcrafttm.hostlet.server.ProcessStats
+import dev.xcrafttm.hostlet.server.ProcessUsage
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import javax.inject.Inject
@@ -23,7 +27,7 @@ import javax.inject.Inject
 @HiltViewModel
 class ServerDetailViewModel @Inject constructor(
     savedState: SavedStateHandle,
-    dao: ServerDao,
+    private val dao: ServerDao,
     private val manager: ServerManager,
     mcJars: McJarsClient,
 ) : ViewModel() {
@@ -38,11 +42,27 @@ class ServerDetailViewModel @Inject constructor(
     private val _type = MutableStateFlow<SoftwareType?>(null)
     val type: StateFlow<SoftwareType?> = _type
 
+    private val _usage = MutableStateFlow<Pair<ProcessUsage, Long>?>(null)
+    /** CPU/RAM of the running server and its start time. */
+    val usage: StateFlow<Pair<ProcessUsage, Long>?> = _usage
+
     init {
         viewModelScope.launch {
             val software = dao.get(id)?.software ?: return@launch
             runCatching { _type.value = mcJars.types().values.firstNotNullOfOrNull { it[software] } }
         }
+        viewModelScope.launch {
+            val stats = ProcessStats()
+            while (isActive) {
+                val process = manager.process(id)
+                _usage.value = process.pid?.let { pid -> stats.sample(pid)?.let { it to process.startedAt } }
+                delay(2_000)
+            }
+        }
+    }
+
+    fun setAutoRestart(on: Boolean) = viewModelScope.launch {
+        dao.get(id)?.let { dao.update(it.copy(autoRestart = on)) }
     }
 
     /** IPv4 addresses of the device in local networks (Wi-Fi, hotspot, Ethernet). */
