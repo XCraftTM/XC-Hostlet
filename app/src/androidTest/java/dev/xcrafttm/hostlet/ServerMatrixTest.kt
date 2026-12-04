@@ -46,7 +46,7 @@ class ServerMatrixTest(private val case: String) {
         private val DEFAULT = listOf(
             "VANILLA:1.8.9", "VANILLA:1.12.2", "VANILLA:1.16.5", "VANILLA:1.17.1", "VANILLA:1.20.1", "VANILLA:",
             "PAPER:1.8.8", "PAPER:1.16.5", "PAPER:1.20.4", "PURPUR:",
-            "FABRIC:1.20.1", "FORGE:1.12.2", "FORGE:1.20.1", "NEOFORGE:1.21.1",
+            "FABRIC:1.20.1", "FORGE:1.12.2", "FORGE:1.20.1", "FORGE:1.20.1:jar", "NEOFORGE:1.21.1",
             "VELOCITY:", "BUNGEECORD:",
         )
 
@@ -65,8 +65,13 @@ class ServerMatrixTest(private val case: String) {
     }
 
     @Test
-    fun installStartCommandStop() = runBlocking {
-        val (type, requested) = case.split(":", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+    fun installStartCommandStop(): Unit = runBlocking {
+        // TYPE:VERSION[:jar] – ":jar" starts the build's jar even for Forge/NeoForge, which with
+        // mcjars' starter means a JVM that starts the server JVM itself (bin/java -> launcher).
+        val parts = case.split(":")
+        val type = parts[0]
+        val requested = parts.getOrElse(1) { "" }
+        val forceJar = parts.getOrNull(2) == "jar"
         val mcJars = McJarsClient(http)
         val runtimes = JavaRuntimes(context)
         val launcher = JavaLauncher(context)
@@ -79,7 +84,7 @@ class ServerMatrixTest(private val case: String) {
         }
         val build = mcJars.builds(type, version).first()
         val runtime = runtimes.ensure(runtimes.majorFor(info.java))
-        val dir = File(context.filesDir, "servers/test-$type-$version").apply { deleteRecursively() }
+        val dir = File(context.filesDir, "servers/test-$type-$version${if (forceJar) "-jar" else ""}").apply { deleteRecursively() }
         BuildInstaller(http).install(build, dir)
         File(dir, "eula.txt").writeText("eula=true\n")
         val jar = ServerProcess.pickJar(dir) ?: error("no jar in ${dir.list()?.toList()}")
@@ -90,14 +95,14 @@ class ServerMatrixTest(private val case: String) {
         val server = ServerProcess(launcher, scope)
         val label = "$type $version (${build.name}, Java ${runtime.major})"
         try {
-            server.start(ServerLaunch(runtime, dir, jar, JvmSettings(memory, JvmFlagPreset.defaultFor(type)), network.jvmArgs(runtime)))
+            server.start(ServerLaunch(runtime, dir, jar, JvmSettings(memory, JvmFlagPreset.defaultFor(type)), network.jvmArgs(runtime), forceJar))
             withTimeout(600_000) { server.state.first { it == ServerState.Running || it == ServerState.Crashed || it == ServerState.Stopped } }
             assertEquals("$label did not start", ServerState.Running, server.state.value)
             delay(3_000)
 
             val (command, expected) = when (type) {
-                "VELOCITY" -> "velocity version" to Regex("(?i)velocity .*\\d")
-                "BUNGEECORD", "WATERFALL" -> "bungee" to Regex("(?i)running .*version")
+                // glist exists in Velocity and BungeeCord/Waterfall
+                "VELOCITY", "BUNGEECORD", "WATERFALL" -> "glist" to Regex("(?i)players? (are )?(currently )?(online|connected)|total players|there are \\d")
                 else -> "whitelist add jeb_" to Regex("(?i)added .*jeb_.* to the white|jeb_ is already whitelisted|player is already whitelisted")
             }
             val from = server.console.value.size

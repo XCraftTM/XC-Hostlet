@@ -26,6 +26,8 @@ data class ServerLaunch(
     val jvm: JvmSettings,
     /** Flags the app adds, e.g. the trust store (see NetworkSetup). */
     val systemJvmArgs: List<String> = emptyList(),
+    /** Start [jar] even when a Forge/NeoForge args file exists (e.g. to use a starter jar). */
+    val forceJar: Boolean = false,
 )
 
 /** One running Minecraft server process with its console. */
@@ -42,17 +44,23 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
     fun start(launch: ServerLaunch) {
         check(process == null) { "already running" }
         _state.value = ServerState.Starting
+        val argsFile = if (launch.forceJar) null else forgeArgsFile(launch.directory)
         val args = buildList {
-            addAll(launch.systemJvmArgs)
             addAll(JvmArgs.jvm(launch.jvm))
-            add("-jar"); add(launch.jar)
+            if (argsFile != null) {
+                // Modern Forge/NeoForge: start the server directly like their run.sh does
+                // (memory comes from our settings, not user_jvm_args.txt).
+                add("@" + argsFile.relativeTo(launch.directory).path)
+            } else {
+                add("-jar"); add(launch.jar)
+            }
             val serverArgs = JvmArgs.split(launch.jvm.serverArgs)
             addAll(serverArgs)
             if ("nogui" !in serverArgs && "--nogui" !in serverArgs) add("nogui")
         }
         append("> java ${args.joinToString(" ")}")
         val p = try {
-            launcher.processBuilder(launch.runtime, launch.directory, args).start()
+            launcher.processBuilder(launch.runtime, launch.directory, args, launch.systemJvmArgs).start()
         } catch (e: Exception) {
             append("! could not start: ${e.message}")
             _state.value = ServerState.Crashed
@@ -63,7 +71,8 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
         val log = File(launch.directory, "logs/hostlet-console.log").apply { parentFile?.mkdirs() }
         reader = scope.launch(Dispatchers.IO) {
             log.bufferedWriter().use { file ->
-              p.inputStream.bufferedReader().useLines { lines ->
+              // Reading fails with an IOException when the process is killed meanwhile.
+              runCatching { p.inputStream.bufferedReader().useLines { lines ->
                 lines.forEach { line ->
                     append(line)
                     file.write(line); file.newLine(); file.flush()
@@ -71,7 +80,7 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
                         _state.value = ServerState.Running
                     }
                 }
-              }
+              } }
             }
             val code = p.waitFor()
             append("> process exited with code $code")
@@ -139,6 +148,14 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
 
     companion object {
         private const val MAX_LINES = 2000
+
+        /** `unix_args.txt` of a modern Forge/NeoForge server, if the folder holds one. */
+        fun forgeArgsFile(dir: File): File? =
+            listOf("libraries/net/minecraftforge/forge", "libraries/net/neoforged/neoforge", "libraries/net/neoforged/forge")
+                .map { File(dir, it) }.filter { it.isDirectory }
+                .flatMap { base -> base.listFiles().orEmpty().map { File(it, "unix_args.txt") } }
+                .filter { it.isFile }
+                .maxByOrNull { it.parentFile!!.lastModified() }
 
         /** The jar to start in a server folder: `server.jar` if present, else the most likely one. */
         fun pickJar(dir: File): String? {

@@ -10,6 +10,8 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.Files
+import java.nio.file.Paths
 
 /** An installed Java runtime. */
 data class JavaRuntime(val major: Int, val home: File, val libJli: File) {
@@ -48,7 +50,25 @@ class JavaRuntimes(private val context: Context) {
         val home = File(root, "jre$major")
         if (!File(home, ".complete").isFile) return null
         val jli = findLibJli(home) ?: return null
+        linkJavaBinary(home)
         return JavaRuntime(major, home, jli)
+    }
+
+    /**
+     * Makes `bin/java` a symlink to the launcher. Software that starts another JVM itself (server
+     * starters, Forge installers, plugins) runs `java.home/bin/java`; Android refuses to execute
+     * the real binary from app storage, but follows a symlink into the native library directory.
+     * The child inherits HOSTLET_JLI, so it starts the same runtime. The link is refreshed because
+     * the native library directory changes with app updates.
+     */
+    private fun linkJavaBinary(home: File) {
+        val launcher = File(context.applicationInfo.nativeLibraryDir, "libhostletlaunch.so").absolutePath
+        val javaBin = File(home, "bin/java").toPath()
+        val current = runCatching { Files.readSymbolicLink(javaBin).toString() }.getOrNull()
+        if (current == launcher) return
+        Files.deleteIfExists(javaBin)
+        javaBin.parent.toFile().mkdirs()
+        Files.createSymbolicLink(javaBin, Paths.get(launcher))
     }
 
     /** Installs runtime [major] if missing and returns it. */

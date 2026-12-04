@@ -16,10 +16,20 @@
 #include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 typedef unsigned char jboolean;
 typedef int jint;
+
+/* JLI's argument list (java.base/share/native/libjli/jli_util.h, JDK 9+). */
+struct jli_list { char **elements; size_t size; size_t capacity; };
+typedef struct jli_list *jli_list;
+typedef jli_list (*jli_list_new_fn)(size_t capacity);
+typedef void (*jli_list_add_fn)(jli_list list, char *str);
+typedef jli_list (*jli_preprocess_arg_fn)(const char *arg, jboolean expand_source_opt);
+typedef void (*jli_init_arg_processing_fn)(jboolean has_java_args, jboolean disable_argfile);
+typedef jboolean (*jli_add_args_from_env_var_fn)(jli_list args, const char *var_name);
 
 typedef int (*jli_launch_fn)(int argc, char **argv, int jargc, const char **jargv, int appclassc,
                              const char **appclassv, const char *fullversion, const char *dotversion,
@@ -63,8 +73,39 @@ int main(int argc, char **argv) {
         fprintf(stderr, "hostlet-launch: JLI_Launch not found: %s\n", dlerror());
         return 4;
     }
+    /*
+     * Do what the java launcher's main() does before JLI_Launch on JDK 9+: expand @argfiles
+     * (Forge/NeoForge start with @libraries/.../unix_args.txt) and add JDK_JAVA_OPTIONS.
+     * Java 8's libjli has none of these functions; it gets the arguments as they are.
+     */
+    jli_list_new_fn list_new = (jli_list_new_fn)dlsym(jli, "JLI_List_new");
+    jli_list_add_fn list_add = (jli_list_add_fn)dlsym(jli, "JLI_List_add");
+    jli_preprocess_arg_fn preprocess = (jli_preprocess_arg_fn)dlsym(jli, "JLI_PreprocessArg");
+    jli_init_arg_processing_fn init_args = (jli_init_arg_processing_fn)dlsym(jli, "JLI_InitArgProcessing");
+    jli_add_args_from_env_var_fn env_args = (jli_add_args_from_env_var_fn)dlsym(jli, "JLI_AddArgsFromEnvVar");
+    int margc = argc;
+    char **margv = argv;
+    if (list_new && list_add && preprocess && init_args && env_args) {
+        init_args(0, 0);
+        jli_list args = list_new((size_t)argc + 1);
+        list_add(args, strdup(argv[0]));
+        env_args(args, "JDK_JAVA_OPTIONS");
+        for (int i = 1; i < argc; i++) {
+            jli_list from_file = preprocess(argv[i], 1);
+            if (from_file == NULL) {
+                list_add(args, strdup(argv[i]));
+            } else {
+                for (size_t k = 0; k < from_file->size; k++) list_add(args, from_file->elements[k]);
+                free(from_file->elements);
+                free(from_file);
+            }
+        }
+        margc = (int)args->size;
+        list_add(args, NULL);
+        margv = args->elements;
+    }
     /* The runtime home is found by JLI from the location of libjli.so (GetApplicationHomeFromDll).
      * Version strings are only used for -version output. */
-    return launch(argc, argv, 0, NULL, 0, NULL, "1.8.0-internal", "1.8", "java", "openjdk",
+    return launch(margc, margv, 0, NULL, 0, NULL, "1.8.0-internal", "1.8", "java", "openjdk",
                   0 /* javaargs */, 1 /* cpwildcard */, 0 /* javaw */, 0 /* ergo */);
 }

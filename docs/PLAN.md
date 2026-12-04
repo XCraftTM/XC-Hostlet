@@ -83,8 +83,20 @@ libjvm directory must not be on `LD_LIBRARY_PATH` (JLI would re-exec `bin/java`)
 flood of "Unknown command"). Found with strace (`close(0)` right after loading `libnet.so`). The
 launcher now exports `close()`, which interposes libc's, and ignores attempts of the JVM process
 to close 0–2. Verified: Paper 1.12.2 executes `whitelist add jeb_` from the app console.
-`ServerMatrixTest` (androidTest) installs, starts, commands and stops many software/version
-combinations inside the app process.
+**Java starting Java** (server starters like mcjars' Forge/NeoForge `server.jar`, installers,
+plugins): `jre/bin/java` is a symlink to the launcher (Android follows it into the executable
+native library dir; refreshed on every start because that dir changes with app updates). The
+launcher expands `@argfiles` and `JDK_JAVA_OPTIONS` like the real `java` (JDK 9+), and the app's
+system flags (trust store, tmpdir, FORK) reach child JVMs through `JAVA_TOOL_OPTIONS`.
+Modern Forge/NeoForge are started directly with `@libraries/.../unix_args.txt` (one JVM; our
+memory settings instead of `user_jvm_args.txt`).
+
+**ServerMatrixTest** (androidTest, runs inside the app process with the app's sandbox): installs
+from mcjars, starts, sends a console command and checks the answer (`whitelist add jeb_` = online
+profile lookup for servers, `glist` for proxies), stops with `^C`. Cases: Vanilla 1.8.9, 1.12.2,
+1.16.5, 1.17.1, 1.20.1, latest; Paper 1.8.8, 1.16.5, 1.20.4; Purpur latest; Fabric 1.20.1;
+Forge 1.12.2, 1.20.1 (direct and via starter jar); NeoForge 1.21.1; Velocity; BungeeCord.
+`adb shell am instrument -w [-e cases TYPE:VERSION,...] dev.xcrafttm.hostlet.test/androidx.test.runner.AndroidJUnitRunner`
 
 ## 3. mcjars.app integration
 

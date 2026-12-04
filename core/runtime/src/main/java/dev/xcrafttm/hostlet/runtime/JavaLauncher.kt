@@ -11,15 +11,27 @@ class JavaLauncher(private val context: Context) {
     private val launcher: File
         get() = File(context.applicationInfo.nativeLibraryDir, "libhostletlaunch.so")
 
-    fun processBuilder(runtime: JavaRuntime, workDir: File, javaArgs: List<String>): ProcessBuilder {
+    /**
+     * @param inheritedFlags flags (without spaces) that also reach JVMs the server starts itself,
+     *   via JAVA_TOOL_OPTIONS (e.g. the trust store).
+     */
+    fun processBuilder(
+        runtime: JavaRuntime,
+        workDir: File,
+        javaArgs: List<String>,
+        inheritedFlags: List<String> = emptyList(),
+    ): ProcessBuilder {
         val tmp = File(context.cacheDir, "java-tmp").apply { mkdirs() }
-        val args = buildList {
-            add(launcher.absolutePath)
-            add("-Djava.io.tmpdir=${tmp.absolutePath}")
-            add("-Duser.home=${workDir.absolutePath}")
+        val system = listOf(
+            "-Djava.io.tmpdir=${tmp.absolutePath}",
+            "-Duser.home=${workDir.absolutePath}",
             // posix_spawn goes through the jspawnhelper executable, which Android won't execute
             // from app storage; fork/exec of system binaries still works.
-            add("-Djdk.lang.Process.launchMechanism=FORK")
+            "-Djdk.lang.Process.launchMechanism=FORK",
+        ) + inheritedFlags
+        val args = buildList {
+            add(launcher.absolutePath)
+            addAll(system)
             addAll(javaArgs)
         }
         return ProcessBuilder(args).directory(workDir).redirectErrorStream(true).apply {
@@ -29,6 +41,8 @@ class JavaLauncher(private val context: Context) {
                 put("LD_LIBRARY_PATH", runtime.libraryPath + ":" + context.applicationInfo.nativeLibraryDir)
                 put("HOME", workDir.absolutePath)
                 put("TMPDIR", tmp.absolutePath)
+                // Child JVMs (started through bin/java -> launcher) get the same system flags.
+                put("JAVA_TOOL_OPTIONS", system.joinToString(" "))
             }
         }
     }
