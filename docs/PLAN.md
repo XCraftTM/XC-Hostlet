@@ -18,7 +18,7 @@ infrastructure, every user connects their own accounts/servers, licenses and sto
 | Java runtime | JREs for Android (8, 17, 21, 25) downloaded at runtime per server need, never bundled |
 | Process model | every server is its own child process, started through a launcher in `jniLibs` (W^X safe) |
 | Background | foreground service type `specialUse`, wake + wifi lock, battery optimization hint |
-| Reachability | LAN-only by default (with LAN-world discovery); optional `TunnelProvider`: Minekube Connect (plugin servers, first), playit.gg (all software), self-hosted frp (Docker Compose) |
+| Reachability | LAN-only by default (with LAN-world discovery); optional `TunnelProvider`: playit.gg (all software), self-hosted frp (Docker Compose) |
 | Language | all code and docs in English; app UI German + English |
 | Name | XC Hostlet (no "Minecraft" in the name – Mojang brand guidelines) |
 
@@ -127,14 +127,10 @@ interface TunnelProvider {
 }
 ```
 
-### Minekube Connect (first provider, plugin-capable servers)
-- Connect is a free plugin (Paper/Spigot/Purpur, Velocity, BungeeCord; client MIT, service closed
-  source) that opens an outbound tunnel to the Connect network. Players join
-  `<endpoint>.play.minekube.net` – no ports, no native code in the app.
-- The app installs the plugin (Hangar/Modrinth), writes the endpoint name into its config and shows the
-  address. Needs `enforce-secure-profile=false` or `online-mode=false`: verify how Connect authenticates
-  players before enabling, cracked accounts must not get in.
-- Vanilla/Fabric/Forge: later possibly via a small Velocity proxy in front (runs on the same JRE).
+### Minekube Connect – dropped (user decision 2026-12-04)
+Researched and rejected: on the free plan every endpoint is listed publicly in Minekube's server
+browser (and offline servers redirect to their hub; hiding needs Plus at $10/month), and there is
+no Fabric/Forge/NeoForge connector. Not suitable for private servers with friends.
 
 ### playit.gg (all server software)
 - Agent: `playit-agent-core` (Rust, BSD-2-Clause, github.com/playit-cloud/playit-agent) compiled with
@@ -230,8 +226,7 @@ Build/test infrastructure reuses the XCMail images where possible (`xcmail-build
 | 2 | mcjars | client, wizard, install engine, JRE selection |
 | 3 | Server management | foreground service, multiple servers, console, properties, notifications |
 | 3 | (also) LAN mode | LAN addresses, QR code, LAN-world discovery broadcast |
-| 4a | Minekube Connect | plugin install + endpoint |
-| 4b | playit.gg | native agent, claim flow, automatic tunnels |
+| 4 | playit.gg | native agent, claim flow, automatic tunnels |
 | 5 | Self-hosted | frpc in app, `selfhost/compose.yml`, QR setup |
 | 6 | Management+ | files, backups, players, helper plugin bridge, Modrinth/Hangar |
 | 7 | Polish | motion, widget, QS tile, i18n, tests, release build |
@@ -247,4 +242,4 @@ Build/test infrastructure reuses the XCMail images where possible (`xcmail-build
 | 2 | done (2026-12-04): Room database, mcjars v3 client with caching, software info from the extension, wizard (software → version → build → settings), background install with progress, server list and detail with start/stop/restart/console (ANSI colors), DE/EN |
 | 3a | done (2026-12-04): foreground service (specialUse) with notification + stop all, wake/Wi-Fi lock, LAN-world announcement (verified), setup card for notifications/battery exemption/Data Saver, auto-restart after crashes (max 3 in 10 min, verified with kill -9), CPU/RAM/uptime, memory budget check, proxy ports (Velocity `--port`, BungeeCord config.yml), DB migration v1→v2 |
 | 3b | done (2026-12-04): server settings (name, memory, port with conflict check, JVM flags, stop setting, auto-restart, EULA), server.properties editor with the extension's descriptions, choices and limits (comments and order kept; port managed by the app, MOTD only set initially) |
-| 4a–7 | open |
+| 4–7 | open (Minekube Connect dropped) |
