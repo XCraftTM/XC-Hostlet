@@ -139,6 +139,14 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
 
     companion object {
         private const val MAX_LINES = 2000
+
+        /** The jar to start in a server folder: `server.jar` if present, else the most likely one. */
+        fun pickJar(dir: File): String? {
+            val jars = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".jar") }.orEmpty()
+            return (jars.firstOrNull { it.name == "server.jar" }
+                ?: jars.firstOrNull { it.name.contains("server", true) && !it.name.startsWith("minecraft_server") }
+                ?: jars.singleOrNull())?.name
+        }
         const val CTRL_C = "^C"
 
         /**
@@ -156,6 +164,6 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
         }.getOrNull()
 
         private val STOPPING = Regex("(?i)stopping (the )?server|closing server|shutting down")
-        private val DONE = Regex("""Done \(\d+[.,]\d+s\)!""")
+        private val DONE = Regex("""Done \(\d+[.,]\d+s\)!|Listening on /""")
     }
 }

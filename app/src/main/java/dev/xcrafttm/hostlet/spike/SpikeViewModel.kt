@@ -110,8 +110,7 @@ class SpikeViewModel @Inject constructor(
         val major = s.javaMajor ?: error("install first")
         val runtime = runtimes.installed(major) ?: error("Java $major missing")
         File(dir, "eula.txt").writeText("# accepted in XC Hostlet\neula=${s.eula}\n")
-        val jar = dir.listFiles()?.firstOrNull { it.name.endsWith(".jar") && it.name.contains("server", true) }?.name
-            ?: dir.listFiles()?.firstOrNull { it.name.endsWith(".jar") }?.name ?: error("no jar")
+        val jar = ServerProcess.pickJar(dir) ?: error("no jar")
         JvmArgs.validateCustom(JvmArgs.split(s.customFlags))?.let { error(it) }
         busy("Preparing trust store")
         val system = network.jvmArgs(runtime)

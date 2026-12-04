@@ -77,9 +77,14 @@ After the grace time → SIGKILL. `^C` typed in the console also sends SIGINT.
 `JAVA_HOME` set (patched launcher). `libc++_shared.so` (NDK) is shipped for newer runtimes. The
 libjvm directory must not be on `LD_LIBRARY_PATH` (JLI would re-exec `bin/java`).
 
-**Known issue:** Paper 1.12.2 (Java 8) does not read console commands from the pipe on Android
-(its console thread does not start; Vanilla 1.12.2 reads it). Stopping is unaffected (`^C`).
-To investigate in phase 3; fallback idea: RCON bound to localhost with a random password.
+**Fixed: console input on old servers.** The Java 8 runtime's `libnet` closes file descriptor 0
+(stdin) while probing for IPv6 on the first network use; the number was then reused by a socket or
+`/dev/null`, so console commands never arrived (Paper 1.12.2) or garbage did (Vanilla 1.12.2: a
+flood of "Unknown command"). Found with strace (`close(0)` right after loading `libnet.so`). The
+launcher now exports `close()`, which interposes libc's, and ignores attempts of the JVM process
+to close 0–2. Verified: Paper 1.12.2 executes `whitelist add jeb_` from the app console.
+`ServerMatrixTest` (androidTest) installs, starts, commands and stops many software/version
+combinations inside the app process.
 
 ## 3. mcjars.app integration
 

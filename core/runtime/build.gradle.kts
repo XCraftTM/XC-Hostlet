@@ -61,6 +61,8 @@ abstract class BuildLauncher : DefaultTask() {
                 commandLine(
                     clangDir.resolve("$triple-clang").absolutePath,
                     "-O2", "-Wall", "-Wextra", "-Werror", "-fPIE", "-pie", "-s",
+                    // export close() so it interposes libc's for the runtime's libraries
+                    "-Wl,--export-dynamic",
                     "-o", out.absolutePath, source.get().asFile.absolutePath, "-ldl",
                 )
             }
