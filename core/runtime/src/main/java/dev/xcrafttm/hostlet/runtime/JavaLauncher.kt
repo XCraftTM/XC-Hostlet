@@ -26,7 +26,7 @@ class JavaLauncher(private val context: Context) {
             environment().apply {
                 put("HOSTLET_JLI", runtime.libJli.absolutePath)
                 put("JAVA_HOME", runtime.home.absolutePath)
-                put("LD_LIBRARY_PATH", runtime.libraryPath)
+                put("LD_LIBRARY_PATH", runtime.libraryPath + ":" + context.applicationInfo.nativeLibraryDir)
                 put("HOME", workDir.absolutePath)
                 put("TMPDIR", tmp.absolutePath)
             }

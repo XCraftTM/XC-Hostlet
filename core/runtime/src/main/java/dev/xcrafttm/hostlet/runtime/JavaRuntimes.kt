@@ -13,12 +13,16 @@ import java.net.URL
 
 /** An installed Java runtime. */
 data class JavaRuntime(val major: Int, val home: File, val libJli: File) {
-    /** Directories the dynamic linker needs to find the runtime's libraries. */
+    /**
+     * Directories the dynamic linker needs besides what JLI loads by full path. The directory of
+     * libjvm.so must not be listed: JLI then re-executes `bin/java`, which Android refuses.
+     */
     val libraryPath: String
-        get() = listOfNotNull(libJli.parentFile, File(libJli.parentFile, "server").takeIf { it.isDirectory })
-            .plus(home.walkTopDown().maxDepth(4).filter { it.name == "libjvm.so" }.map { it.parentFile })
-            .distinct()
-            .joinToString(":") { it.absolutePath }
+        get() = listOfNotNull(
+            // lib/ (Java 9+) or lib/<arch>/ (Java 8), where libjava, libnet, libnio, … live
+            home.walkTopDown().maxDepth(3).firstOrNull { it.name == "libjava.so" }?.parentFile,
+            libJli.parentFile,
+        ).distinct().joinToString(":") { it.absolutePath }
 }
 
 /** Progress of a runtime download: bytes so far and total (or -1 when unknown). */

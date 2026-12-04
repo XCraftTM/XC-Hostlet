@@ -30,14 +30,56 @@ infrastructure, every user connects their own accounts/servers, licenses and sto
   calls `JLI_Launch` with the server's arguments.
 - The app starts it with `ProcessBuilder` → real child process, stdin/stdout pipes for the console,
   `/proc/<pid>` for CPU/RAM, clean `stop` then SIGTERM/SIGKILL.
-- JRE sources to evaluate: PojavLauncher/Amethyst `android-openjdk-build-multiarch` (8/17/21), Termux
-  `openjdk-*` packages; Java 25 (needed by Minecraft 26.x according to mcjars) probably needs our own build
-  with the same patches. ABIs: `arm64-v8a` (devices), `x86_64` (emulator).
+- JREs: prebuilt OpenJDK for Android from `AngelAuraMC/angelauramc-openjdk-build` (8, 17, 21, 25 for
+  arm64 and x86_64, GPLv2+CE), downloaded on demand. They are older patch releases ("-internal");
+  building our own up-to-date runtimes with the same patches is a later task.
 - Java version per server comes from mcjars (`java` field of the version).
 - Known risk: the helper plugin uses junixsocket on Java < 16 (glibc natives) – check on bionic.
 
 **Go/No-Go:** Vanilla and Paper (Java 21) start, accept a client and stop cleanly on emulator and a
 real device.
+
+## 2a. JVM flags, stopping, online mode (spike results)
+
+**JVM flags per server** (`core/server/JvmFlags.kt`):
+- Presets: *None*, *Aikar's flags* (default for servers), *Velocity flags* (default for
+  Velocity/BungeeCord/Waterfall). `-XX:+AlwaysPreTouch` is dropped from both: it commits the whole
+  heap at start, which on a phone gets the app killed.
+- Custom JVM flags (quoted words allowed) and server arguments after the jar. Flags the app manages
+  (`-Xmx`, `-Xms`, `-jar`, classpath, tmpdir, trust store) are refused with a message.
+- Always added: `-Dterminal.jline=false -Dterminal.ansi=true -Djline.terminal=jline.UnsupportedTerminal`
+  (plain pipe console, like Pterodactyl/Calagopus eggs), `-DPaper.IgnoreJavaVersion=true` (the
+  Android runtimes are "-internal" builds), `-Djdk.lang.Process.launchMechanism=FORK`
+  (jspawnhelper can't be executed from app storage).
+
+**Stopping** (user decision): `^C` = SIGINT (`android.os.Process.sendSignal`) for every server by
+default, like the Calagopus eggs – the JVM runs Minecraft's shutdown hook (worlds saved), no matter
+whether the console reads input (verified with Paper 1.12.2 and 26.3). A custom stop command can
+be set per server as an advanced option; without a reaction within 10 s it falls back to `^C`.
+After the grace time → SIGKILL. `^C` typed in the console also sends SIGINT.
+
+**Online mode, skins, libraries** – verified on the emulator (Java 8 and 25):
+- Before every start a trust store is built *with the server's runtime* from the runtime's CA list
+  plus Android's current system CAs (`/apex/com.android.conscrypt/cacerts`,
+  `/system/etc/security/cacerts`) and passed via `javax.net.ssl.trustStore` – old runtimes keep
+  working when CAs change. Rebuilt when the CA set, runtime or app changes.
+- *Net check* (`native/tools`, runs inside the server's runtime with the same trust store): DNS +
+  HTTPS to sessionserver (auth, skins), api.minecraftservices.com / api.mojang.com (profiles, keys),
+  textures.minecraft.net, piston-meta/piston-data, libraries.minecraft.net, Paper, Maven Central,
+  Fabric, Forge, NeoForge, Modrinth. Shown in the app; result 16/16 on Java 8 and 25.
+- `online-mode=true` works: `whitelist add Notch` resolved the real UUID through Mojang.
+- Android specifics for phase 3: the server's child process has the app's UID, so it has network
+  exactly while the app may use it → foreground service, ask for the battery-optimization exemption
+  (Doze would cut the network when the screen is off), warn when Data Saver / background data
+  restriction is on (`ConnectivityManager.getRestrictBackgroundStatus`), Wi-Fi lock.
+
+**Runtime notes:** Java 8 prints "No monotonic clock was available" (harmless). Java 8 needs
+`JAVA_HOME` set (patched launcher). `libc++_shared.so` (NDK) is shipped for newer runtimes. The
+libjvm directory must not be on `LD_LIBRARY_PATH` (JLI would re-exec `bin/java`).
+
+**Known issue:** Paper 1.12.2 (Java 8) does not read console commands from the pipe on Android
+(its console thread does not start; Vanilla 1.12.2 reads it). Stopping is unaffected (`^C`).
+To investigate in phase 3; fallback idea: RCON bound to localhost with a random password.
 
 ## 3. mcjars.app integration
 
@@ -183,4 +225,6 @@ Build/test infrastructure reuses the XCMail images where possible (`xcmail-build
 | Phase | Status |
 |---|---|
 | Plan | done (2026-12-04) |
-| 0–7 | open (phase 0/1 started 2026-12-04) |
+| 0 | done (2026-12-04): build images, Gradle modules, Expressive theme |
+| 1 | go (2026-12-04): Paper 26.3 (Java 25), Vanilla 1.20.1 (Java 17), Paper 1.12.2 (Java 8) run on the emulator; real arm64 device test pending |
+| 2–7 | open |

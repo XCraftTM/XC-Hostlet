@@ -9,6 +9,11 @@ import dev.xcrafttm.hostlet.mcjars.BuildInstaller
 import dev.xcrafttm.hostlet.mcjars.McJarsClient
 import dev.xcrafttm.hostlet.runtime.JavaLauncher
 import dev.xcrafttm.hostlet.runtime.JavaRuntimes
+import dev.xcrafttm.hostlet.runtime.NetCheck
+import dev.xcrafttm.hostlet.runtime.NetworkSetup
+import dev.xcrafttm.hostlet.server.JvmArgs
+import dev.xcrafttm.hostlet.server.JvmFlagPreset
+import dev.xcrafttm.hostlet.server.JvmSettings
 import dev.xcrafttm.hostlet.server.ServerLaunch
 import dev.xcrafttm.hostlet.server.ServerProcess
 import io.ktor.client.HttpClient
@@ -29,6 +34,7 @@ class SpikeViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val mcJars: McJarsClient,
     private val runtimes: JavaRuntimes,
+    private val network: NetworkSetup,
     launcher: JavaLauncher,
     http: HttpClient,
 ) : ViewModel() {
@@ -37,6 +43,11 @@ class SpikeViewModel @Inject constructor(
         val software: String = "PAPER",
         val version: String = "",
         val memoryMb: Int = 1536,
+        val preset: JvmFlagPreset = JvmFlagPreset.Aikar,
+        val customFlags: String = "",
+        val serverArgs: String = "",
+        val stopCommand: String = ServerProcess.DEFAULT_STOP,
+        val netChecks: List<NetCheck> = emptyList(),
         val eula: Boolean = false,
         val busy: String? = null,
         val installed: String? = null,
@@ -58,7 +69,20 @@ class SpikeViewModel @Inject constructor(
             .map { it.hostAddress ?: "" }
     }.getOrDefault(emptyList())
 
-    fun setSoftware(s: String) = _ui.update { it.copy(software = s) }
+    fun setSoftware(s: String) = _ui.update {
+        it.copy(software = s, preset = JvmFlagPreset.defaultFor(s))
+    }
+    fun setStopCommand(v: String) = _ui.update { it.copy(stopCommand = v) }
+    fun setPreset(p: JvmFlagPreset) = _ui.update { it.copy(preset = p) }
+    fun setCustomFlags(v: String) = _ui.update { it.copy(customFlags = v) }
+    fun setServerArgs(v: String) = _ui.update { it.copy(serverArgs = v) }
+
+    fun netCheck() = work {
+        val major = _ui.value.javaMajor ?: error("install first")
+        val runtime = runtimes.installed(major) ?: error("Java $major missing")
+        busy("Checking connections with Java $major")
+        _ui.update { it.copy(netChecks = network.check(runtime)) }
+    }
     fun setVersion(v: String) = _ui.update { it.copy(version = v.trim()) }
     fun setMemory(mb: Int) = _ui.update { it.copy(memoryMb = mb) }
     fun setEula(v: Boolean) = _ui.update { it.copy(eula = v) }
@@ -88,10 +112,13 @@ class SpikeViewModel @Inject constructor(
         File(dir, "eula.txt").writeText("# accepted in XC Hostlet\neula=${s.eula}\n")
         val jar = dir.listFiles()?.firstOrNull { it.name.endsWith(".jar") && it.name.contains("server", true) }?.name
             ?: dir.listFiles()?.firstOrNull { it.name.endsWith(".jar") }?.name ?: error("no jar")
-        server.start(ServerLaunch(runtime, dir, jar, s.memoryMb))
+        JvmArgs.validateCustom(JvmArgs.split(s.customFlags))?.let { error(it) }
+        busy("Preparing trust store")
+        val system = network.jvmArgs(runtime)
+        server.start(ServerLaunch(runtime, dir, jar, JvmSettings(s.memoryMb, s.preset, s.customFlags, s.serverArgs), system))
     }
 
-    fun stop() = work { server.stop() }
+    fun stop() = work { server.stop(_ui.value.stopCommand.ifBlank { ServerProcess.DEFAULT_STOP }) }
     fun send(cmd: String) = viewModelScope.launch { server.send(cmd) }
 
     private fun busy(msg: String) = _ui.update { it.copy(busy = msg) }
@@ -107,8 +134,10 @@ class SpikeViewModel @Inject constructor(
         }
     }
 
+    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
     override fun onCleared() {
-        // Never leave an orphaned server behind when the screen goes away.
-        server.let { s -> kotlinx.coroutines.runBlocking { s.stop(graceMs = 15_000) } }
+        // Spike only: stop in the background instead of blocking the UI thread. Phase 3 moves
+        // servers into a foreground service that outlives the screen.
+        kotlinx.coroutines.GlobalScope.launch { server.stop(_ui.value.stopCommand.ifBlank { ServerProcess.DEFAULT_STOP }) }
     }
 }

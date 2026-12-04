@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -21,8 +23,9 @@ data class ServerLaunch(
     val runtime: JavaRuntime,
     val directory: File,
     val jar: String,
-    val memoryMb: Int,
-    val extraJvmArgs: List<String> = emptyList(),
+    val jvm: JvmSettings,
+    /** Flags the app adds, e.g. the trust store (see NetworkSetup). */
+    val systemJvmArgs: List<String> = emptyList(),
 )
 
 /** One running Minecraft server process with its console. */
@@ -40,10 +43,12 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
         check(process == null) { "already running" }
         _state.value = ServerState.Starting
         val args = buildList {
-            add("-Xms${minOf(512, launch.memoryMb)}M")
-            add("-Xmx${launch.memoryMb}M")
-            addAll(launch.extraJvmArgs)
-            add("-jar"); add(launch.jar); add("nogui")
+            addAll(launch.systemJvmArgs)
+            addAll(JvmArgs.jvm(launch.jvm))
+            add("-jar"); add(launch.jar)
+            val serverArgs = JvmArgs.split(launch.jvm.serverArgs)
+            addAll(serverArgs)
+            if ("nogui" !in serverArgs && "--nogui" !in serverArgs) add("nogui")
         }
         append("> java ${args.joinToString(" ")}")
         val p = try {
@@ -54,14 +59,19 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
             return
         }
         process = p
+        // The console is also kept on disk, so a crash can be read after the app restarts.
+        val log = File(launch.directory, "logs/hostlet-console.log").apply { parentFile?.mkdirs() }
         reader = scope.launch(Dispatchers.IO) {
-            p.inputStream.bufferedReader().useLines { lines ->
+            log.bufferedWriter().use { file ->
+              p.inputStream.bufferedReader().useLines { lines ->
                 lines.forEach { line ->
                     append(line)
+                    file.write(line); file.newLine(); file.flush()
                     if (_state.value == ServerState.Starting && DONE.containsMatchIn(line)) {
                         _state.value = ServerState.Running
                     }
                 }
+              }
             }
             val code = p.waitFor()
             append("> process exited with code $code")
@@ -70,26 +80,57 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
         }
     }
 
-    /** Sends a console command. */
+    /** Sends a console command; `^C` sends SIGINT instead. */
     suspend fun send(command: String) = withContext(Dispatchers.IO) {
         val p = process ?: return@withContext
+        if (command.trim() == CTRL_C) return@withContext interrupt(p)
         append("> $command")
         p.outputStream.write((command + "\n").toByteArray())
         p.outputStream.flush()
     }
 
-    /** Stops gracefully with `stop`, then terminates and finally kills the process. */
-    suspend fun stop(graceMs: Long = 60_000) {
+    /**
+     * Stops the server like a panel does with an egg's stop setting. Default `^C` sends SIGINT
+     * (Ctrl+C): the JVM runs Minecraft's shutdown hook, which saves the worlds and stops cleanly,
+     * whether or not the console reads its input. A custom console command can be configured
+     * instead; without a reaction within [reactMs] the app falls back to `^C`. After [graceMs]
+     * the process is killed.
+     */
+    suspend fun stop(stopCommand: String = DEFAULT_STOP, reactMs: Long = 10_000, graceMs: Long = 60_000) {
         val p = process ?: return
         _state.value = ServerState.Stopping
-        runCatching { send("stop") }
-        val exited = withTimeoutOrNull(graceMs) { withContext(Dispatchers.IO) { p.waitFor() } } != null
+        val before = _console.value.size
+        if (stopCommand.trim() == CTRL_C) {
+            interrupt(p)
+        } else {
+            runCatching { send(stopCommand) }
+            val reacted = withTimeoutOrNull(reactMs) {
+                while (p.isAlive && _console.value.drop(before + 1).none { STOPPING.containsMatchIn(it) }) delay(200)
+            } != null
+            if (!reacted && p.isAlive) {
+                append("> no reaction to \"$stopCommand\", sending ^C")
+                interrupt(p)
+            }
+        }
+        // waitFor() blocks; runInterruptible lets the timeout actually cancel it.
+        val exited = withTimeoutOrNull(graceMs) { runInterruptible(Dispatchers.IO) { p.waitFor() } } != null
         if (!exited) {
-            append("> server did not stop in time, terminating")
-            p.destroy()
-            if (!withContext(Dispatchers.IO) { p.waitFor(10, TimeUnit.SECONDS) }) p.destroyForcibly()
+            append("> server did not stop in time, killing it")
+            p.destroyForcibly()
         }
         reader?.join()
+    }
+
+    /** Sends SIGINT (`^C`); falls back to SIGTERM when the pid is unknown. */
+    private fun interrupt(p: Process) {
+        append("> ^C")
+        val pid = pidOf(p)
+        if (pid != null) android.os.Process.sendSignal(pid, SIGINT) else p.destroy()
+    }
+
+    /** Kills the process immediately (e.g. when the app is being torn down). */
+    fun kill() {
+        process?.destroyForcibly()
     }
 
     private fun append(line: String) {
@@ -98,6 +139,23 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
 
     companion object {
         private const val MAX_LINES = 2000
+        const val CTRL_C = "^C"
+
+        /**
+         * Default stop setting: `^C` (SIGINT) for every software. It stops servers and proxies
+         * alike through the JVM shutdown hook and does not depend on the console reading input.
+         */
+        const val DEFAULT_STOP = CTRL_C
+        private const val SIGINT = 2
+
+        /** The pid of a child process (`Process.pid()` is not available on every Android version). */
+        fun pidOf(p: Process): Int? = runCatching {
+            p.javaClass.getMethod("pid").invoke(p).let { (it as Number).toInt() }
+        }.recoverCatching {
+            p.javaClass.getDeclaredField("pid").apply { isAccessible = true }.getInt(p)
+        }.getOrNull()
+
+        private val STOPPING = Regex("(?i)stopping (the )?server|closing server|shutting down")
         private val DONE = Regex("""Done \(\d+[.,]\d+s\)!""")
     }
 }
