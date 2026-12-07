@@ -263,4 +263,16 @@ Build/test infrastructure reuses the XCMail images where possible (`xcmail-build
 | Quick Settings tile | starts the last server; opens the app while servers run. |
 | Web dashboard | `web/Dashboard.kt` + `assets/dashboard.html`: LAN only, plain HTTP, 6-digit code from the System page, console/start/stop/files/upload. |
 
-Not taken over from Anvil-MC: AI crash analyzer (needs a paid service), PumpkinMC, in-app world map, chunk pre-generation, benchmark, home screen widget, game mode templates, MOTD editor, game rules tab.
+Added afterwards (2026-12-07, no device available, untested on a device; `LogicTest` covers the pure logic):
+
+| Part | State |
+|---|---|
+| Console hints | `Diagnosis.kt`: known problems (port in use, out of memory, Java version, EULA, add-on failed, mod dependencies, locked or broken world, overload) as a card with a button to the place to fix them. |
+| Exit reason | after Android ended the app while servers ran, the start page says why (`ApplicationExitInfo`). |
+| Game tab | MOTD editor with colours and preview, difficulty, default game mode, player slots, view distance, PvP, flying, hardcore (`server.properties`, live commands where they exist). |
+| Pre-generation | Worlds tab: installs Chunky and runs `chunky radius/start`. |
+| Version change | `Upgrader.kt`: backup, new build, add-ons from Modrinth updated to the new version, the rest listed. |
+| Storage | System page: free space, size per server and its backups, clean-up of old logs, crash reports and download leftovers. |
+| Small things | invite sharing, app shortcuts "Start <server>". |
+
+Not taken over from Anvil-MC: AI crash analyzer (needs a paid service), PumpkinMC, in-app world map, benchmark, home screen widget, game mode templates, TPS display, game rules (their names changed between Minecraft versions; needs testing against real servers).
