@@ -15,6 +15,8 @@ WORK="${WORK:-$HERE/build}"
 cd "$WORK"
 git fetch -q origin && git checkout -q "$COMMIT"
 git submodule update --init --recursive
+# Android 15+ devices may use 16 KB memory pages; the NDK the upstream build uses still links for 4 KB.
+grep -q max-page-size jni/build.sh || sed -i 's|    "-DANDROID_STL=c++_static"|    "-DANDROID_STL=c++_static"\n    "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384"|' jni/build.sh
 ./gradlew compileNativeForAndroidArm64V8a \
   -Plibdatachannel.targets=android-arm64-v8a -Plibdatachannel.build-release-binaries=true
 OUT="$HERE/../../app/src/main/jniLibs/arm64-v8a"
