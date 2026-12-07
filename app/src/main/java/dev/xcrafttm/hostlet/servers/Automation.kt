@@ -30,6 +30,9 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** One reading of a running server. */
+data class Sample(val time: Long, val cpuPercent: Float, val memoryMb: Int, val players: Int)
+
 /**
  * What servers do on their own while they run: scheduled tasks, sleeping when empty, and telling
  * the host who joins or knocks. It follows each active server's console for that.
@@ -46,6 +49,11 @@ class Automation @Inject constructor(
     private val _players = MutableStateFlow<Map<Long, Set<String>>>(emptyMap())
     /** Who is online, per running server. */
     val players: StateFlow<Map<Long, Set<String>>> = _players
+
+    private val _history = MutableStateFlow<Map<Long, List<Sample>>>(emptyMap())
+    /** CPU, memory and players of each running server over the last two hours. */
+    val history: StateFlow<Map<Long, List<Sample>>> = _history
+    private val stats = ConcurrentHashMap<Long, dev.xcrafttm.hostlet.server.ProcessStats>()
 
     private val emptySince = ConcurrentHashMap<Long, Long>()
     private val lastRun = ConcurrentHashMap<Long, Long>()
@@ -80,6 +88,7 @@ class Automation @Inject constructor(
 
     private fun clear(id: Long) {
         _players.update { it - id }
+        stats.remove(id)
         emptySince.remove(id)
     }
 
@@ -140,6 +149,10 @@ class Automation @Inject constructor(
             if (process.state.value != ServerState.Running || id in busy) continue
             val server = dao.get(id) ?: continue
             val empty = _players.value[id].isNullOrEmpty()
+            process.pid?.let { pid -> stats.getOrPut(id) { dev.xcrafttm.hostlet.server.ProcessStats() }.sample(pid) }?.let { use ->
+                val sample = Sample(now, use.cpuPercent, use.memoryMb, _players.value[id]?.size ?: 0)
+                _history.update { it + (id to (it[id].orEmpty() + sample).takeLast(MAX_SAMPLES)) }
+            }
 
             for (s in schedules.enabled(id)) {
                 val due = if (s.everyMinutes > 0) {
@@ -204,6 +217,8 @@ class Automation @Inject constructor(
 
     companion object {
         private const val CHANNEL = "players"
+        /** Two hours at one sample per tick (15 s). */
+        private const val MAX_SAMPLES = 480
         private const val KEEP_BACKUPS = 10
         private val ANSI = Regex("\u001B\\[[;\\d]*m")
         private val NAME = Regex("^[A-Za-z0-9_.*]{1,17}$")

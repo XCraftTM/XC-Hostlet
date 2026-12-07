@@ -58,6 +58,8 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
@@ -259,20 +261,42 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
     val usage by vm.usage.collectAsStateWithLifecycle()
     val type by vm.type.collectAsStateWithLifecycle()
 
+    val online by vm.online.collectAsStateWithLifecycle()
+    val recent by vm.recent.collectAsStateWithLifecycle()
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    var problemsOnly by rememberSaveable { mutableStateOf(false) }
+    var charts by remember { mutableStateOf(false) }
+
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
         // One compact line of facts; the console gets the rest of the screen.
         val u = usage
-        Text(
-            buildString {
-                append("${type?.name ?: s.software} ${s.version}")
-                if (u != null && running) {
-                    append(" · ").append(stringResource(R.string.cpu_memory, u.first.cpuPercent.toInt(), "${formatMb(u.first.memoryMb)} / ${formatMb(s.memoryMb)}"))
-                    append(" · ").append(formatUptime(System.currentTimeMillis() - u.second))
-                } else append(" · ${formatMb(s.memoryMb)}")
-            },
-            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                buildString {
+                    append("${type?.name ?: s.software} ${s.version}")
+                    if (u != null && running) {
+                        append(" · ").append(stringResource(R.string.cpu_memory, u.first.cpuPercent.toInt(), "${formatMb(u.first.memoryMb)} / ${formatMb(s.memoryMb)}"))
+                        append(" · ").append(formatUptime(System.currentTimeMillis() - u.second))
+                    } else append(" · ${formatMb(s.memoryMb)}")
+                },
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                // The numbers open their history.
+                modifier = Modifier.weight(1f).clickable(enabled = running) { charts = true }.padding(horizontal = 4.dp, vertical = 4.dp),
+            )
+            IconButton(onClick = { filter = if (filter == null) "" else null; problemsOnly = false }, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Rounded.Search, stringResource(R.string.console_search), Modifier.size(18.dp), tint = if (filter != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        filter?.let { query ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+                OutlinedTextField(
+                    value = query, onValueChange = { filter = it }, singleLine = true, modifier = Modifier.weight(1f),
+                    placeholder = { Text(stringResource(R.string.console_search)) }, textStyle = MaterialTheme.typography.bodyMedium,
+                )
+                androidx.compose.material3.FilterChip(selected = problemsOnly, onClick = { problemsOnly = !problemsOnly }, label = { Text(stringResource(R.string.console_problems)) })
+            }
+        }
         install?.let { InstallBar(it) }
         if (s.installState == InstallState.Failed) {
             Text(s.installError ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -281,19 +305,44 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp)) }
 
         var sent by remember { mutableStateOf(0) }
-        ConsoleOutput(console, Modifier.weight(1f).fillMaxWidth(), MaterialTheme.shapes.large, sent)
-        var cmd by remember { mutableStateOf("") }
-        val submit = { if (cmd.isNotBlank()) { vm.send(cmd.trim()); cmd = ""; sent++ } }
+        val shown = remember(console, filter, problemsOnly) {
+            val q = filter?.trim().orEmpty()
+            if (q.isEmpty() && !problemsOnly) console
+            else console.filter { line -> (q.isEmpty() || line.contains(q, ignoreCase = true)) && (!problemsOnly || PROBLEM.containsMatchIn(line)) }
+        }
+        ConsoleOutput(shown, Modifier.weight(1f).fillMaxWidth(), MaterialTheme.shapes.large, sent)
+        var cmd by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue("")) }
+        fun put(text: String) { cmd = androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length)) }
+        val submit = { if (cmd.text.isNotBlank()) { vm.send(cmd.text.trim()); put(""); sent++ } }
+        // Completions for what is being typed: commands first, then their arguments and players.
+        val suggestions = remember(cmd.text, online) { if (running) Suggest.complete(cmd.text, online) else emptyList() }
+        if (suggestions.isNotEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                suggestions.forEach { (label, full) -> androidx.compose.material3.SuggestionChip(onClick = { put(full) }, label = { Text(label) }) }
+            }
+        }
+        var history by remember { mutableStateOf(false) }
         OutlinedTextField(
             value = cmd, onValueChange = { cmd = it }, enabled = running, singleLine = true,
             placeholder = { Text(stringResource(R.string.command_hint)) },
-            trailingIcon = { FilledIconButton(onClick = submit, enabled = running && cmd.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.send)) } },
+            leadingIcon = if (recent.isEmpty()) null else {
+                {
+                    IconButton(onClick = { history = true }, enabled = running) { Icon(Icons.Rounded.History, stringResource(R.string.console_history)) }
+                    DropdownMenu(expanded = history, onDismissRequest = { history = false }) {
+                        recent.take(12).forEach { c -> DropdownMenuItem(text = { Text(c, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Monospace) }, onClick = { history = false; put(c) }) }
+                    }
+                }
+            },
+            trailingIcon = { FilledIconButton(onClick = submit, enabled = running && cmd.text.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.send)) } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { submit() }),
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         )
     }
+    if (charts) HistorySheet(vm, s) { charts = false }
 }
+
+private val PROBLEM = Regex("""WARN|ERROR|SEVERE|FATAL|Exception|\tat """)
 
 @Composable
 private fun ConsoleOutput(console: List<String>, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape, sent: Int = 0) {

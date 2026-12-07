@@ -290,4 +290,8 @@
     <string name="modpack_help">Ein komplettes Mod-Paket. Die passende Server-Software, alle Mods und die Einstellungen werden für dich eingerichtet.</string>
     <string name="modpack_search">Modpacks suchen…</string>
     <string name="modpack_failed">Dieses Pack lässt sich nicht installieren: %1$s</string>
+    <string name="console_search">Konsole durchsuchen</string>
+    <string name="console_problems">Nur Probleme</string>
+    <string name="console_history">Frühere Befehle</string>
+    <string name="history_empty">Messwerte erscheinen nach kurzer Zeit.</string>
 </resources>

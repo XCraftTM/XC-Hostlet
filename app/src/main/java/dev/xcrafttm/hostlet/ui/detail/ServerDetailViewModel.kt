@@ -1,5 +1,6 @@
 package dev.xcrafttm.hostlet.ui.detail
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import dev.xcrafttm.hostlet.server.ProcessStats
 import dev.xcrafttm.hostlet.server.ProcessUsage
@@ -32,6 +34,8 @@ class ServerDetailViewModel @Inject constructor(
     private val manager: ServerManager,
     mcJars: McJarsClient,
     private val uiPrefs: dev.xcrafttm.hostlet.ui.common.UiPrefs,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    automation: dev.xcrafttm.hostlet.servers.Automation,
 ) : ViewModel() {
     val barTabs = uiPrefs.barTabs
     fun setBarTabs(tabs: List<String>) = uiPrefs.setBarTabs(tabs)
@@ -95,7 +99,20 @@ class ServerDetailViewModel @Inject constructor(
     fun stop() = manager.requestStop(id)
     fun restart() = manager.requestRestart(id)
     fun kill() = manager.process(id).kill()
-    fun send(command: String) = manager.requestSend(id, command)
+    fun send(command: String) {
+        manager.requestSend(id, command)
+        if (command != "^C") {
+            _recent.update { (listOf(command) + it.filter { c -> c != command }).take(30) }
+            prefs.edit().putString("recent-$id", _recent.value.joinToString("\n")).apply()
+        }
+    }
+
+    private val prefs = context.getSharedPreferences("console", Context.MODE_PRIVATE)
+    private val _recent = MutableStateFlow(prefs.getString("recent-$id", "").orEmpty().split("\n").filter { it.isNotBlank() })
+    /** Commands sent to this server, newest first. */
+    val recent: StateFlow<List<String>> = _recent
+    val online = automation.players.map { it[id].orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    val history = automation.history.map { it[id].orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     fun reinstall() = manager.install(id)
     fun delete() = manager.requestDelete(id)
 }
