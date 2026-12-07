@@ -19,6 +19,10 @@
 //!   C: {"t":"forward","kind":"bedrock"}                      on the control connection
 //!   S: {"t":"forward","kind":"bedrock","port":26004,"token":"<hex>"}   port 0 = none free
 //! TCP connections to that port are announced like players, as {"t":"conn","id":..,"kind":..}.
+//! Bedrock's first contact is HTTP and names the host, so all servers also share one well-known
+//! port (HOSTLET_BEDROCK, 19132): the gateway reads the Host header and hands the connection to
+//! that server's "bedrock" forward. Players then only type the address. The game traffic itself
+//! (UDP) still uses the server's own port, which Geyser announces to the client.
 //! UDP goes through the relay socket (the control port, UDP). Every datagram between phone and
 //! gateway is `token (8 bytes) | client (4 bytes, big endian) | payload`; the gateway numbers the
 //! remote addresses per forward. Client 0 without payload is the phone's keep-alive, which also
@@ -62,6 +66,8 @@ struct Config {
     ports: std::ops::RangeInclusive<u16>,
     /// Where the forward listeners bind, e.g. "0.0.0.0".
     bind_ip: String,
+    /// The shared Bedrock port (0 = off).
+    bedrock_port: u16,
 }
 
 struct Tunnel {
@@ -119,11 +125,15 @@ enum ClientMsg {
 #[serde(tag = "t", rename_all = "lowercase")]
 enum ServerMsg<'a> {
     Challenge { nonce: &'a str, version: u32 },
-    Ok { host: &'a str, port: u16 },
+    Ok { host: &'a str, port: u16, #[serde(skip_serializing_if = "is_zero")] bedrock: u16 },
     Error { code: &'a str },
     Conn { id: &'a str, #[serde(skip_serializing_if = "Option::is_none")] kind: Option<&'a str> },
     Forward { kind: &'a str, port: u16, token: &'a str },
     Pong,
+}
+
+fn is_zero(v: &u16) -> bool {
+    *v == 0
 }
 
 fn sha(parts: &[&str]) -> String {
@@ -272,7 +282,7 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
             }
             let host = format!("{name}.{}", cfg.domain);
             println!("+ {host} from {peer} ({})", if device.is_empty() { &verifier[..12] } else { device.as_str() });
-            if send(&mut write, &ServerMsg::Ok { host: &host, port: cfg.public_port }).await.is_ok() {
+            if send(&mut write, &ServerMsg::Ok { host: &host, port: cfg.public_port, bedrock: cfg.bedrock_port }).await.is_ok() {
                 loop {
                     line.clear();
                     tokio::select! {
@@ -366,7 +376,7 @@ async fn open_forward(shared: &Shared, name: &str, kind: &str, notify: mpsc::Sen
                 let (shared, name, kind) = (shared.clone(), name.to_string(), kind.to_string());
                 tasks.push(tokio::spawn(async move {
                     while let Ok((stream, _)) = listener.accept().await {
-                        tokio::spawn(handle_forwarded(shared.clone(), stream, name.clone(), kind.clone(), notify.clone()));
+                        tokio::spawn(handle_forwarded(shared.clone(), stream, name.clone(), kind.clone(), notify.clone(), Vec::new()));
                     }
                 }));
             }
@@ -440,7 +450,7 @@ async fn run_relay(shared: Shared, relay: Arc<UdpSocket>) {
 }
 
 /// A TCP connection to a forwarded port: hand it to the phone like a player.
-async fn handle_forwarded(shared: Shared, mut stream: TcpStream, name: String, kind: String, notify: mpsc::Sender<(String, Option<String>)>) {
+async fn handle_forwarded(shared: Shared, mut stream: TcpStream, name: String, kind: String, notify: mpsc::Sender<(String, Option<String>)>, first: Vec<u8>) {
     let _ = stream.set_nodelay(true);
     let id = random_hex(16);
     let (tx, rx) = oneshot::channel();
@@ -451,7 +461,57 @@ async fn handle_forwarded(shared: Shared, mut stream: TcpStream, name: String, k
         return;
     };
     let _ = phone.set_nodelay(true);
+    if !first.is_empty() && phone.write_all(&first).await.is_err() {
+        return;
+    }
     let _ = tokio::io::copy_bidirectional(&mut stream, &mut phone).await;
+}
+
+/// The host a HTTP request names, lower case and without a port; `None` until the header block is complete.
+fn http_host(head: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(head).ok()?;
+    let end = text.find("\r\n\r\n")?;
+    text[..end].split("\r\n").skip(1).find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        if !key.trim().eq_ignore_ascii_case("host") {
+            return None;
+        }
+        let value = value.trim();
+        let host = if value.starts_with('[') { value } else { value.rsplit_once(':').map_or(value, |(h, p)| if p.bytes().all(|b| b.is_ascii_digit()) { h } else { value }) };
+        Some(host.trim_end_matches('.').to_ascii_lowercase())
+    })
+}
+
+async fn http_error(mut stream: TcpStream, status: &str, text: &str) {
+    let _ = stream.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}", text.len()).as_bytes()).await;
+    let _ = stream.shutdown().await;
+}
+
+/// A Bedrock client on the shared port: route its HTTP signaling by the Host header.
+async fn handle_bedrock(shared: Shared, mut stream: TcpStream) {
+    let mut head = Vec::with_capacity(1024);
+    let mut chunk = [0u8; 1024];
+    let host = loop {
+        match timeout(HANDSHAKE_TIMEOUT, stream.read(&mut chunk)).await {
+            Ok(Ok(n)) if n > 0 => head.extend_from_slice(&chunk[..n]),
+            _ => return,
+        }
+        if let Some(host) = http_host(&head) {
+            break host;
+        }
+        if head.len() > 8192 || head.windows(4).any(|w| w == b"\r\n\r\n") {
+            return http_error(stream, "400 Bad Request", "no host").await;
+        }
+    };
+    let suffix = format!(".{}", shared.0.domain);
+    let Some(name) = host.strip_suffix(&suffix).map(str::to_owned) else {
+        return http_error(stream, "404 Not Found", "No server with this address.").await;
+    };
+    let notify = shared.1.lock().await.tunnels.get(&name).map(|t| t.notify.clone());
+    match notify {
+        Some(notify) => handle_forwarded(shared, stream, name, "bedrock".into(), notify, head).await,
+        None => http_error(stream, "503 Service Unavailable", "This server is offline right now.").await,
+    }
 }
 
 async fn read_line<R: AsyncBufReadExt + Unpin>(reader: &mut R, line: &mut String) -> Option<ClientMsg> {
@@ -623,6 +683,9 @@ fn env(name: &str, default: &str) -> String {
 async fn main() -> std::io::Result<()> {
     let public = env("HOSTLET_PUBLIC", "0.0.0.0:25565");
     let control = env("HOSTLET_CONTROL", "0.0.0.0:25564");
+    // Bedrock players of all servers; "off" disables the shared port.
+    let bedrock = env("HOSTLET_BEDROCK", "0.0.0.0:19132");
+    let bedrock = if bedrock == "off" { String::new() } else { bedrock };
     let config = Config {
         domain: env("HOSTLET_DOMAIN", "srv.example.dev").trim_matches('.').to_ascii_lowercase(),
         public_port: env("HOSTLET_PUBLIC_PORT", public.rsplit(':').next().unwrap_or("25565")).parse().unwrap_or(25565),
@@ -635,6 +698,7 @@ async fn main() -> std::io::Result<()> {
             a.min(b)..=a.max(b)
         },
         bind_ip: public.rsplit_once(':').map(|(ip, _)| ip.to_string()).unwrap_or_else(|| "0.0.0.0".into()),
+        bedrock_port: bedrock.rsplit(':').next().and_then(|p| p.parse().ok()).unwrap_or(0),
         app: attest::AppIdentity {
             package: env("HOSTLET_APP_PACKAGE", "dev.xcrafttm.hostlet"),
             digests: env("HOSTLET_APP_DIGESTS", "6c9282d0a3fac0671d5e24e8e7b172c1b2cc727a7c213b154fb95c87f805454a")
@@ -655,6 +719,16 @@ async fn main() -> std::io::Result<()> {
     tokio::spawn(run_relay(shared.clone(), relay));
     let public = TcpListener::bind(&public).await?;
     let control = TcpListener::bind(&control).await?;
+    if !bedrock.is_empty() {
+        let listener = TcpListener::bind(&bedrock).await?;
+        let shared = shared.clone();
+        println!("bedrock players on {bedrock} (tcp, routed by host name)");
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(handle_bedrock(shared.clone(), stream));
+            }
+        });
+    }
     loop {
         tokio::select! {
             Ok((stream, _)) = public.accept() => { tokio::spawn(handle_player(shared.clone(), stream)); }

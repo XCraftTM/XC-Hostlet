@@ -30,3 +30,7 @@ control port (`25564/udp`). The compose file therefore uses host networking; ope
 
 - `25565/tcp` (Java players), `25564/tcp` and `25564/udp` (phones)
 - `26000-26199/tcp` and `26000-26199/udp` (Bedrock, voice chat)
+
+Bedrock players of all servers also share the standard port `19132/tcp` (`HOSTLET_BEDROCK`, `off`
+to disable): Bedrock's first contact is HTTP, and the gateway routes it by its Host header, so
+players only type the address. Open `19132/tcp` in the firewall as well.

@@ -43,7 +43,12 @@ data class GatewayTunnel(
     val players: Int = 0,
     /** Public ports of the extra forwards that are up, by kind ([Gateway.BEDROCK], [Gateway.VOICE]). */
     val forwards: Map<String, Int> = emptyMap(),
+    /** The port all servers share for Bedrock players (routed by host name); 0 when the gateway has none. */
+    val sharedBedrockPort: Int = 0,
 ) {
+    /** The port Bedrock players use: the shared standard one when there is one, else the server's own. */
+    val bedrockPort: Int? get() = forwards[Gateway.BEDROCK]?.let { own -> sharedBedrockPort.takeIf { it != 0 } ?: own }
+
     /** The address without a port, e.g. for Bedrock's separate port field. */
     val host: String? get() = address?.substringBefore(':')
 }
@@ -131,7 +136,8 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
                 }
                 val host = answer.getValue("host").jsonPrimitive.content
                 val port = answer["port"]?.jsonPrimitive?.int ?: 25565
-                set(name) { it.copy(connected = true, address = if (port == 25565) host else "$host:$port", error = null, forwards = emptyMap()) }
+                val sharedBedrock = answer["bedrock"]?.jsonPrimitive?.int ?: 0
+                set(name) { it.copy(connected = true, address = if (port == 25565) host else "$host:$port", error = null, forwards = emptyMap(), sharedBedrockPort = sharedBedrock) }
                 backoff = 2_000
                 if (canForward) for (kind in spec.forwards.keys) synchronized(out) { out.line(buildJsonObject { put("t", "forward"); put("kind", kind) }) }
                 val relays = ArrayList<UdpRelay>()

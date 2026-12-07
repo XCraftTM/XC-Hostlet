@@ -817,12 +817,12 @@ private fun NetworkAddons(vm: ServerDetailViewModel, s: ServerEntity, running: B
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             toggle(R.string.bedrock_title, R.string.bedrock_help, s.bedrock, vm::setBedrock)
             if (s.bedrock) {
-                val public = t?.forwards?.get(Gateway.BEDROCK)
+                val public = t?.bedrockPort
                 when {
                     !running -> Text(stringResource(R.string.addon_next_start), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     public != null && t.host != null -> {
                         CopyRow(t.host.orEmpty())
-                        Text(stringResource(R.string.bedrock_port, public), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(if (public == 19132) R.string.bedrock_port_default else R.string.bedrock_port, public), style = MaterialTheme.typography.bodyMedium)
                     }
                     else -> {
                         remember(running) { vm.lanAddresses() }.firstOrNull()?.let { CopyRow(it) }
@@ -878,7 +878,7 @@ private fun GatewayAddress(vm: ServerDetailViewModel, s: ServerEntity, running: 
                 else -> Text(stringResource(R.string.gateway_connecting), style = MaterialTheme.typography.bodySmall)
             }
             val context = androidx.compose.ui.platform.LocalContext.current
-            val bedrockPort = t?.forwards?.get(Gateway.BEDROCK)
+            val bedrockPort = t?.bedrockPort
             val invite = stringResource(R.string.invite_text, s.name, address, s.version) +
                 if (bedrockPort != null && s.bedrock) "\n" + stringResource(R.string.invite_bedrock, t.host.orEmpty(), bedrockPort) else ""
             Row {

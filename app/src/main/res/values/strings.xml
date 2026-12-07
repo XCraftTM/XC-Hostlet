@@ -386,4 +386,5 @@
     <string name="storage_title">Storage</string>
     <string name="storage_backups">%1$s backups</string>
     <string name="storage_clean">Clear old logs and crash reports (%1$s)</string>
+    <string name="bedrock_port_default">Port: %1$d (the standard port, Bedrock fills it in by itself)</string>
 </resources>
