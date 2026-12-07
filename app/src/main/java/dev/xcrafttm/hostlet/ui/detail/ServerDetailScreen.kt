@@ -3,57 +3,78 @@ package dev.xcrafttm.hostlet.ui.detail
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,9 +82,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -74,21 +97,33 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.xcrafttm.hostlet.R
 import dev.xcrafttm.hostlet.data.InstallState
+import dev.xcrafttm.hostlet.data.ServerEntity
 import dev.xcrafttm.hostlet.server.ServerState
 import dev.xcrafttm.hostlet.servers.InstallProgress
 import dev.xcrafttm.hostlet.tunnel.ClaimStep
-import dev.xcrafttm.hostlet.ui.common.SoftwareIcon
 import dev.xcrafttm.hostlet.ui.common.ansiLine
 import dev.xcrafttm.hostlet.ui.common.formatMb
 import dev.xcrafttm.hostlet.ui.common.stateColor
 import dev.xcrafttm.hostlet.ui.common.stateLabel
 import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+private enum class Tab(val icon: ImageVector, val label: Int) {
+    Console(Icons.Rounded.Terminal, R.string.console),
+    Files(Icons.Rounded.Folder, R.string.tab_files),
+    Backups(Icons.Rounded.Backup, R.string.tab_backups),
+    Network(Icons.Rounded.Public, R.string.tab_network),
+    Settings(Icons.Rounded.Settings, R.string.tab_settings),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServerDetailScreen(
     onBack: () -> Unit,
@@ -98,123 +133,139 @@ fun ServerDetailScreen(
 ) {
     val server by vm.server.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
-    val console by vm.console.collectAsStateWithLifecycle()
-    val install by vm.install.collectAsStateWithLifecycle()
-    val error by vm.error.collectAsStateWithLifecycle()
-    val type by vm.type.collectAsStateWithLifecycle()
-    val usage by vm.usage.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf(Tab.Console) }
     var menu by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
     val s = server ?: return
     val running = state == ServerState.Running || state == ServerState.Starting || state == ServerState.Stopping
+    val ready = s.installState == InstallState.Ready
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Column {
+                        Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).background(stateColor(state, s.installState), CircleShape))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stateLabel(state, s.installState), style = MaterialTheme.typography.labelMedium, color = stateColor(state, s.installState))
+                        }
+                    }
+                },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
-                    IconButton(onClick = { onSettings(s.id) }) { Icon(Icons.Rounded.Tune, stringResource(R.string.server_settings)) }
+                    if (ready) {
+                        if (running) {
+                            IconButton(onClick = vm::restart, enabled = state == ServerState.Running) { Icon(Icons.Rounded.RestartAlt, stringResource(R.string.restart)) }
+                            FilledTonalIconButton(onClick = vm::stop, enabled = state != ServerState.Stopping) { Icon(Icons.Rounded.Stop, stringResource(R.string.stop)) }
+                        } else {
+                            FilledIconButton(onClick = vm::start) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.start)) }
+                        }
+                    }
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, null) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        if (!s.proxy) DropdownMenuItem(
-                            text = { Text("server.properties") }, leadingIcon = { Icon(Icons.Rounded.EditNote, null) },
-                            enabled = s.installState == InstallState.Ready,
-                            onClick = { menu = false; onProperties(s.id) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.reinstall)) }, leadingIcon = { Icon(Icons.Rounded.Download, null) },
-                            enabled = !running && s.installState != InstallState.Installing,
-                            onClick = { menu = false; vm.reinstall() },
-                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.kill)) }, leadingIcon = { Icon(Icons.Rounded.Stop, null) },
                             enabled = running, onClick = { menu = false; vm.kill() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.delete)) }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                            enabled = s.installState != InstallState.Installing,
-                            onClick = { menu = false; confirmDelete = true },
                         )
                     }
                 },
             )
         },
-    ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SoftwareIcon(s.software, type, 48.dp)
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("${type?.name ?: s.software} ${s.version} · ${s.buildName}", style = MaterialTheme.typography.titleSmall)
-                            Text(stateLabel(state, s.installState), style = MaterialTheme.typography.labelLarge, color = stateColor(state, s.installState))
-                            val u = usage
-                            Text(
-                                if (u != null && running) {
-                                    stringResource(R.string.cpu_memory, u.first.cpuPercent.toInt(), "${formatMb(u.first.memoryMb)} / ${formatMb(s.memoryMb)}") +
-                                        " · " + stringResource(R.string.uptime, formatUptime(System.currentTimeMillis() - u.second))
-                                } else formatMb(s.memoryMb),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    install?.let { InstallBar(it) }
-                    if (s.installState == InstallState.Failed) {
-                        Text(s.installError ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        Button(onClick = vm::reinstall) { Text(stringResource(R.string.retry)) }
-                    }
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                    if (s.installState == InstallState.Ready) {
-                        Addresses(vm.lanAddresses(), s.port)
-                        PublicAddress(vm, s.playitTunnelId, running)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().toggleable(s.autoRestart, role = Role.Switch, onValueChange = vm::setAutoRestart),
-                        ) {
-                            Text(stringResource(R.string.auto_restart), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            Switch(checked = s.autoRestart, onCheckedChange = null)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                            ToggleButton(checked = running, onCheckedChange = { if (it) vm.start() else vm.stop() }, enabled = state != ServerState.Stopping, modifier = Modifier.weight(1f)) {
-                                Icon(if (running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(if (running) R.string.stop else R.string.start))
-                            }
-                            ToggleButton(checked = false, onCheckedChange = { vm.restart() }, enabled = state == ServerState.Running, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.RestartAlt, null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.restart))
-                            }
-                        }
-                    }
+        bottomBar = {
+            NavigationBar {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(
+                        selected = tab == t, onClick = { tab = t },
+                        icon = { Icon(t.icon, null) },
+                        label = { Text(stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    )
                 }
             }
-            Console(console, running, Modifier.weight(1f), vm::send)
+        },
+    ) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            when (tab) {
+                Tab.Console -> ConsoleTab(vm, s, running)
+                Tab.Files -> FilesTab()
+                Tab.Backups -> BackupsTab()
+                Tab.Network -> NetworkTab(vm, s, running)
+                Tab.Settings -> SettingsTab(vm, s, running, onSettings, onProperties, onBack)
+            }
         }
     }
+}
 
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.delete_title, s.name)) },
-            text = { Text(stringResource(R.string.delete_text)) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete(); onBack() }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+// ------------------------------------------------------------------------------------- console
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean) {
+    val console by vm.console.collectAsStateWithLifecycle()
+    val install by vm.install.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val usage by vm.usage.collectAsStateWithLifecycle()
+    val type by vm.type.collectAsStateWithLifecycle()
+
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
+        // One compact line of facts; the console gets the rest of the screen.
+        val u = usage
+        Text(
+            buildString {
+                append("${type?.name ?: s.software} ${s.version}")
+                if (u != null && running) {
+                    append(" · ").append(stringResource(R.string.cpu_memory, u.first.cpuPercent.toInt(), "${formatMb(u.first.memoryMb)} / ${formatMb(s.memoryMb)}"))
+                    append(" · ").append(formatUptime(System.currentTimeMillis() - u.second))
+                } else append(" · ${formatMb(s.memoryMb)}")
+            },
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+        )
+        install?.let { InstallBar(it) }
+        if (s.installState == InstallState.Failed) {
+            Text(s.installError ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Button(onClick = vm::reinstall) { Text(stringResource(R.string.retry)) }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp)) }
+
+        val list = rememberLazyListState()
+        // Follow the output unless the user scrolled up to read.
+        val atEnd = !list.canScrollForward
+        LaunchedEffect(console.size) { if (console.isNotEmpty() && (atEnd || list.firstVisibleItemIndex == 0)) list.scrollToItem(console.lastIndex) }
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.large)
+                .padding(10.dp),
+        ) {
+            if (console.isEmpty()) {
+                Text(stringResource(R.string.console_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(console) { _, line -> Text(ansiLine(line), fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp) }
+            }
+        }
+        var cmd by remember { mutableStateOf("") }
+        val submit = { if (cmd.isNotBlank()) { vm.send(cmd.trim()); cmd = "" } }
+        OutlinedTextField(
+            value = cmd, onValueChange = { cmd = it }, enabled = running, singleLine = true,
+            placeholder = { Text(stringResource(R.string.command_hint)) },
+            trailingIcon = { FilledIconButton(onClick = submit, enabled = running && cmd.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.send)) } },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { submit() }),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         )
     }
 }
 
 private fun formatUptime(ms: Long): String {
     val m = ms / 60_000
-    return if (m < 60) "${m} min" else "${m / 60} h ${m % 60} min"
+    return if (m < 60) "$m min" else "${m / 60} h ${m % 60} min"
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InstallBar(p: InstallProgress) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             stringResource(
                 when (p.phase) {
@@ -230,24 +281,231 @@ private fun InstallBar(p: InstallProgress) {
     }
 }
 
+// --------------------------------------------------------------------------------------- files
+
+private fun formatSize(bytes: Long): String = when {
+    bytes >= 1 shl 30 -> "%.1f GB".format(bytes / (1 shl 30).toFloat())
+    bytes >= 1 shl 20 -> "%.1f MB".format(bytes / (1 shl 20).toFloat())
+    bytes >= 1 shl 10 -> "%d KB".format(bytes shr 10)
+    else -> "$bytes B"
+}
+
+private fun formatTime(ms: Long): String = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ms))
+
 @Composable
-private fun Addresses(addresses: List<String>, port: Int) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    Column {
-        Text(stringResource(R.string.lan_address), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (addresses.isEmpty()) Text(stringResource(R.string.no_network), style = MaterialTheme.typography.bodyMedium)
-        addresses.forEach { ip ->
-            val text = if (port == 25565) ip else "$ip:$port"
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("address", text))) } },
-            ) {
-                Text(text, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copied), Modifier.padding(2.dp), tint = MaterialTheme.colorScheme.primary)
+private fun FilesTab(vm: FilesViewModel = hiltViewModel()) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    var add by remember { mutableStateOf(false) }
+    var nameDialog by remember { mutableStateOf<Pair<String, String?>?>(null) } // kind to old name
+    var actions by remember { mutableStateOf<FileEntry?>(null) }
+    var confirmDelete by remember { mutableStateOf<String?>(null) }
+    var exporting by remember { mutableStateOf<String?>(null) }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::import) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val name = exporting; exporting = null
+        if (uri != null && name != null) vm.export(name, uri)
+    }
+    BackHandler(enabled = ui.path.isNotEmpty() && ui.open == null) { vm.up() }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            // Breadcrumbs
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { vm.goTo("") }) { Text("/") }
+                var acc = ""
+                ui.path.split('/').filter { it.isNotEmpty() }.forEach { part ->
+                    acc = if (acc.isEmpty()) part else "$acc/$part"
+                    val target = acc
+                    Text("›", color = MaterialTheme.colorScheme.outline)
+                    TextButton(onClick = { vm.goTo(target) }) { Text(part) }
+                }
+            }
+            ui.message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
+            if (ui.entries.isEmpty()) {
+                Text(stringResource(R.string.files_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                items(ui.entries, key = { it.name }) { e ->
+                    ListItem(
+                        modifier = Modifier.clickable { if (e.directory) vm.enter(e.name) else if (vm.isText(e)) vm.open(e.name) else actions = e },
+                        leadingContent = { Icon(if (e.directory) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile, null, tint = if (e.directory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
+                        headlineContent = { Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text(if (e.directory) formatTime(e.modified) else "${formatSize(e.size)} · ${formatTime(e.modified)}") },
+                        trailingContent = { IconButton(onClick = { actions = e }) { Icon(Icons.Rounded.MoreVert, e.name) } },
+                    )
+                    HorizontalDivider()
+                }
             }
         }
+        Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+            FloatingActionButton(onClick = { add = true }) { Icon(Icons.Rounded.Add, stringResource(R.string.files_add)) }
+            DropdownMenu(expanded = add, onDismissRequest = { add = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.files_new_folder)) }, leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = { add = false; nameDialog = "folder" to null })
+                DropdownMenuItem(text = { Text(stringResource(R.string.files_new_file)) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.InsertDriveFile, null) }, onClick = { add = false; nameDialog = "file" to null })
+                DropdownMenuItem(text = { Text(stringResource(R.string.files_import)) }, leadingIcon = { Icon(Icons.Rounded.Upload, null) }, onClick = { add = false; importer.launch(arrayOf("*/*")) })
+            }
+        }
+    }
+
+    actions?.let { e ->
+        AlertDialog(
+            onDismissRequest = { actions = null },
+            title = { Text(e.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column {
+                    if (!e.directory) TextButton(onClick = { actions = null; vm.open(e.name) }, enabled = e.size <= 1024 * 1024) { Icon(Icons.Rounded.EditNote, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.files_edit)) }
+                    TextButton(onClick = { actions = null; nameDialog = "rename" to e.name }) { Icon(Icons.Rounded.Tune, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.files_rename)) }
+                    if (!e.directory) TextButton(onClick = { actions = null; exporting = e.name; exporter.launch(e.name) }) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.files_export)) }
+                    TextButton(onClick = { actions = null; confirmDelete = e.name }) { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { actions = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    nameDialog?.let { (kind, old) ->
+        var name by remember { mutableStateOf(old ?: "") }
+        AlertDialog(
+            onDismissRequest = { nameDialog = null },
+            title = { Text(stringResource(when (kind) { "folder" -> R.string.files_new_folder; "file" -> R.string.files_new_file; else -> R.string.files_rename })) },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it.replace("/", "") }, singleLine = true, label = { Text(stringResource(R.string.server_name)) }) },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank() && name != old, onClick = {
+                    when (kind) { "folder" -> vm.createFolder(name.trim()); "file" -> vm.createFile(name.trim()); else -> vm.rename(old!!, name.trim()) }
+                    nameDialog = null
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = { TextButton(onClick = { nameDialog = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    confirmDelete?.let { name ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text(stringResource(R.string.delete_title, name)) },
+            text = { Text(stringResource(R.string.files_delete_text)) },
+            confirmButton = { TextButton(onClick = { vm.delete(name); confirmDelete = null }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    ui.open?.let { Editor(it, vm) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Editor(file: OpenFile, vm: FilesViewModel) {
+    var confirmClose by remember { mutableStateOf(false) }
+    val close = { if (file.changed) confirmClose = true else vm.close() }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(file.path.substringAfterLast('/'), maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Monospace) },
+                    navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                    actions = { IconButton(onClick = vm::save, enabled = file.changed) { Icon(Icons.Rounded.Save, stringResource(R.string.save)) } },
+                )
+            },
+        ) { pad ->
+            OutlinedTextField(
+                value = file.text, onValueChange = vm::edit,
+                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                modifier = Modifier.padding(pad).fillMaxSize().imePadding().padding(8.dp),
+            )
+        }
+    }
+    if (confirmClose) AlertDialog(
+        onDismissRequest = { confirmClose = false },
+        title = { Text(stringResource(R.string.files_discard_title)) },
+        confirmButton = { TextButton(onClick = { confirmClose = false; vm.close() }) { Text(stringResource(R.string.files_discard)) } },
+        dismissButton = { TextButton(onClick = { confirmClose = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+// ------------------------------------------------------------------------------------- backups
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BackupsTab(vm: BackupsViewModel = hiltViewModel()) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    var actions by remember { mutableStateOf<Backup?>(null) }
+    var confirm by remember { mutableStateOf<Pair<String, Backup>?>(null) }
+    var exporting by remember { mutableStateOf<String?>(null) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val name = exporting; exporting = null
+        if (uri != null && name != null) vm.export(name, uri)
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.backups_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = vm::create, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Backup, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.backups_create))
+        }
+        if (ui.busy != null) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+        ui.message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        if (ui.backups.isEmpty() && ui.busy == null) Text(stringResource(R.string.backups_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn {
+            items(ui.backups, key = { it.name }) { b ->
+                ListItem(
+                    modifier = Modifier.clickable { actions = b },
+                    leadingContent = { Icon(Icons.Rounded.Backup, null) },
+                    headlineContent = { Text(formatTime(b.created)) },
+                    supportingContent = { Text(formatSize(b.size)) },
+                    trailingContent = { IconButton(onClick = { actions = b }) { Icon(Icons.Rounded.MoreVert, b.name) } },
+                )
+                HorizontalDivider()
+            }
+        }
+    }
+    actions?.let { b ->
+        AlertDialog(
+            onDismissRequest = { actions = null },
+            title = { Text(formatTime(b.created)) },
+            text = {
+                Column {
+                    TextButton(onClick = { actions = null; confirm = "restore" to b }) { Icon(Icons.Rounded.RestartAlt, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.backups_restore)) }
+                    TextButton(onClick = { actions = null; exporting = b.name; exporter.launch(b.name) }) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.files_export)) }
+                    TextButton(onClick = { actions = null; confirm = "delete" to b }) { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { actions = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    confirm?.let { (kind, b) ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(stringResource(if (kind == "restore") R.string.backups_restore else R.string.delete)) },
+            text = { Text(stringResource(if (kind == "restore") R.string.backups_restore_text else R.string.backups_delete_text, formatTime(b.created))) },
+            confirmButton = { TextButton(onClick = { if (kind == "restore") vm.restore(b.name) else vm.delete(b.name); confirm = null }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+// ------------------------------------------------------------------------------------- network
+
+@Composable
+private fun CopyRow(text: String) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("address", text))) } }.padding(vertical = 6.dp),
+    ) {
+        Text(text, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+        Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copied), tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun NetworkTab(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text(stringResource(R.string.lan_address), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.lan_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val addresses = remember(running) { vm.lanAddresses() }
+                if (addresses.isEmpty()) Text(stringResource(R.string.no_network), style = MaterialTheme.typography.bodyMedium)
+                addresses.forEach { ip -> CopyRow(if (s.port == 25565) ip else "$ip:${s.port}") }
+            }
+        }
+        ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { PublicAddress(vm, s.playitTunnelId, running) } }
     }
 }
 
@@ -258,8 +516,6 @@ private fun PublicAddress(vm: ServerDetailViewModel, tunnelId: String?, running:
     val busy by vm.publicBusy.collectAsStateWithLifecycle()
     val error by vm.publicError.collectAsStateWithLifecycle()
     val claim by vm.claim.collectAsStateWithLifecycle()
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     val public = tunnelId != null
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -279,14 +535,7 @@ private fun PublicAddress(vm: ServerDetailViewModel, tunnelId: String?, running:
             val tunnel = agent.tunnels.firstOrNull { it.id == tunnelId }
             when {
                 tunnel?.disabled != null -> Text(stringResource(R.string.public_disabled, tunnel.disabled.orEmpty()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                tunnel != null && tunnel.address.isNotBlank() -> Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("address", tunnel.address))) } },
-                ) {
-                    Text(tunnel.address, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
-                    Spacer(Modifier.width(8.dp))
-                    Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copied), tint = MaterialTheme.colorScheme.primary)
-                }
+                tunnel != null && tunnel.address.isNotBlank() -> CopyRow(tunnel.address)
                 !running -> Text(stringResource(R.string.public_starts_with_server), style = MaterialTheme.typography.bodySmall)
                 agent.error != null && !agent.connected -> Text(agent.error ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 else -> Text(stringResource(R.string.public_waiting), style = MaterialTheme.typography.bodySmall)
@@ -294,8 +543,8 @@ private fun PublicAddress(vm: ServerDetailViewModel, tunnelId: String?, running:
             agent.notices.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        if (linked) TextButton(onClick = vm::unlinkPlayit, enabled = !public) { Text(stringResource(R.string.playit_unlink)) }
     }
-
     claim?.let { step -> ClaimDialog(step, onCancel = vm::cancelClaim) }
 }
 
@@ -330,34 +579,54 @@ private fun ClaimDialog(step: ClaimStep, onCancel: () -> Unit) {
     )
 }
 
+// ------------------------------------------------------------------------------------ settings
+
 @Composable
-private fun Console(lines: List<String>, running: Boolean, modifier: Modifier, send: (String) -> Unit) {
-    Column(modifier.fillMaxWidth().navigationBarsPadding()) {
-        val list = rememberLazyListState()
-        LaunchedEffect(lines.size) { if (lines.isNotEmpty()) list.scrollToItem(lines.lastIndex) }
-        Box(
-            Modifier.weight(1f).fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.large)
-                .padding(10.dp),
-        ) {
-            if (lines.isEmpty()) {
-                Text(stringResource(R.string.console_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            LazyColumn(state = list) {
-                itemsIndexed(lines) { _, line ->
-                    Text(ansiLine(line), fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp)
-                }
-            }
-        }
-        var cmd by remember { mutableStateOf("") }
-        val submit = { if (cmd.isNotBlank()) { send(cmd.trim()); cmd = "" } }
-        OutlinedTextField(
-            value = cmd, onValueChange = { cmd = it }, enabled = running, singleLine = true,
-            placeholder = { Text(stringResource(R.string.command_hint)) },
-            trailingIcon = { FilledIconButton(onClick = submit, enabled = running && cmd.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.send)) } },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { submit() }),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+private fun SettingsTab(
+    vm: ServerDetailViewModel, s: ServerEntity, running: Boolean,
+    onSettings: (Long) -> Unit, onProperties: (Long) -> Unit, onBack: () -> Unit,
+) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    val ready = s.installState == InstallState.Ready
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        ListItem(
+            modifier = Modifier.clickable { onSettings(s.id) },
+            leadingContent = { Icon(Icons.Rounded.Tune, null) },
+            headlineContent = { Text(stringResource(R.string.server_settings)) },
+            supportingContent = { Text(stringResource(R.string.settings_startup_help)) },
+        )
+        if (!s.proxy) ListItem(
+            modifier = Modifier.clickable(enabled = ready) { onProperties(s.id) },
+            leadingContent = { Icon(Icons.Rounded.EditNote, null) },
+            headlineContent = { Text("server.properties") },
+            supportingContent = { Text(stringResource(R.string.settings_properties_help)) },
+        )
+        ListItem(
+            modifier = Modifier.toggleable(s.autoRestart, role = Role.Switch, onValueChange = vm::setAutoRestart),
+            leadingContent = { Icon(Icons.Rounded.RestartAlt, null) },
+            headlineContent = { Text(stringResource(R.string.auto_restart)) },
+            trailingContent = { Switch(checked = s.autoRestart, onCheckedChange = null) },
+        )
+        HorizontalDivider()
+        ListItem(
+            modifier = Modifier.clickable(enabled = !running && s.installState != InstallState.Installing) { vm.reinstall() },
+            leadingContent = { Icon(Icons.Rounded.Download, null) },
+            headlineContent = { Text(stringResource(R.string.reinstall)) },
+            supportingContent = { Text(stringResource(R.string.settings_reinstall_help, s.buildName)) },
+        )
+        ListItem(
+            modifier = Modifier.clickable(enabled = s.installState != InstallState.Installing) { confirmDelete = true },
+            leadingContent = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+            headlineContent = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.delete_title, s.name)) },
+            text = { Text(stringResource(R.string.delete_text)) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete(); onBack() }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

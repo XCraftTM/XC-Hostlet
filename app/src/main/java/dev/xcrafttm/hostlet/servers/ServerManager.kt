@@ -72,11 +72,32 @@ class ServerManager @Inject constructor(
     @Synchronized
     fun process(id: Long): ServerProcess = processes.getOrPut(id) { ServerProcess(launcher, scope).also { watch(id, it) } }
 
+    /** Servers between "start requested" and the process running (runtime download, trust store). */
+    private val preparing = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+    init {
+        killOrphans()
+    }
+
+    /**
+     * Kills server processes left over from an earlier app process (the app was killed while
+     * servers ran): nobody reads their console any more and they still hold their ports.
+     */
+    private fun killOrphans() = runCatching {
+        val me = android.os.Process.myPid()
+        File("/proc").listFiles { f -> f.name.all(Char::isDigit) }?.forEach { dir ->
+            val pid = dir.name.toIntOrNull() ?: return@forEach
+            if (pid == me) return@forEach
+            val cmd = runCatching { File(dir, "cmdline").readText() }.getOrNull() ?: return@forEach
+            if ("libhostletlaunch.so" in cmd) android.os.Process.killProcess(pid)
+        }
+    }
+
     /** Tracks which servers are active (for the service) and restarts crashed ones. */
     private fun watch(id: Long, process: ServerProcess) = scope.launch {
         var previous = ServerState.Stopped
         process.state.collect { state ->
-            val active = state == ServerState.Starting || state == ServerState.Running || state == ServerState.Stopping
+            val active = id in preparing || state == ServerState.Starting || state == ServerState.Running || state == ServerState.Stopping
             _active.update { list -> if (active) (if (id in list) list else list + id) else list - id }
             if (state == ServerState.Crashed && previous != ServerState.Crashed) onCrash(id)
             previous = state
@@ -176,7 +197,10 @@ class ServerManager @Inject constructor(
         try {
             check(server.installState == InstallState.Ready) { "server is not installed" }
             checkMemory(server)
-            // The service keeps the app (and so the server) alive in the background.
+            // The service keeps the app (and so the server) alive in the background. The server
+            // counts as active from now on, or the service would stop itself before it runs.
+            preparing += id
+            _active.update { if (id in it) it else it + id }
             ServerService.start(context)
             val runtime = runtimes.ensure(runtimes.majorFor(server.requiredJava))
             val dir = server.directory(context)
@@ -194,6 +218,9 @@ class ServerManager @Inject constructor(
             process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime)))
         } catch (e: Exception) {
             _errors.update { it + (id to (e.message ?: e.toString())) }
+        } finally {
+            preparing -= id
+            if (!isRunning(id)) _active.update { it - id }
         }
     }
 

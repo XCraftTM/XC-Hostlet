@@ -148,7 +148,11 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
 
     /** Kills the process immediately (e.g. when the app is being torn down). */
     fun kill() {
-        process?.destroyForcibly()
+        val p = process ?: return
+        // A kill the user asked for is a stop, not a crash (no auto-restart).
+        _state.value = ServerState.Stopping
+        append("> killed")
+        p.destroyForcibly()
     }
 
     private fun append(line: String) {

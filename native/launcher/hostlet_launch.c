@@ -14,6 +14,7 @@
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,7 +56,21 @@ __attribute__((visibility("default"))) int close(int fd) {
     return real_close(fd);
 }
 
+/* bionic: mallopt option and value to turn heap pointer tagging off (API 31+). */
+#ifndef M_BIONIC_SET_HEAP_TAGGING_LEVEL
+#define M_BIONIC_SET_HEAP_TAGGING_LEVEL (-204)
+#endif
+#ifndef M_HEAP_TAGGING_LEVEL_NONE
+#define M_HEAP_TAGGING_LEVEL_NONE 0
+#endif
+
 int main(int argc, char **argv) {
+    /*
+     * On arm64, Android tags heap pointers in their top byte. Java 8's JIT embeds such addresses
+     * in instructions and dies with "Field too big for insn". Must happen before any thread
+     * starts; a no-op on older Android versions and other architectures.
+     */
+    mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, M_HEAP_TAGGING_LEVEL_NONE);
     launcher_pid = getpid();
     real_close = (int (*)(int))dlsym(RTLD_NEXT, "close");
     const char *jli_path = getenv("HOSTLET_JLI");

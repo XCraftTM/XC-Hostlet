@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- An isometric grass block that is also a little server: status lights on its front. -->
+    <group android:translateX="54" android:translateY="55">
+        <!-- top face (grass) -->
+        <path android:fillColor="#7BD66B" android:pathData="M0,-27L24,-14L0,-1L-24,-14Z" />
+        <!-- grass overhang -->
+        <path android:fillColor="#56B94A" android:pathData="M-24,-14L0,-1L0,6L-6,3L-10,6L-15,1L-19,3L-24,-2Z" />
+        <path android:fillColor="#3F9A38" android:pathData="M24,-14L0,-1L0,6L5,2L10,5L14,0L19,3L24,-3Z" />
+        <!-- left face (dirt) -->
+        <path android:fillColor="#8A5A3B" android:pathData="M-24,-2L-19,3L-15,1L-10,6L-6,3L0,6L0,27L-24,14Z" />
+        <!-- right face (dirt, shaded) -->
+        <path android:fillColor="#6B432B" android:pathData="M24,-3L19,3L14,0L10,5L5,2L0,6L0,27L24,14Z" />
+        <!-- server lights on the left face -->
+        <path android:fillColor="#B9F6A5" android:pathData="M-20,6L-16,8L-16,12L-20,10Z" />
+        <path android:fillColor="#B9F6A5" android:pathData="M-14,9L-10,11L-10,15L-14,13Z" />
+        <path android:fillColor="#FFD166" android:pathData="M-8,12L-4,14L-4,18L-8,16Z" />
+        <!-- vents on the right face -->
+        <path android:fillColor="#4A2D1C" android:pathData="M5,13L20,5L20,7L5,15Z" />
+        <path android:fillColor="#4A2D1C" android:pathData="M5,18L20,10L20,12L5,20Z" />
+    </group>
+</vector>

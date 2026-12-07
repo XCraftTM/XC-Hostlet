@@ -3,6 +3,8 @@ package dev.xcrafttm.hostlet.runtime
 import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.tukaani.xz.XZInputStream
@@ -73,7 +75,10 @@ class JavaRuntimes(private val context: Context) {
 
     /** Installs runtime [major] if missing and returns it. */
     suspend fun ensure(major: Int, progress: DownloadProgress = DownloadProgress { _, _ -> }): JavaRuntime =
-        installed(major) ?: withContext(Dispatchers.IO) { install(major, progress) }
+        // One install at a time: two servers needing the same runtime must not write it twice.
+        installed(major) ?: installLock.withLock { installed(major) ?: withContext(Dispatchers.IO) { install(major, progress) } }
+
+    private val installLock = Mutex()
 
     private fun install(major: Int, progress: DownloadProgress): JavaRuntime {
         root.mkdirs()
