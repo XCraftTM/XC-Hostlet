@@ -83,12 +83,50 @@ class Addons @Inject constructor(
     private val dataChannel = File(context.applicationInfo.nativeLibraryDir, "libdatachannel-java.so")
 
     /** Whether Bedrock cross-play can be offered for [server] at all. */
-    fun bedrockSupported(server: ServerEntity) = Platform.of(server.software).geyser != null && dataChannel.isFile
+    fun bedrockSupported(server: ServerEntity) = Pumpkin.isPumpkin(server.software) || (Platform.of(server.software).geyser != null && dataChannel.isFile)
 
     fun voiceSupported(server: ServerEntity) = Platform.of(server.software).let { it != Platform.Other && it != Platform.Velocity }
 
+    /** Servers with Bedrock built in (no Geyser to install). */
+    fun bedrockBuiltIn(server: ServerEntity) = Pumpkin.isPumpkin(server.software)
+
     /** Local ports, distinct per server on this phone. */
-    fun bedrockPort(server: ServerEntity) = 19132 + (server.port - 25565).mod(1000)
+    fun bedrockPort(server: ServerEntity): Int {
+        // Pumpkin tells Bedrock players its own port, so it listens on the very port the gateway
+        // gave the server (known after the first registration).
+        if (Pumpkin.isPumpkin(server.software) && server.gatewayName != null) prefs.getInt("bedrock-public-${server.id}", 0).takeIf { it != 0 }?.let { return it }
+        return 19132 + (server.port - 25565).mod(1000)
+    }
+
+    /**
+     * Writes what the app manages into `pumpkin.toml`: ports, the address Bedrock players are
+     * told, and the MOTD the first time. Returns nothing to add to the command line.
+     */
+    suspend fun preparePumpkin(server: ServerEntity, dir: File, publicPorts: Map<String, Int>) = withContext(Dispatchers.IO) {
+        val file = File(dir, "pumpkin.toml")
+        val first = !file.isFile
+        val public = publicPorts[Gateway.BEDROCK]
+        if (public != null) prefs.edit().putInt("bedrock-public-${server.id}", public).apply()
+        val gatewayIp = if (public == null) null else runCatching {
+            InetAddress.getAllByName(gateway.config.value.host).firstOrNull { it is Inet4Address }?.hostAddress
+        }.getOrNull()
+        val java = mutableMapOf("address" to Pumpkin.quote("0.0.0.0:${server.port}"))
+        val bedrock = mutableMapOf("enabled" to server.bedrock.toString())
+        if (first) {
+            // A phone is no data centre: start with a modest view distance.
+            java += mapOf("motd" to Pumpkin.quote(server.name), "view_distance" to "8", "max_players" to "20")
+            bedrock += mapOf("motd" to Pumpkin.quote(server.name), "view_distance" to "8", "max_players" to "20")
+        }
+        Pumpkin.configure(file, mapOf(
+            "networking.java" to java,
+            "networking.bedrock" to bedrock,
+            "networking.bedrock.nethernet" to mapOf(
+                "enabled" to server.bedrock.toString(),
+                "address" to Pumpkin.quote("0.0.0.0:${bedrockPort(server)}"),
+                "external_ip" to Pumpkin.quote(gatewayIp.orEmpty()),
+            ),
+        ))
+    }
     fun voicePort(server: ServerEntity) = 24454 + (server.port - 25565).mod(1000)
 
     /** What the gateway has to forward for [server]. */

@@ -217,6 +217,13 @@ class ServerManager @Inject constructor(
         val server = dao.get(id) ?: return@launch
         dao.setInstallState(id, InstallState.Installing, null)
         try {
+            if (Pumpkin.isPumpkin(server.software)) {
+                // Pumpkin comes with the app; its folder fills itself on the first start.
+                check(Pumpkin.available(context)) { "this device cannot run Pumpkin" }
+                withContext(Dispatchers.IO) { server.directory(context).mkdirs() }
+                dao.setInstallState(id, InstallState.Ready, null)
+                return@launch
+            }
             progress(id, InstallProgress(InstallProgress.Phase.Files, "mcjars.app"))
             val build = mcJars.builds(server.software, server.version).firstOrNull { it.uuid == server.buildUuid }
                 ?: throw IOException("build ${server.buildName} of ${server.software} ${server.version} not found")
@@ -314,6 +321,12 @@ class ServerManager @Inject constructor(
             context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putLong(HostletTile.LAST_SERVER, id).apply()
             _active.update { if (id in it) it else it + id }
             ServerService.start(context)
+            if (Pumpkin.isPumpkin(server.software)) {
+                val dir = server.directory(context)
+                addons.preparePumpkin(server, dir, publicPorts(server))
+                process.startNative(Pumpkin.binary(context), dir, emptyList(), Pumpkin.DONE)
+                return
+            }
             val runtime = runtimes.ensure(runtimes.majorFor(server.requiredJava))
             val dir = server.directory(context)
             withContext(Dispatchers.IO) { configure(server, dir) }

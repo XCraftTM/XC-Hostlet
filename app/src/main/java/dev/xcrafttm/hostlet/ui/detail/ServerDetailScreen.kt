@@ -815,7 +815,7 @@ private fun NetworkAddons(vm: ServerDetailViewModel, s: ServerEntity, running: B
     }
     if (vm.bedrockSupported(s)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            toggle(R.string.bedrock_title, R.string.bedrock_help, s.bedrock, vm::setBedrock)
+            toggle(R.string.bedrock_title, if (vm.bedrockBuiltIn(s)) R.string.bedrock_help_builtin else R.string.bedrock_help, s.bedrock, vm::setBedrock)
             if (s.bedrock) {
                 val public = t?.bedrockPort
                 when {

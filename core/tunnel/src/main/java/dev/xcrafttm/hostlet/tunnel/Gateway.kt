@@ -141,6 +141,7 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
                 backoff = 2_000
                 if (canForward) for (kind in spec.forwards.keys) synchronized(out) { out.line(buildJsonObject { put("t", "forward"); put("kind", kind) }) }
                 val relays = ArrayList<UdpRelay>()
+                val retries = HashMap<String, Int>()
                 // Pings keep NAT mappings alive and notice dead connections.
                 val pinger = scope.launch(Dispatchers.IO) {
                     while (isActive) { delay(15_000); runCatching { synchronized(out) { out.line(buildJsonObject { put("t", "ping") }) } }.onFailure { s.close() } }
@@ -163,6 +164,12 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
                                 if (public != 0 && local != null) {
                                     relays += UdpRelay(cfg.host, cfg.controlPort, msg.getValue("token").jsonPrimitive.content, local).also { it.start() }
                                     set(name) { it.copy(forwards = it.forwards + (kind to public)) }
+                                } else if (local != null && retries.merge(kind, 1, Int::plus)!! <= 6) {
+                                    // The port may still be held by this phone's previous connection: ask again shortly.
+                                    scope.launch(Dispatchers.IO) {
+                                        delay(4_000)
+                                        runCatching { synchronized(out) { out.line(buildJsonObject { put("t", "forward"); put("kind", kind) }) } }
+                                    }
                                 }
                             }
                         }

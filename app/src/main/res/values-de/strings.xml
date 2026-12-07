@@ -382,4 +382,6 @@
     <string name="storage_backups">%1$s Backups</string>
     <string name="storage_clean">Alte Logs und Absturzberichte löschen (%1$s)</string>
     <string name="bedrock_port_default">Port: %1$d (der Standardport, Bedrock trägt ihn von selbst ein)</string>
+    <string name="pumpkin_help">Ein sehr leichter und schneller Server in Rust (Minecraft 26.3). Noch jung: keine Bukkit-Plugins oder Mods und noch nicht jede Spielmechanik.</string>
+    <string name="bedrock_help_builtin">Spieler auf Handy, Konsole und Windows (Bedrock Edition) können beitreten. Pumpkin hat das eingebaut.</string>
 </resources>

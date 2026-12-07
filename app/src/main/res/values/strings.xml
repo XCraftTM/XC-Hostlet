@@ -387,4 +387,6 @@
     <string name="storage_backups">%1$s backups</string>
     <string name="storage_clean">Clear old logs and crash reports (%1$s)</string>
     <string name="bedrock_port_default">Port: %1$d (the standard port, Bedrock fills it in by itself)</string>
+    <string name="pumpkin_help">A very light and fast server written in Rust (Minecraft 26.3). Still young: no Bukkit plugins or mods, and not every game mechanic yet.</string>
+    <string name="bedrock_help_builtin">Let players on phones, consoles and Windows (Bedrock Edition) join. Pumpkin has this built in.</string>
 </resources>

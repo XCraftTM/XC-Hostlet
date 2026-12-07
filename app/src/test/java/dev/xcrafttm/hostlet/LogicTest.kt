@@ -61,6 +61,22 @@ class LogicTest {
     }
 
     @Test
+    fun pumpkinConfigKeepsTheRestOfTheFile() {
+        val file = java.io.File.createTempFile("pumpkin", ".toml")
+        file.writeText("seed = \"1\"\n[networking.java]\nenabled = true\naddress = \"0.0.0.0:25565\"\nmotd = \"x\"\n[networking.bedrock]\nenabled = true\n")
+        dev.xcrafttm.hostlet.servers.Pumpkin.configure(file, mapOf(
+            "networking.java" to mapOf("address" to "\"0.0.0.0:25570\""),
+            "networking.bedrock.nethernet" to mapOf("external_ip" to "\"1.2.3.4\""),
+        ))
+        assertEquals("0.0.0.0:25570", dev.xcrafttm.hostlet.servers.Pumpkin.read(file, "networking.java", "address"))
+        assertEquals("x", dev.xcrafttm.hostlet.servers.Pumpkin.read(file, "networking.java", "motd"))
+        assertEquals("true", dev.xcrafttm.hostlet.servers.Pumpkin.read(file, "networking.bedrock", "enabled"))
+        assertEquals("1.2.3.4", dev.xcrafttm.hostlet.servers.Pumpkin.read(file, "networking.bedrock.nethernet", "external_ip"))
+        assertTrue(file.readText().startsWith("seed = \"1\""))
+        file.delete()
+    }
+
+    @Test
     fun platformsFollowTheSoftware() {
         assertEquals(Platform.Bukkit, Platform.of("LEAF"))
         assertEquals(Platform.Velocity, Platform.of("VELOCITY"))

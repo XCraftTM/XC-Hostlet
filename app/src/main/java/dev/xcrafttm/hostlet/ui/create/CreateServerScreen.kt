@@ -126,7 +126,7 @@ fun CreateServerScreen(onClose: () -> Unit, onCreated: (Long) -> Unit, vm: Creat
             label = "step",
         ) { step ->
             when (step) {
-                Step.Software -> SoftwareStep(ui, vm::pickSoftware, vm::loadTypes, vm::openModpacks) { uri -> vm.importServer(uri, onCreated) }
+                Step.Software -> SoftwareStep(ui, vm::pickSoftware, vm::loadTypes, vm::openModpacks, if (vm.pumpkinAvailable) ({ vm.pickPumpkin(); Unit }) else null) { uri -> vm.importServer(uri, onCreated) }
                 Step.Modpack -> ModpackStep(ui, vm::searchPacks, vm::pickPack)
                 Step.Version -> VersionStep(ui, vm::setSearch, vm::setSnapshots, vm::pickVersion, { vm.loadVersions() })
                 Step.Build -> BuildStep(ui, vm::pickBuild, { vm.loadBuilds() }, { vm.toSettings() })
@@ -198,7 +198,7 @@ private fun ModpackStep(ui: CreateUi, search: (String) -> Unit, pick: (dev.xcraf
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit, modpacks: () -> Unit, import: (android.net.Uri) -> Unit) = Loaded(ui.types, retry) { categories ->
+private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit, modpacks: () -> Unit, pumpkin: (() -> Unit)?, import: (android.net.Uri) -> Unit) = Loaded(ui.types, retry) { categories ->
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let(import) }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(320.dp),
@@ -214,6 +214,18 @@ private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.modpack_title), style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(R.string.modpack_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        if (pumpkin != null) item(span = { GridItemSpan(maxLineSpan) }, key = "pumpkin") {
+            ElevatedCard(onClick = pumpkin, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("🎃", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.size(44.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Pumpkin", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.pumpkin_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

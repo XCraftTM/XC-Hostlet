@@ -68,13 +68,15 @@ data class CreateUi(
     val packError: String? = null,
     val pack: PickedPack? = null,
     val importError: String? = null,
+    /** Software that comes with the app instead of from mcjars (Pumpkin). */
+    val bundled: String? = null,
 ) {
     val type: SoftwareType? get() = (types as? Load.Ready)?.value?.values?.firstNotNullOfOrNull { it[software] }
     val proxy: Boolean get() = software?.let { Software.isProxy(it, type) } ?: false
     val portValue: Int? get() = settings.port.toIntOrNull()?.takeIf { it in 1024..65535 }
     val flagsError: String? get() = JvmArgs.validateCustom(JvmArgs.split(settings.customFlags))
     val canCreate: Boolean
-        get() = build != null && settings.name.isNotBlank() && portValue != null && flagsError == null &&
+        get() = (build != null || bundled != null) && settings.name.isNotBlank() && portValue != null && flagsError == null &&
             (proxy || settings.eula) && !creating
 }
 
@@ -164,10 +166,23 @@ class CreateServerViewModel @Inject constructor(
         _ui.update { it.copy(packLoading = null) }
     }
 
+    val pumpkinAvailable: Boolean = dev.xcrafttm.hostlet.servers.Pumpkin.available(context)
+
+    /** Pumpkin has one version, the packaged one: straight to the settings. */
+    fun pickPumpkin() = viewModelScope.launch {
+        val port = manager.freePort(25565)
+        _ui.update {
+            it.copy(
+                bundled = dev.xcrafttm.hostlet.servers.Pumpkin.SOFTWARE, pack = null, software = dev.xcrafttm.hostlet.servers.Pumpkin.SOFTWARE, version = null, build = null, step = Step.Settings,
+                settings = it.settings.copy(name = "Pumpkin ${dev.xcrafttm.hostlet.servers.Pumpkin.MINECRAFT}", memoryMb = 512, port = port.toString(), preset = JvmFlagPreset.None),
+            )
+        }
+    }
+
     fun pickSoftware(id: String) {
         _ui.update {
             it.copy(
-                pack = null,
+                pack = null, bundled = null,
                 software = id, step = Step.Version, search = "", version = null, build = null,
                 settings = it.settings.copy(preset = if (Software.isProxy(id, it.type(id))) JvmFlagPreset.Velocity else JvmFlagPreset.Aikar),
             )
@@ -245,7 +260,7 @@ class CreateServerViewModel @Inject constructor(
             Step.Software -> return false
             Step.Modpack, Step.Version -> Step.Software
             Step.Build -> Step.Version
-            Step.Settings -> if (_ui.value.pack != null) Step.Modpack else Step.Build
+            Step.Settings -> if (_ui.value.bundled != null) Step.Software else if (_ui.value.pack != null) Step.Modpack else Step.Build
         }
         _ui.update { it.copy(step = prev) }
         return true
@@ -255,6 +270,17 @@ class CreateServerViewModel @Inject constructor(
         val s = _ui.value
         if (!s.canCreate) return@launch
         _ui.update { it.copy(creating = true) }
+        if (s.bundled != null) {
+            val id = manager.create(
+                ServerEntity(
+                    name = s.settings.name.trim(), software = s.bundled, version = dev.xcrafttm.hostlet.servers.Pumpkin.MINECRAFT,
+                    buildName = dev.xcrafttm.hostlet.servers.Pumpkin.RELEASE, buildUuid = "", requiredJava = 0, memoryMb = s.settings.memoryMb,
+                    port = s.portValue!!, jvmPreset = JvmFlagPreset.None.name, proxy = false, eulaAccepted = s.settings.eula, bedrock = true,
+                ),
+            )
+            onCreated(id)
+            return@launch
+        }
         val build = s.build!!
         val version = s.version!!
         val id = manager.create(

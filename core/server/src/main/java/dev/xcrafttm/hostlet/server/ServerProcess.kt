@@ -70,8 +70,29 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
             if ("nogui" !in serverArgs && "--nogui" !in serverArgs) add("nogui")
         }
         append("> java ${args.joinToString(" ")}")
+        run(launch.directory, DONE) { launcher.processBuilder(launch.runtime, launch.directory, args, launch.systemJvmArgs) }
+    }
+
+    /**
+     * Starts a server that is a program of its own instead of a Java application (e.g. Pumpkin).
+     * [executable] must be one Android may run, i.e. from the app's native library folder.
+     * The server counts as running once a console line matches [done].
+     */
+    fun startNative(executable: File, directory: File, args: List<String>, done: Regex) {
+        check(process == null) { "already running" }
+        _state.value = ServerState.Starting
+        append("> ${executable.name} ${args.joinToString(" ")}".trim())
+        run(directory, done) {
+            ProcessBuilder(listOf(executable.absolutePath) + args).directory(directory).redirectErrorStream(true).apply {
+                environment()["HOME"] = directory.absolutePath
+                environment()["TMPDIR"] = directory.absolutePath
+            }
+        }
+    }
+
+    private fun run(directory: File, done: Regex, builder: () -> ProcessBuilder) {
         val p = try {
-            launcher.processBuilder(launch.runtime, launch.directory, args, launch.systemJvmArgs).start()
+            builder().start()
         } catch (e: Exception) {
             append("! could not start: ${e.message}")
             _state.value = ServerState.Crashed
@@ -80,7 +101,7 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
         process = p
         startedAt = System.currentTimeMillis()
         // The console is also kept on disk, so a crash can be read after the app restarts.
-        val log = File(launch.directory, "logs/hostlet-console.log").apply { parentFile?.mkdirs() }
+        val log = File(directory, "logs/hostlet-console.log").apply { parentFile?.mkdirs() }
         reader = scope.launch(Dispatchers.IO) {
             log.bufferedWriter().use { file ->
               // Reading fails with an IOException when the process is killed meanwhile.
@@ -88,7 +109,7 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
                 lines.forEach { line ->
                     append(line)
                     file.write(line); file.newLine(); file.flush()
-                    if (_state.value == ServerState.Starting && DONE.containsMatchIn(line)) {
+                    if (_state.value == ServerState.Starting && done.containsMatchIn(line)) {
                         _state.value = ServerState.Running
                     }
                 }
