@@ -50,15 +50,27 @@ import dev.xcrafttm.hostlet.ui.common.formatMb
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class SystemViewModel @Inject constructor(monitor: SystemMonitor, private val dashboard: dev.xcrafttm.hostlet.web.Dashboard) : ViewModel() {
+class SystemViewModel @Inject constructor(private val monitor: SystemMonitor, private val dashboard: dev.xcrafttm.hostlet.web.Dashboard) : ViewModel() {
+    private val _storage = kotlinx.coroutines.flow.MutableStateFlow<dev.xcrafttm.hostlet.servers.StorageUse?>(null)
+    val storage: StateFlow<dev.xcrafttm.hostlet.servers.StorageUse?> = _storage
+    fun loadStorage() = viewModelScope.launch { _storage.value = runCatching { monitor.storage() }.getOrNull() }
+    fun cleanUp() = viewModelScope.launch { runCatching { monitor.cleanUp() }; loadStorage() }
+
     val dashboardState = dashboard.state
     fun setDashboard(on: Boolean) = dashboard.setEnabled(on)
     fun refreshDashboard() = dashboard.refreshAddresses()
 
     val snapshot: StateFlow<SystemSnapshot?> = monitor.snapshots.stateIn(viewModelScope, SharingStarted.WhileSubscribed(2_000), null)
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> "%.1f GB".format(bytes / (1L shl 30).toFloat())
+    bytes >= 1L shl 20 -> "%d MB".format(bytes shr 20)
+    else -> "%d KB".format(bytes shr 10)
 }
 
 /** A bar of [parts] (fraction of the width, colour) on a track. */
@@ -185,6 +197,29 @@ fun SystemScreen(onBack: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
                     Legend(MaterialTheme.colorScheme.primary, stringResource(R.string.system_memory_servers), formatMb(s.serversMb))
                     Legend(MaterialTheme.colorScheme.outline, stringResource(R.string.system_memory_other), formatMb(s.usedMb - s.serversMb))
                     Legend(MaterialTheme.colorScheme.surfaceContainerHighest, stringResource(R.string.system_memory_free), formatMb(s.availableMb))
+                }
+            }
+            val storage by vm.storage.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadStorage() }
+            storage?.let { use ->
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row {
+                            Text(stringResource(R.string.storage_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.system_free, formatBytes(use.freeBytes)), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Bar(listOf(((use.totalBytes - use.freeBytes).toFloat() / use.totalBytes.coerceAtLeast(1)).coerceIn(0f, 1f) to MaterialTheme.colorScheme.outline))
+                        use.servers.forEach { s ->
+                            Row {
+                                Text(s.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    formatBytes(s.filesBytes) + if (s.backupBytes > 0) " + " + stringResource(R.string.storage_backups, formatBytes(s.backupBytes)) else "",
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (use.clearableBytes > 0) androidx.compose.material3.TextButton(onClick = vm::cleanUp) { Text(stringResource(R.string.storage_clean, formatBytes(use.clearableBytes))) }
+                    }
                 }
             }
             val web by vm.dashboardState.collectAsStateWithLifecycle()

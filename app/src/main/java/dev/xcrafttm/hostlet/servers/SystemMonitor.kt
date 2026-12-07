@@ -14,6 +14,11 @@ import kotlinx.coroutines.flow.flowOn
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class ServerStorage(val id: Long, val name: String, val filesBytes: Long, val backupBytes: Long, val clearableBytes: Long)
+data class StorageUse(val servers: List<ServerStorage>, val freeBytes: Long, val totalBytes: Long) {
+    val clearableBytes: Long get() = servers.sumOf { it.clearableBytes }
+}
+
 /** What one running server takes right now. */
 data class ServerUse(val id: Long, val name: String, val cpuPercent: Float, val memoryMb: Int, val limitMb: Int)
 
@@ -69,6 +74,38 @@ class SystemMonitor @Inject constructor(
             delay(2000)
         }
     }.flowOn(Dispatchers.IO)
+
+    /** What takes up space: every server's files and backups, and what can be cleared away. */
+    suspend fun storage(): StorageUse = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        fun size(f: java.io.File): Long = if (!f.exists()) 0 else f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        val servers = dao.all().map { s ->
+            ServerStorage(s.id, s.name, size(s.directory(context)), size(java.io.File(context.filesDir, "backups/${s.id}")), junk(s.directory(context)).sumOf { it.length() })
+        }
+        val stat = android.os.StatFs(context.filesDir.path)
+        StorageUse(servers, stat.availableBytes, stat.totalBytes)
+    }
+
+    /** Old compressed logs (older than a week), crash reports and leftovers of interrupted downloads. */
+    private fun junk(dir: java.io.File): List<java.io.File> {
+        val weekAgo = System.currentTimeMillis() - 7 * 24 * 60 * 60 * 1000L
+        return buildList {
+            java.io.File(dir, "logs").listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".gz") && it.lastModified() < weekAgo }.let(::addAll)
+            java.io.File(dir, "crash-reports").listFiles().orEmpty().filter { it.isFile }.let(::addAll)
+            dir.walkTopDown().maxDepth(3).filter { it.isFile && (it.name.endsWith(".part") || it.name.endsWith(".upload")) }.let(::addAll)
+        }
+    }
+
+    /** Deletes what [storage] counts as clearable; returns the bytes freed. */
+    suspend fun cleanUp(): Long = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        var freed = 0L
+        for (s in dao.all()) for (f in junk(s.directory(context))) { val n = f.length(); if (f.delete()) freed += n }
+        // Temporary files of Java, unless a server is using them right now.
+        if (manager.active.value.isEmpty()) java.io.File(context.cacheDir, "java-tmp").listFiles().orEmpty().forEach { f ->
+            val n = f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            if (f.deleteRecursively()) freed += n
+        }
+        freed
+    }
 
     companion object {
         private const val MB = 1024L * 1024

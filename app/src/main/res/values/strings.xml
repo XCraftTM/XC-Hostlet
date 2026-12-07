@@ -377,4 +377,13 @@
     <string name="pregen_installed">The Chunky add-on was installed for this. Restart the server, then tap Generate again.</string>
     <string name="pregen_start_first">Start the server first.</string>
     <string name="pregen_started">Started. Follow the progress in the console.</string>
+    <string name="version_change">Change the Minecraft version</string>
+    <string name="version_change_help">Now: %1$s. Add-ons from Modrinth move along.</string>
+    <string name="version_change_note">A backup is made first. Newer versions convert the world; going back to an older version afterwards usually does not work.</string>
+    <string name="version_changed">Version changed</string>
+    <string name="version_changed_all">The server is being installed. All add-ons from Modrinth fit the new version.</string>
+    <string name="version_changed_left">The server is being installed. These add-ons have no build for the new version yet and were left as they are; switch them off under Content if the server does not start:\n\n%1$s</string>
+    <string name="storage_title">Storage</string>
+    <string name="storage_backups">%1$s backups</string>
+    <string name="storage_clean">Clear old logs and crash reports (%1$s)</string>
 </resources>

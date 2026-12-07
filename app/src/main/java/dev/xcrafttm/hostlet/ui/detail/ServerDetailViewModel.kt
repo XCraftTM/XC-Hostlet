@@ -37,6 +37,7 @@ class ServerDetailViewModel @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     automation: dev.xcrafttm.hostlet.servers.Automation,
     private val transfer: dev.xcrafttm.hostlet.servers.Transfer,
+    private val upgrader: dev.xcrafttm.hostlet.servers.Upgrader,
 ) : ViewModel() {
     val barTabs = uiPrefs.barTabs
     fun setBarTabs(tabs: List<String>) = uiPrefs.setBarTabs(tabs)
@@ -128,6 +129,18 @@ class ServerDetailViewModel @Inject constructor(
     fun duplicate(suffix: String, done: (Long) -> Unit, failed: (String) -> Unit) = viewModelScope.launch {
         _working.value = true
         runCatching { transfer.duplicate(id, suffix) }.fold(done) { failed(it.message ?: "$it") }
+        _working.value = false
+    }
+
+    private val _versions = MutableStateFlow<List<dev.xcrafttm.hostlet.mcjars.Version>?>(null)
+    /** Versions the server can switch to; null until loaded. */
+    val versions: StateFlow<List<dev.xcrafttm.hostlet.mcjars.Version>?> = _versions
+    fun loadVersions() = viewModelScope.launch { _versions.value = runCatching { upgrader.versions(id) }.getOrDefault(emptyList()) }
+
+    /** Switches the Minecraft version; [done] gets the add-ons without a build for it. */
+    fun changeVersion(version: dev.xcrafttm.hostlet.mcjars.Version, done: (List<String>) -> Unit, failed: (String) -> Unit) = viewModelScope.launch {
+        _working.value = true
+        runCatching { upgrader.change(id, version) }.fold(done) { failed(it.message ?: "$it") }
         _working.value = false
     }
 

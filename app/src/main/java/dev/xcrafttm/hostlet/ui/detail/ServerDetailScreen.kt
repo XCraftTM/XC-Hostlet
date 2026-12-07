@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
@@ -993,6 +994,50 @@ private fun SettingsTab(
             headlineContent = { Text(stringResource(R.string.duplicate_title)) },
             supportingContent = { Text(stringResource(if (running) R.string.transfer_stop_first else R.string.duplicate_help)) },
         )
+        var pickVersion by remember { mutableStateOf(false) }
+        var leftOver by remember { mutableStateOf<List<String>?>(null) }
+        ListItem(
+            modifier = Modifier.clickable(enabled = ready && !running && !working) { vm.loadVersions(); pickVersion = true },
+            leadingContent = { Icon(Icons.Rounded.Download, null) },
+            headlineContent = { Text(stringResource(R.string.version_change)) },
+            supportingContent = { Text(if (running) stringResource(R.string.transfer_stop_first) else stringResource(R.string.version_change_help, s.version)) },
+        )
+        if (pickVersion) {
+            val versions by vm.versions.collectAsStateWithLifecycle()
+            AlertDialog(
+                onDismissRequest = { pickVersion = false },
+                title = { Text(stringResource(R.string.version_change)) },
+                text = {
+                    Column {
+                        Text(stringResource(R.string.version_change_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val list = versions
+                        if (list == null) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                        else LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                            items(list, key = { it.id }) { v ->
+                                ListItem(
+                                    modifier = Modifier.clickable {
+                                        pickVersion = false
+                                        vm.changeVersion(v, { leftOver = it }, { transferError = it })
+                                    },
+                                    headlineContent = { Text(v.id) },
+                                    colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = { pickVersion = false }) { Text(stringResource(R.string.cancel)) } },
+            )
+        }
+        leftOver?.let { left ->
+            AlertDialog(
+                onDismissRequest = { leftOver = null },
+                title = { Text(stringResource(R.string.version_changed)) },
+                text = { Text(if (left.isEmpty()) stringResource(R.string.version_changed_all) else stringResource(R.string.version_changed_left, left.joinToString("\n"))) },
+                confirmButton = { TextButton(onClick = { leftOver = null }) { Text(stringResource(R.string.problem_dismiss)) } },
+            )
+        }
         if (working) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
         transferError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
         ListItem(

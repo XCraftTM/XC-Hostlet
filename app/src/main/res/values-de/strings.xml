@@ -372,4 +372,13 @@
     <string name="pregen_installed">Dafür wurde die Erweiterung Chunky installiert. Starte den Server neu und tippe dann erneut auf Generieren.</string>
     <string name="pregen_start_first">Starte zuerst den Server.</string>
     <string name="pregen_started">Gestartet. Den Fortschritt siehst du in der Konsole.</string>
+    <string name="version_change">Minecraft-Version ändern</string>
+    <string name="version_change_help">Aktuell: %1$s. Erweiterungen von Modrinth ziehen mit.</string>
+    <string name="version_change_note">Vorher wird ein Backup angelegt. Neuere Versionen wandeln die Welt um; danach zurück auf eine ältere Version geht meist nicht.</string>
+    <string name="version_changed">Version geändert</string>
+    <string name="version_changed_all">Der Server wird installiert. Alle Erweiterungen von Modrinth passen zur neuen Version.</string>
+    <string name="version_changed_left">Der Server wird installiert. Diese Erweiterungen haben noch keine Fassung für die neue Version und blieben unverändert; schalte sie unter Inhalte ab, falls der Server nicht startet:\n\n%1$s</string>
+    <string name="storage_title">Speicherplatz</string>
+    <string name="storage_backups">%1$s Backups</string>
+    <string name="storage_clean">Alte Logs und Absturzberichte löschen (%1$s)</string>
 </resources>
