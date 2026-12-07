@@ -23,7 +23,17 @@ import kotlinx.serialization.Serializable
 @Composable
 fun HostletNavHost() {
     val nav = rememberNavController()
-    NavHost(nav, startDestination = ServersRoute) {
+    // Short, directional transitions: a new screen comes in from the right and leaves the same
+    // way. The library's default is a slow cross-fade of both screens, which looks wrong on back.
+    val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(260)
+    val fade = androidx.compose.animation.core.tween<Float>(200)
+    NavHost(
+        nav, startDestination = ServersRoute,
+        enterTransition = { androidx.compose.animation.slideInHorizontally(spec) { it / 6 } + androidx.compose.animation.fadeIn(fade) },
+        exitTransition = { androidx.compose.animation.fadeOut(fade) },
+        popEnterTransition = { androidx.compose.animation.fadeIn(fade) },
+        popExitTransition = { androidx.compose.animation.slideOutHorizontally(spec) { it / 6 } + androidx.compose.animation.fadeOut(fade) },
+    ) {
         composable<ServersRoute> {
             ServersScreen(onCreate = { nav.navigate(CreateRoute) }, onOpen = { nav.navigate(ServerRoute(it)) }, onConnector = { nav.navigate(ConnectorRoute) }, onSystem = { nav.navigate(SystemRoute) })
         }
