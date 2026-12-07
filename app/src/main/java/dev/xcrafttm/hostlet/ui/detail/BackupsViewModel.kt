@@ -67,6 +67,10 @@ class BackupsViewModel @Inject constructor(
 
     fun create() = work("create") { backups.create(id) }
 
+    val copyTo = backups.copyTo
+    fun copyToName() = backups.copyToName()
+    fun setCopyTo(tree: android.net.Uri?) = backups.setCopyTo(tree)
+
     /** Replaces the server's files with the backup's (the server must be stopped). */
     fun restore(name: String) = work("restore") {
         check(!manager.isRunning(id)) { "stop the server first" }

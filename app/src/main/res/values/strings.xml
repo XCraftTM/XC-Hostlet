@@ -299,4 +299,18 @@
     <string name="console_problems">Problems only</string>
     <string name="console_history">Earlier commands</string>
     <string name="history_empty">Readings appear after a moment.</string>
+    <string name="transfer_title">Send to another phone</string>
+    <string name="transfer_help">Packs the whole server into one file and opens the share menu (Quick Share, USB, …). Import it on the other phone under New server.</string>
+    <string name="transfer_stop_first">Stop the server first.</string>
+    <string name="duplicate_title">Duplicate</string>
+    <string name="duplicate_help">A copy of this server with its own port.</string>
+    <string name="copy_suffix">(copy)</string>
+    <string name="import_server_title">Import a server</string>
+    <string name="import_server_help">From a file another phone sent you with “Send to another phone”.</string>
+    <string name="backups_folder">Copy backups to a folder</string>
+    <string name="backups_folder_help">For example an SD card, a USB stick or a cloud app. Applies to all servers; scheduled backups too.</string>
+    <string name="backups_folder_set">Every backup is also copied to “%1$s”, one subfolder per server.</string>
+    <string name="backups_folder_pick">Choose</string>
+    <string name="backups_folder_off">Off</string>
+    <string name="backups_folder_change">Change</string>
 </resources>

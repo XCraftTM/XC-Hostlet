@@ -691,6 +691,19 @@ private fun BackupsTab(vm: BackupsViewModel = hiltViewModel()) {
         Button(onClick = vm::create, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Backup, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.backups_create))
         }
+        val copyTo by vm.copyTo.collectAsStateWithLifecycle()
+        val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::setCopyTo) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.backups_folder), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (copyTo == null) stringResource(R.string.backups_folder_help) else stringResource(R.string.backups_folder_set, remember(copyTo) { vm.copyToName().orEmpty() }),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (copyTo != null) TextButton(onClick = { vm.setCopyTo(null) }) { Text(stringResource(R.string.backups_folder_off)) }
+            TextButton(onClick = { folderPicker.launch(null) }) { Text(stringResource(if (copyTo == null) R.string.backups_folder_pick else R.string.backups_folder_change)) }
+        }
         if (ui.busy != null) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         ui.message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (ui.backups.isEmpty() && ui.busy == null) Text(stringResource(R.string.backups_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -933,6 +946,30 @@ private fun SettingsTab(
             supportingContent = { Text(stringResource(R.string.bar_edit_help)) },
         )
         HorizontalDivider()
+        val working by vm.working.collectAsStateWithLifecycle()
+        val context = androidx.compose.ui.platform.LocalContext.current
+        var transferError by remember { mutableStateOf<String?>(null) }
+        val copySuffix = stringResource(R.string.copy_suffix)
+        ListItem(
+            modifier = Modifier.clickable(enabled = ready && !running && !working) {
+                vm.exportForSharing({ uri ->
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip")
+                        .putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(android.content.Intent.createChooser(send, null))
+                }, { transferError = it })
+            },
+            leadingContent = { Icon(Icons.Rounded.Upload, null) },
+            headlineContent = { Text(stringResource(R.string.transfer_title)) },
+            supportingContent = { Text(stringResource(if (running) R.string.transfer_stop_first else R.string.transfer_help)) },
+        )
+        ListItem(
+            modifier = Modifier.clickable(enabled = ready && !running && !working) { vm.duplicate(copySuffix, { onBack() }, { transferError = it }) },
+            leadingContent = { Icon(Icons.Rounded.Folder, null) },
+            headlineContent = { Text(stringResource(R.string.duplicate_title)) },
+            supportingContent = { Text(stringResource(if (running) R.string.transfer_stop_first else R.string.duplicate_help)) },
+        )
+        if (working) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        transferError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
         ListItem(
             modifier = Modifier.clickable(enabled = !running && s.installState != InstallState.Installing) { vm.reinstall() },
             leadingContent = { Icon(Icons.Rounded.Download, null) },

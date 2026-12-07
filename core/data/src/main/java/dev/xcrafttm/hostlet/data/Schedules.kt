@@ -37,6 +37,9 @@ interface ScheduleDao {
     @Query("SELECT * FROM schedules WHERE serverId = :serverId AND enabled = 1")
     suspend fun enabled(serverId: Long): List<ScheduleEntity>
 
+    @Query("SELECT * FROM schedules WHERE serverId = :serverId ORDER BY id")
+    suspend fun all(serverId: Long): List<ScheduleEntity>
+
     @Insert suspend fun insert(schedule: ScheduleEntity): Long
     @Update suspend fun update(schedule: ScheduleEntity)
 

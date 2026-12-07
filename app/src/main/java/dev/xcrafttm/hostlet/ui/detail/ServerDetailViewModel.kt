@@ -36,6 +36,7 @@ class ServerDetailViewModel @Inject constructor(
     private val uiPrefs: dev.xcrafttm.hostlet.ui.common.UiPrefs,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     automation: dev.xcrafttm.hostlet.servers.Automation,
+    private val transfer: dev.xcrafttm.hostlet.servers.Transfer,
 ) : ViewModel() {
     val barTabs = uiPrefs.barTabs
     fun setBarTabs(tabs: List<String>) = uiPrefs.setBarTabs(tabs)
@@ -113,6 +114,23 @@ class ServerDetailViewModel @Inject constructor(
     val recent: StateFlow<List<String>> = _recent
     val online = automation.players.map { it[id].orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     val history = automation.history.map { it[id].orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val _working = MutableStateFlow(false)
+    /** An export or copy of the whole server is being made. */
+    val working: StateFlow<Boolean> = _working
+
+    /** Packs the server into one file and hands it to [share] (the share sheet). */
+    fun exportForSharing(share: (android.net.Uri) -> Unit, failed: (String) -> Unit) = viewModelScope.launch {
+        _working.value = true
+        runCatching { transfer.exportForSharing(id) }.fold(share) { failed(it.message ?: "$it") }
+        _working.value = false
+    }
+
+    fun duplicate(suffix: String, done: (Long) -> Unit, failed: (String) -> Unit) = viewModelScope.launch {
+        _working.value = true
+        runCatching { transfer.duplicate(id, suffix) }.fold(done) { failed(it.message ?: "$it") }
+        _working.value = false
+    }
+
     fun reinstall() = manager.install(id)
     fun delete() = manager.requestDelete(id)
 }

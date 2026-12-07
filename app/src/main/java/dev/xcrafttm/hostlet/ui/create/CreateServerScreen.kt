@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -125,7 +126,7 @@ fun CreateServerScreen(onClose: () -> Unit, onCreated: (Long) -> Unit, vm: Creat
             label = "step",
         ) { step ->
             when (step) {
-                Step.Software -> SoftwareStep(ui, vm::pickSoftware, vm::loadTypes, vm::openModpacks)
+                Step.Software -> SoftwareStep(ui, vm::pickSoftware, vm::loadTypes, vm::openModpacks) { uri -> vm.importServer(uri, onCreated) }
                 Step.Modpack -> ModpackStep(ui, vm::searchPacks, vm::pickPack)
                 Step.Version -> VersionStep(ui, vm::setSearch, vm::setSnapshots, vm::pickVersion, { vm.loadVersions() })
                 Step.Build -> BuildStep(ui, vm::pickBuild, { vm.loadBuilds() }, { vm.toSettings() })
@@ -195,8 +196,10 @@ private fun ModpackStep(ui: CreateUi, search: (String) -> Unit, pick: (dev.xcraf
 
 // ------------------------------------------------------------------------------------ software
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit, modpacks: () -> Unit) = Loaded(ui.types, retry) { categories ->
+private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit, modpacks: () -> Unit, import: (android.net.Uri) -> Unit) = Loaded(ui.types, retry) { categories ->
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let(import) }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(320.dp),
         contentPadding = PaddingValues(16.dp),
@@ -212,6 +215,20 @@ private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit
                         Text(stringResource(R.string.modpack_title), style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(R.string.modpack_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                }
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }, key = "import") {
+            ElevatedCard(onClick = { picker.launch(arrayOf("application/zip", "application/octet-stream")) }, enabled = !ui.creating, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(androidx.compose.material.icons.Icons.Rounded.Download, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.import_server_title), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.import_server_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        ui.importError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    }
+                    if (ui.creating) LoadingIndicator()
                 }
             }
         }

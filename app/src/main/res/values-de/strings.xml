@@ -294,4 +294,18 @@
     <string name="console_problems">Nur Probleme</string>
     <string name="console_history">Frühere Befehle</string>
     <string name="history_empty">Messwerte erscheinen nach kurzer Zeit.</string>
+    <string name="transfer_title">Auf anderes Handy übertragen</string>
+    <string name="transfer_help">Packt den ganzen Server in eine Datei und öffnet das Teilen-Menü (Quick Share, USB, …). Auf dem anderen Handy unter „Neuer Server" importieren.</string>
+    <string name="transfer_stop_first">Stoppe zuerst den Server.</string>
+    <string name="duplicate_title">Duplizieren</string>
+    <string name="duplicate_help">Eine Kopie dieses Servers mit eigenem Port.</string>
+    <string name="copy_suffix">(Kopie)</string>
+    <string name="import_server_title">Server importieren</string>
+    <string name="import_server_help">Aus einer Datei, die ein anderes Handy mit „Auf anderes Handy übertragen" geschickt hat.</string>
+    <string name="backups_folder">Backups in einen Ordner kopieren</string>
+    <string name="backups_folder_help">Zum Beispiel SD-Karte, USB-Stick oder eine Cloud-App. Gilt für alle Server, auch für geplante Backups.</string>
+    <string name="backups_folder_set">Jedes Backup wird zusätzlich nach „%1$s" kopiert, ein Unterordner pro Server.</string>
+    <string name="backups_folder_pick">Wählen</string>
+    <string name="backups_folder_off">Aus</string>
+    <string name="backups_folder_change">Ändern</string>
 </resources>

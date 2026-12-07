@@ -67,6 +67,7 @@ data class CreateUi(
     val packLoading: String? = null,
     val packError: String? = null,
     val pack: PickedPack? = null,
+    val importError: String? = null,
 ) {
     val type: SoftwareType? get() = (types as? Load.Ready)?.value?.values?.firstNotNullOfOrNull { it[software] }
     val proxy: Boolean get() = software?.let { Software.isProxy(it, type) } ?: false
@@ -85,6 +86,8 @@ class CreateServerViewModel @Inject constructor(
     system: dev.xcrafttm.hostlet.servers.SystemMonitor,
     private val modrinth: dev.xcrafttm.hostlet.content.Modrinth,
     private val modpacks: dev.xcrafttm.hostlet.content.Modpacks,
+    private val transfer: dev.xcrafttm.hostlet.servers.Transfer,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(CreateUi())
     val ui: StateFlow<CreateUi> = _ui.asStateFlow()
@@ -101,6 +104,17 @@ class CreateServerViewModel @Inject constructor(
     fun loadTypes() = viewModelScope.launch {
         _ui.update { it.copy(types = Load.Loading) }
         _ui.update { it.copy(types = runCatching { mcJars.types() }.fold({ Load.Ready(it) }, { Load.Failed(it.message ?: "$it") })) }
+    }
+
+    /** Creates a server from a file another phone (or a duplicate) exported. */
+    fun importServer(uri: android.net.Uri, onCreated: (Long) -> Unit) = viewModelScope.launch {
+        if (_ui.value.creating) return@launch
+        _ui.update { it.copy(creating = true, importError = null) }
+        runCatching {
+            val input = appContext.contentResolver.openInputStream(uri) ?: error("cannot read the file")
+            input.use { transfer.import(it) }
+        }.fold(onCreated) { e -> _ui.update { it.copy(importError = e.message ?: "$e") } }
+        _ui.update { it.copy(creating = false) }
     }
 
     // ---------------------------------------------------------------------------- modpacks
