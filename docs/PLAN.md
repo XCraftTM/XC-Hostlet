@@ -245,4 +245,22 @@ Build/test infrastructure reuses the XCMail images where possible (`xcmail-build
 | 4 | done (2026-12-04): playit.gg end to end – claim in the browser, tunnel via `/tunnels/create` (the v1 endpoint rejects the client's own schema; the agent must have connected once, else `AgentVersionTooOld`), agent (Rust, JNI) connects, public address `*.tun.ply.gg` with SRV record; verified with a server-list ping from the internet; turning it off deletes the tunnel |
 | 5 | done (2026-12-07): own gateway instead of frp (user decision): `gateway/` (Rust, Docker Compose) routes `<name>.srv.xcrafttm.dev:25565` by the handshake hostname to the phone; no accounts (name owned by the first device key, optional access code), offline/unknown answers in the server list; client in `core:tunnel/Gateway.kt`; verified on the user's phone against a test gateway. Deployment on the rootserver pending. playit.gg stays as an alternative. |
 | UI | 2026-12-07: server screen with bottom navigation (Console, Files, Backups, Network, Settings), file manager + editor, backups, launcher icon |
-| 6–7 | open: players, plugin/mod browser, schedules; polish |
+| 6 | done (2026-12-07): players tab, content tab (Modrinth: installed/updates/discover, project pages, sort and filters), worlds, server connector (Velocity), system overview, playit.gg removed, gateway with Android Key Attestation |
+| 8 | 2026-12-07, inspired by Anvil-MC (see below): code complete, **mostly untested on a device** (the phone was locked during the work) |
+
+### Phase 8 (Anvil-MC round, 2026-12-07)
+
+| Part | State |
+|---|---|
+| Gateway extra ports | `gateway/` protocol 3: per server one TCP+UDP port from `HOSTLET_PORTS` (Bedrock, voice chat), UDP relayed through the control port; compose uses host networking. Verified end to end against a test gateway on the homelab with `GatewayForwardTest` (TCP, UDP, several clients, 1300-byte datagrams). **Needs a redeploy on the rootserver and the port range opened.** |
+| Voice chat | switch in the Network tab; installs Simple Voice Chat from Modrinth, writes `voicechat-server.properties` (`port`, `voice_host`). Untested with a real client. |
+| Bedrock cross-play | switch in the Network tab; installs Geyser + Floodgate (GeyserMC download API, daily refresh), configured through Geyser's system properties (`geyserUdpPort`, `geyserTransport=nethernet`, `geyserAdvertiseAddresses`, `geyserStunDiscovery=false`). **Blocked:** Geyser's NetherNet transport needs `libdatachannel-java.so` for Android, which Geyser does not ship (GeyserMC/Geyser#6848). `native/datachannel/build.sh` builds it from opencollab-incubator/libdatachannel-java (commit must match Geyser's `libs.versions.toml`); the switch only shows once the library is in `jniLibs`. Not built yet. |
+| Automation | `Automation.kt`: scheduled tasks (restart with countdown, save, backup, announcement, command; interval or daily; skip when empty), sleep when empty (`WakeListener` answers the server list and wakes on a login; verified with `WakeListenerTest`), join notifications, whitelist "let in" notifications. Room v8 (`schedules` table, `sleepMinutes`, `notifyJoins`, `bedrock`, `voiceChat`). |
+| Modpacks | create wizard: Modrinth modpacks (`.mrpack`), server software/version/build derived from the pack, files + overrides applied after the install. Format checked against a real pack; install untested on a device. |
+| Console | search, "problems only" filter, completions (commands, arguments, online players), command history, CPU/RAM/player charts (30 min / 2 h). No TPS (asking the server would spam its console). |
+| Transfer | `Transfer.kt`: a server as one `.hostlet.zip` (settings, tasks, files), share sheet, import in the wizard, duplicate. |
+| Backups | optional copy of every backup to a picked folder (Storage Access Framework), newest 10 kept for scheduled ones. Google Drive itself does not offer folder access this way; a Drive API integration would need an OAuth client. |
+| Quick Settings tile | starts the last server; opens the app while servers run. |
+| Web dashboard | `web/Dashboard.kt` + `assets/dashboard.html`: LAN only, plain HTTP, 6-digit code from the System page, console/start/stop/files/upload. |
+
+Not taken over from Anvil-MC: AI crash analyzer (needs a paid service), PumpkinMC, in-app world map, chunk pre-generation, benchmark, home screen widget, game mode templates, MOTD editor, game rules tab.
