@@ -1,0 +1,17 @@
+# XC Hostlet gateway: players join <name>.<HOSTLET_DOMAIN>:25565, phones connect to :25564.
+# DNS: a wildcard record that covers *.<HOSTLET_DOMAIN> must point to this host.
+services:
+  gateway:
+    build: .
+    restart: unless-stopped
+    environment:
+      HOSTLET_DOMAIN: srv.xcrafttm.dev
+      # Who may register names. Share it with the people who may use the gateway; empty = anyone.
+      HOSTLET_ACCESS_CODE: ${HOSTLET_ACCESS_CODE:-}
+    ports:
+      - "25565:25565"
+      - "25564:25564"
+    volumes:
+      - gateway-data:/data
+volumes:
+  gateway-data:

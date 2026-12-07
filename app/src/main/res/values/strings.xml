@@ -158,4 +158,16 @@
     <string name="settings_startup_help">Name, memory, port, JVM flags, stop command</string>
     <string name="settings_properties_help">Difficulty, game mode, whitelist, …</string>
     <string name="settings_reinstall_help">Downloads build %1$s again. Worlds and configs stay.</string>
+    <string name="gateway_title">Share over the gateway</string>
+    <string name="gateway_help">Friends join with an address of their own. No account, no port forwarding.</string>
+    <string name="gateway_name">Address</string>
+    <string name="gateway_name_rules">3–32 characters: a–z, 0–9 and -</string>
+    <string name="gateway_name_taken">Someone else already uses this name. Pick another one.</string>
+    <string name="gateway_bad_access">The gateway did not accept the access code.</string>
+    <string name="gateway_connecting">Connecting to the gateway…</string>
+    <string name="gateway_players">Connections: %1$d</string>
+    <string name="gateway_settings">Gateway: %1$s</string>
+    <string name="gateway_host">Gateway address</string>
+    <string name="gateway_access">Access code</string>
+    <string name="playit_title">Share over playit.gg</string>
 </resources>

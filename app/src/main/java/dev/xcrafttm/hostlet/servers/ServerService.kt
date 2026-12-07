@@ -75,6 +75,7 @@ class ServerService : Service() {
                 runCatching { announcer.announce(running) }
                 // The playit agent runs while a server with a tunnel is active.
                 manager.playit.run(active.any { it.playitTunnelId != null })
+                manager.gateway.sync(active.mapNotNull { s -> s.gatewayName?.let { it to s.port } }.toMap())
                 delay(1_500)
             }
         }
@@ -87,6 +88,7 @@ class ServerService : Service() {
 
     override fun onDestroy() {
         manager.playit.run(false)
+        kotlinx.coroutines.runBlocking { manager.gateway.sync(emptyMap()) }
         scope.cancel()
         announcer.close()
         wakeLock?.takeIf { it.isHeld }?.release()

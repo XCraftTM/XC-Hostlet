@@ -11,6 +11,7 @@ import dev.xcrafttm.hostlet.mcjars.McJarsClient
 import dev.xcrafttm.hostlet.mcjars.SoftwareType
 import dev.xcrafttm.hostlet.servers.ServerManager
 import dev.xcrafttm.hostlet.tunnel.ClaimStep
+import dev.xcrafttm.hostlet.tunnel.GatewayConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +62,11 @@ class ServerDetailViewModel @Inject constructor(
             }
         }
     }
+
+    val gatewayConfig = manager.gateway.config
+    val gatewayTunnels = manager.gateway.tunnels
+    fun setGatewayConfig(c: GatewayConfig) = manager.gateway.setConfig(c)
+    fun setGatewayName(name: String?) = viewModelScope.launch { dao.setGatewayName(id, name) }
 
     val playitLinked = manager.playit.linked
     val playitState = manager.playit.state

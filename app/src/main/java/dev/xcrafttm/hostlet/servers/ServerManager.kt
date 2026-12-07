@@ -16,6 +16,7 @@ import dev.xcrafttm.hostlet.server.JvmSettings
 import dev.xcrafttm.hostlet.server.ServerLaunch
 import dev.xcrafttm.hostlet.server.ServerProcess
 import dev.xcrafttm.hostlet.server.ServerState
+import dev.xcrafttm.hostlet.tunnel.Gateway
 import dev.xcrafttm.hostlet.tunnel.Playit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,7 @@ class ServerManager @Inject constructor(
     private val network: NetworkSetup,
     private val installer: BuildInstaller,
     val playit: Playit,
+    val gateway: Gateway,
 ) {
     private val processes = HashMap<Long, ServerProcess>()
 

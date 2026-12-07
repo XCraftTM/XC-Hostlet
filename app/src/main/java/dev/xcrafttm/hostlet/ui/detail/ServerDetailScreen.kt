@@ -107,6 +107,8 @@ import dev.xcrafttm.hostlet.data.ServerEntity
 import dev.xcrafttm.hostlet.server.ServerState
 import dev.xcrafttm.hostlet.servers.InstallProgress
 import dev.xcrafttm.hostlet.tunnel.ClaimStep
+import dev.xcrafttm.hostlet.tunnel.Gateway
+import dev.xcrafttm.hostlet.tunnel.GatewayConfig
 import dev.xcrafttm.hostlet.ui.common.ansiLine
 import dev.xcrafttm.hostlet.ui.common.formatMb
 import dev.xcrafttm.hostlet.ui.common.stateColor
@@ -505,7 +507,80 @@ private fun NetworkTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
                 addresses.forEach { ip -> CopyRow(if (s.port == 25565) ip else "$ip:${s.port}") }
             }
         }
+        ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { GatewayAddress(vm, s, running) } }
         ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { PublicAddress(vm, s.playitTunnelId, running) } }
+    }
+}
+
+@Composable
+private fun GatewayAddress(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean) {
+    val config by vm.gatewayConfig.collectAsStateWithLifecycle()
+    val tunnels by vm.gatewayTunnels.collectAsStateWithLifecycle()
+    var edit by remember { mutableStateOf(false) }
+    var name by remember(s.gatewayName) { mutableStateOf(s.gatewayName ?: Gateway.cleanName(s.name)) }
+    val on = s.gatewayName != null
+    val domain = config.host
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().toggleable(on, enabled = on || Gateway.validName(name), role = Role.Switch) { v ->
+                vm.setGatewayName(if (v) name else null)
+            },
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.gateway_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.gateway_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = on, onCheckedChange = null, enabled = on || Gateway.validName(name))
+        }
+        if (!on) {
+            OutlinedTextField(
+                value = name, onValueChange = { name = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '-' }.take(32) },
+                singleLine = true, label = { Text(stringResource(R.string.gateway_name)) },
+                suffix = { Text(".$domain") },
+                isError = !Gateway.validName(name),
+                supportingText = if (!Gateway.validName(name)) ({ Text(stringResource(R.string.gateway_name_rules)) }) else null,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            val t = tunnels[s.gatewayName]
+            when {
+                t?.error != null && !t.connected -> Text(
+                    when (t.error) {
+                        "name_taken" -> stringResource(R.string.gateway_name_taken)
+                        "bad_access" -> stringResource(R.string.gateway_bad_access)
+                        else -> t.error.orEmpty()
+                    },
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                )
+                t?.address != null && t.connected -> {
+                    CopyRow(t.address.orEmpty())
+                    Text(stringResource(R.string.gateway_players, t.players), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                !running -> Text("${s.gatewayName}.$domain · " + stringResource(R.string.public_starts_with_server), style = MaterialTheme.typography.bodySmall)
+                else -> Text(stringResource(R.string.gateway_connecting), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        TextButton(onClick = { edit = true }) { Text(stringResource(R.string.gateway_settings, "${config.host}:${config.controlPort}")) }
+    }
+    if (edit) {
+        var host by remember { mutableStateOf(config.host) }
+        var port by remember { mutableStateOf(config.controlPort.toString()) }
+        var access by remember { mutableStateOf(config.accessCode) }
+        AlertDialog(
+            onDismissRequest = { edit = false },
+            title = { Text(stringResource(R.string.gateway_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(host, { host = it.trim() }, singleLine = true, label = { Text(stringResource(R.string.gateway_host)) })
+                    OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, singleLine = true, label = { Text(stringResource(R.string.port)) })
+                    OutlinedTextField(access, { access = it }, singleLine = true, label = { Text(stringResource(R.string.gateway_access)) })
+                }
+            },
+            confirmButton = { TextButton(enabled = host.isNotBlank() && port.toIntOrNull() in 1..65535, onClick = { vm.setGatewayConfig(GatewayConfig(host, port.toInt(), access)); edit = false }) { Text(stringResource(R.string.save)) } },
+            dismissButton = { TextButton(onClick = { edit = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }
 
@@ -526,7 +601,7 @@ private fun PublicAddress(vm: ServerDetailViewModel, tunnelId: String?, running:
             },
         ) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.public_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.playit_title), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.public_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = public, onCheckedChange = null, enabled = !busy)

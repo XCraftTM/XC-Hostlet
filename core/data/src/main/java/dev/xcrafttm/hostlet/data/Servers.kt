@@ -43,6 +43,8 @@ data class ServerEntity(
     @ColumnInfo(defaultValue = "1") val autoRestart: Boolean = true,
     /** playit.gg tunnel of this server; null = only reachable in the local network. */
     val playitTunnelId: String? = null,
+    /** Name on the XC Hostlet gateway (`<name>.<gateway domain>`); null = not shared that way. */
+    val gatewayName: String? = null,
     val installState: InstallState = InstallState.Installing,
     val installError: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
@@ -77,15 +79,18 @@ interface ServerDao {
     @Query("UPDATE servers SET playitTunnelId = :tunnelId WHERE id = :id")
     suspend fun setPlayitTunnel(id: Long, tunnelId: String?)
 
+    @Query("UPDATE servers SET gatewayName = :name WHERE id = :id")
+    suspend fun setGatewayName(id: Long, name: String?)
+
     @Query("DELETE FROM servers WHERE id = :id")
     suspend fun delete(id: Long)
 }
 
 @Database(
     entities = [ServerEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class HostletDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao

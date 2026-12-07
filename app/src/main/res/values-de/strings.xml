@@ -153,4 +153,16 @@
     <string name="settings_startup_help">Name, Arbeitsspeicher, Port, JVM-Flags, Stopp-Befehl</string>
     <string name="settings_properties_help">Schwierigkeit, Spielmodus, Whitelist, …</string>
     <string name="settings_reinstall_help">Lädt Build %1$s erneut herunter. Welten und Configs bleiben.</string>
+    <string name="gateway_title">Über das Gateway teilen</string>
+    <string name="gateway_help">Freunde verbinden sich mit einer eigenen Adresse. Ohne Konto, ohne Portfreigabe.</string>
+    <string name="gateway_name">Adresse</string>
+    <string name="gateway_name_rules">3–32 Zeichen: a–z, 0–9 und -</string>
+    <string name="gateway_name_taken">Diesen Namen nutzt schon jemand anderes. Wähle einen anderen.</string>
+    <string name="gateway_bad_access">Das Gateway hat den Zugangscode nicht akzeptiert.</string>
+    <string name="gateway_connecting">Verbinde mit dem Gateway…</string>
+    <string name="gateway_players">Verbindungen: %1$d</string>
+    <string name="gateway_settings">Gateway: %1$s</string>
+    <string name="gateway_host">Gateway-Adresse</string>
+    <string name="gateway_access">Zugangscode</string>
+    <string name="playit_title">Über playit.gg teilen</string>
 </resources>
