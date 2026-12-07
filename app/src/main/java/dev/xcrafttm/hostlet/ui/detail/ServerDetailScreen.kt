@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
@@ -138,12 +139,13 @@ private enum class Tab(val icon: ImageVector, val label: Int) {
     Backups(Icons.Rounded.Backup, R.string.tab_backups),
     Worlds(Icons.Rounded.Landscape, R.string.tab_worlds),
     Automation(Icons.Rounded.Schedule, R.string.tab_automation),
+    Gameplay(Icons.Rounded.SportsEsports, R.string.tab_gameplay),
     More(Icons.Rounded.MoreHoriz, R.string.tab_more),
     ;
 
     companion object {
         /** Tabs the user can put into the bottom bar (Console and More are always there). */
-        val pinnable = listOf(Players, Content, Files, Network, Backups, Worlds, Automation)
+        val pinnable = listOf(Players, Content, Files, Network, Backups, Worlds, Automation, Gameplay)
     }
 }
 
@@ -244,6 +246,7 @@ fun ServerDetailScreen(
                 Tab.Backups -> BackupsTab()
                 Tab.Worlds -> WorldsTab(s.proxy)
                 Tab.Automation -> AutomationTab(s)
+                Tab.Gameplay -> GameplayTab(s.proxy)
                 Tab.More -> SettingsTab(vm, s, running, bar, onSettings, onProperties, onBack) { tab = it }
             }
         }
@@ -1091,6 +1094,21 @@ private fun WorldsTab(proxy: Boolean, vm: WorldsViewModel = hiltViewModel()) {
                     trailingContent = { IconButton(onClick = { actions = w }) { Icon(Icons.Rounded.MoreVert, w.name) } },
                 )
                 HorizontalDivider()
+            }
+            item(key = "pregen") {
+                var radius by rememberSaveable { mutableStateOf(1000) }
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.pregen_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.pregen_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(500, 1000, 2000, 3000).forEach { r -> androidx.compose.material3.FilterChip(selected = radius == r, onClick = { radius = r }, label = { Text(stringResource(R.string.pregen_radius, r)) }) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { vm.pregenerate(radius) }, enabled = !ui.busy) { Text(stringResource(R.string.pregen_go)) }
+                        TextButton(onClick = vm::cancelPregeneration, enabled = !ui.busy && vm.running) { Text(stringResource(R.string.cancel)) }
+                    }
+                    ui.pregen?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
+                }
             }
         }
     }

@@ -27,7 +27,7 @@ import javax.inject.Inject
 /** A world with the folders Bukkit keeps next to it (`<name>_nether`, `<name>_the_end`). */
 data class World(val name: String, val active: Boolean, val size: Long, val modified: Long, val folders: List<String>)
 
-data class WorldsUi(val worlds: List<World> = emptyList(), val busy: Boolean = false, val message: String? = null, val changed: Boolean = false)
+data class WorldsUi(val worlds: List<World> = emptyList(), val busy: Boolean = false, val message: String? = null, val changed: Boolean = false, /** Text resource of a hint about pre-generation. */ val pregen: Int? = null)
 
 /** Worlds of one server: which one is played, new ones, import/export as zip, delete. */
 @HiltViewModel
@@ -35,6 +35,8 @@ class WorldsViewModel @Inject constructor(
     savedState: SavedStateHandle,
     @ApplicationContext private val context: Context,
     private val manager: ServerManager,
+    private val dao: dev.xcrafttm.hostlet.data.ServerDao,
+    private val modrinth: dev.xcrafttm.hostlet.content.Modrinth,
 ) : ViewModel() {
     private val id = savedState.toRoute<ServerRoute>().id
     private val root = File(context.filesDir, "servers/$id").canonicalFile
@@ -65,6 +67,37 @@ class WorldsViewModel @Inject constructor(
         runCatching { withContext(Dispatchers.IO) { block() } }.onFailure { e -> _ui.update { it.copy(message = e.message ?: "$e") } }
         _ui.update { it.copy(busy = false) }
         refresh()
+    }
+
+    /**
+     * Generates the world around the spawn ahead of time (with the Chunky add-on, which is
+     * installed when missing), so players do not wait for new terrain later.
+     */
+    fun pregenerate(radius: Int) = work {
+        val server = dao.get(id) ?: return@work
+        val platform = dev.xcrafttm.hostlet.servers.Platform.of(server.software)
+        val folder = platform.folder?.let { File(root, it) } ?: return@work
+        val installed = folder.listFiles().orEmpty().any { it.name.lowercase().startsWith("chunky") && it.name.endsWith(".jar") }
+        if (!installed) {
+            val loaders = if (platform == dev.xcrafttm.hostlet.servers.Platform.Bukkit) dev.xcrafttm.hostlet.servers.Software.pluginLoaders(server.software) else dev.xcrafttm.hostlet.servers.Software.modLoaders(server.software)
+            val file = modrinth.versions("chunky", loaders, server.version).firstOrNull()?.file ?: error("Chunky has no version for ${server.software} ${server.version}")
+            modrinth.download(file, folder)
+            _ui.update { it.copy(pregen = dev.xcrafttm.hostlet.R.string.pregen_installed) }
+            return@work
+        }
+        if (manager.process(id).state.value != dev.xcrafttm.hostlet.server.ServerState.Running) {
+            _ui.update { it.copy(pregen = dev.xcrafttm.hostlet.R.string.pregen_start_first) }
+            return@work
+        }
+        manager.send(id, "chunky radius $radius")
+        manager.send(id, "chunky start")
+        _ui.update { it.copy(pregen = dev.xcrafttm.hostlet.R.string.pregen_started) }
+    }
+
+    fun cancelPregeneration() = work {
+        manager.send(id, "chunky cancel")
+        manager.send(id, "chunky confirm")
+        _ui.update { it.copy(pregen = null) }
     }
 
     private fun validName(name: String) = Regex("^[A-Za-z0-9_ .-]{1,40}$").matches(name) && name.trim('.', ' ').isNotEmpty()
