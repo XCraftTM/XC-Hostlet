@@ -14,6 +14,8 @@
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <fcntl.h>
+#include <stdarg.h>
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +57,77 @@ __attribute__((visibility("default"))) int close(int fd) {
     if (real_close == NULL) real_close = (int (*)(int))dlsym(RTLD_NEXT, "close");
     return real_close(fd);
 }
+
+/*
+ * Files of a desktop Linux that Android lacks or hides from apps.
+ *
+ * Servers (oshi, used for crash reports) read these and warn when they cannot. The app writes
+ * stand-ins with what it knows into the folder HOSTLET_SYSROOT; access() and the open() family
+ * are redirected there for exactly these paths, and only when the real file is not readable.
+ */
+static const char *const fake_paths[] = {"/proc/stat", "/proc/version", "/etc/os-release", "/etc/lsb-release", NULL};
+
+static int (*real_access)(const char *, int);
+
+static const char *remap(const char *path, char *buf, size_t size) {
+    if (path == NULL || path[0] != '/' || (path[1] != 'p' && path[1] != 'e')) return path;
+    for (int i = 0; fake_paths[i] != NULL; i++) {
+        if (strcmp(path, fake_paths[i]) != 0) continue;
+        const char *root = getenv("HOSTLET_SYSROOT");
+        if (root == NULL || root[0] == '\0') return path;
+        if (real_access == NULL) real_access = (int (*)(const char *, int))dlsym(RTLD_NEXT, "access");
+        if (real_access(path, R_OK) == 0) return path;
+        if ((size_t)snprintf(buf, size, "%s%s", root, path) >= size) return path;
+        return real_access(buf, R_OK) == 0 ? buf : path;
+    }
+    return path;
+}
+
+__attribute__((visibility("default"))) int access(const char *path, int mode) {
+    char buf[512];
+    path = remap(path, buf, sizeof buf);
+    if (real_access == NULL) real_access = (int (*)(const char *, int))dlsym(RTLD_NEXT, "access");
+    return real_access(path, mode);
+}
+
+#define OPEN_HOOK(name)                                                                  \
+    __attribute__((visibility("default"))) int name(const char *path, int flags, ...) {  \
+        static int (*real)(const char *, int, ...);                                      \
+        char buf[512];                                                                   \
+        mode_t mode = 0;                                                                 \
+        if (flags & (O_CREAT | O_TMPFILE)) {                                             \
+            va_list ap;                                                                  \
+            va_start(ap, flags);                                                         \
+            mode = (mode_t)va_arg(ap, int);                                              \
+            va_end(ap);                                                                  \
+        }                                                                                \
+        if (real == NULL) real = (int (*)(const char *, int, ...))dlsym(RTLD_NEXT, #name); \
+        return real(remap(path, buf, sizeof buf), flags, mode);                          \
+    }
+
+#define OPENAT_HOOK(name)                                                                        \
+    __attribute__((visibility("default"))) int name(int dir, const char *path, int flags, ...) { \
+        static int (*real)(int, const char *, int, ...);                                         \
+        char buf[512];                                                                           \
+        mode_t mode = 0;                                                                         \
+        if (flags & (O_CREAT | O_TMPFILE)) {                                                     \
+            va_list ap;                                                                          \
+            va_start(ap, flags);                                                                 \
+            mode = (mode_t)va_arg(ap, int);                                                      \
+            va_end(ap);                                                                          \
+        }                                                                                        \
+        if (real == NULL) real = (int (*)(int, const char *, int, ...))dlsym(RTLD_NEXT, #name);  \
+        return real(dir, remap(path, buf, sizeof buf), flags, mode);                             \
+    }
+
+#undef open
+#undef open64
+#undef openat
+#undef openat64
+OPEN_HOOK(open)
+OPEN_HOOK(open64)
+OPENAT_HOOK(openat)
+OPENAT_HOOK(openat64)
 
 /* bionic: mallopt option and value to turn heap pointer tagging off (API 31+). */
 #ifndef M_BIONIC_SET_HEAP_TAGGING_LEVEL

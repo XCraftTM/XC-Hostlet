@@ -41,6 +41,8 @@ class JavaLauncher(private val context: Context) {
                 put("LD_LIBRARY_PATH", runtime.libraryPath + ":" + context.applicationInfo.nativeLibraryDir)
                 put("HOME", workDir.absolutePath)
                 put("TMPDIR", tmp.absolutePath)
+                // Stand-ins for system files Android hides (see AndroidCompat and the launcher).
+                put("HOSTLET_SYSROOT", File(context.filesDir, AndroidCompat.SYSROOT).absolutePath)
                 // Child JVMs (started through bin/java -> launcher) get the same system flags.
                 put("JAVA_TOOL_OPTIONS", system.joinToString(" "))
             }

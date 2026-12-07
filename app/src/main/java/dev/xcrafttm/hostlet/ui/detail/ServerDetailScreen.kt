@@ -9,6 +9,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -169,6 +173,14 @@ fun ServerDetailScreen(
     }
     BackHandler(enabled = tab != Tab.Console) { tab = if (tab !in bar) Tab.More else Tab.Console }
 
+    // A phone turned sideways on the console: nothing but the console. Tablets keep the layout.
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val phoneLandscape = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && config.smallestScreenWidthDp < 600
+    if (tab == Tab.Console && phoneLandscape) {
+        FullscreenConsole(vm, state, s, running, ready)
+        return
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -262,22 +274,7 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp)) }
 
-        val list = rememberLazyListState()
-        // Follow the output unless the user scrolled up to read.
-        val atEnd = !list.canScrollForward
-        LaunchedEffect(console.size) { if (console.isNotEmpty() && (atEnd || list.firstVisibleItemIndex == 0)) list.scrollToItem(console.lastIndex) }
-        Box(
-            Modifier.weight(1f).fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.large)
-                .padding(10.dp),
-        ) {
-            if (console.isEmpty()) {
-                Text(stringResource(R.string.console_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(console) { _, line -> Text(ansiLine(line), fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp) }
-            }
-        }
+        ConsoleOutput(console, Modifier.weight(1f).fillMaxWidth(), MaterialTheme.shapes.large)
         var cmd by remember { mutableStateOf("") }
         val submit = { if (cmd.isNotBlank()) { vm.send(cmd.trim()); cmd = "" } }
         OutlinedTextField(
@@ -288,6 +285,80 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
             keyboardActions = KeyboardActions(onSend = { submit() }),
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         )
+    }
+}
+
+@Composable
+private fun ConsoleOutput(console: List<String>, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
+    val list = rememberLazyListState()
+    // Follow the output unless the user scrolled up to read.
+    val atEnd = !list.canScrollForward
+    LaunchedEffect(console.size) { if (console.isNotEmpty() && (atEnd || list.firstVisibleItemIndex == 0)) list.scrollToItem(console.lastIndex) }
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, shape).padding(10.dp)) {
+        if (console.isEmpty()) {
+            Text(stringResource(R.string.console_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
+            itemsIndexed(console) { _, line -> Text(ansiLine(line), fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp) }
+        }
+    }
+}
+
+/**
+ * The console alone on the whole screen (system bars hidden). One slim row at the bottom holds
+ * the command line and the start/stop/restart buttons, so nothing covers the output.
+ */
+@Composable
+private fun FullscreenConsole(vm: ServerDetailViewModel, state: ServerState, s: ServerEntity, running: Boolean, ready: Boolean) {
+    val console by vm.console.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view) {
+        var ctx = view.context
+        while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) ctx = ctx.baseContext
+        val bars = (ctx as? android.app.Activity)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        bars?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        onDispose { bars?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
+    }
+    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(
+            Modifier.fillMaxSize()
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+        ) {
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            ConsoleOutput(console, Modifier.weight(1f).fillMaxWidth(), MaterialTheme.shapes.medium)
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.padding(horizontal = 6.dp).size(8.dp).background(stateColor(state, s.installState), CircleShape))
+                var cmd by remember { mutableStateOf("") }
+                val submit = { if (cmd.isNotBlank()) { vm.send(cmd.trim()); cmd = "" } }
+                androidx.compose.foundation.text.BasicTextField(
+                    value = cmd, onValueChange = { cmd = it }, enabled = running, singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = FontFamily.Monospace),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { submit() }),
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).padding(horizontal = 14.dp),
+                    decorationBox = { field ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (cmd.isEmpty()) Text(stringResource(R.string.command_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            field()
+                        }
+                    },
+                )
+                IconButton(onClick = submit, enabled = running && cmd.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.send)) }
+                if (ready) {
+                    if (running) {
+                        IconButton(onClick = vm::restart, enabled = state == ServerState.Running) { Icon(Icons.Rounded.RestartAlt, stringResource(R.string.restart)) }
+                        IconButton(onClick = vm::stop, enabled = state != ServerState.Stopping) { Icon(Icons.Rounded.Stop, stringResource(R.string.stop), tint = MaterialTheme.colorScheme.error) }
+                    } else {
+                        IconButton(onClick = vm::start) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.start), tint = MaterialTheme.colorScheme.primary) }
+                    }
+                }
+            }
+        }
     }
 }
 
