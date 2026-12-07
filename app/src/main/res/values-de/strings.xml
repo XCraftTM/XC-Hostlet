@@ -152,4 +152,24 @@
     <string name="gateway_settings_title">Gateway</string>
     <string name="gateway_dev_code">Entwickler-Code (optional)</string>
     <string name="gateway_attest_failed">Das Gateway akzeptiert nur die offizielle App auf einem echten Gerät (keine Emulatoren oder veränderten Apps).</string>
+    <string name="tab_players">Spieler</string>
+    <string name="tab_more">Mehr</string>
+    <string name="backups_short">Welten, Plugins und Configs sichern und wiederherstellen</string>
+    <string name="players_proxy">Proxies haben keine eigenen Spielerlisten.</string>
+    <string name="players_stopped">Starte den Server, um Spieler zu ändern.</string>
+    <string name="players_empty">Noch niemand ist beigetreten.</string>
+    <string name="players_online">Online</string>
+    <string name="players_offline">Offline</string>
+    <string name="players_op">Operator</string>
+    <string name="players_whitelisted">Whitelist</string>
+    <string name="players_banned">Gebannt</string>
+    <string name="players_add">Spieler hinzufügen</string>
+    <string name="players_name">Spielername</string>
+    <string name="players_make_op">Zum Operator machen</string>
+    <string name="players_deop">Operator entfernen</string>
+    <string name="players_whitelist">Zur Whitelist</string>
+    <string name="players_unwhitelist">Von Whitelist entfernen</string>
+    <string name="players_kick">Kicken</string>
+    <string name="players_ban">Bannen</string>
+    <string name="players_pardon">Entbannen</string>
 </resources>

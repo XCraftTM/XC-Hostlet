@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,12 +42,13 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
@@ -85,6 +87,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -116,10 +119,10 @@ import java.util.Date
 
 private enum class Tab(val icon: ImageVector, val label: Int) {
     Console(Icons.Rounded.Terminal, R.string.console),
+    Players(Icons.Rounded.Group, R.string.tab_players),
     Files(Icons.Rounded.Folder, R.string.tab_files),
-    Backups(Icons.Rounded.Backup, R.string.tab_backups),
     Network(Icons.Rounded.Public, R.string.tab_network),
-    Settings(Icons.Rounded.Settings, R.string.tab_settings),
+    More(Icons.Rounded.MoreHoriz, R.string.tab_more),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,6 +136,7 @@ fun ServerDetailScreen(
     val server by vm.server.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Console) }
+    var backups by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val s = server ?: return
     val running = state == ServerState.Running || state == ServerState.Starting || state == ServerState.Stopping
@@ -142,11 +146,12 @@ fun ServerDetailScreen(
     val back = {
         when {
             tab == Tab.Files && files.up() -> Unit
+            tab == Tab.More && backups -> backups = false
             tab != Tab.Console -> tab = Tab.Console
             else -> onBack()
         }
     }
-    BackHandler(enabled = tab != Tab.Console) { tab = Tab.Console }
+    BackHandler(enabled = tab != Tab.Console) { if (tab == Tab.More && backups) backups = false else tab = Tab.Console }
 
     Scaffold(
         topBar = {
@@ -197,10 +202,10 @@ fun ServerDetailScreen(
         Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
             when (tab) {
                 Tab.Console -> ConsoleTab(vm, s, running)
+                Tab.Players -> PlayersTab(s.proxy)
                 Tab.Files -> FilesTab()
-                Tab.Backups -> BackupsTab()
                 Tab.Network -> NetworkTab(vm, s, running)
-                Tab.Settings -> SettingsTab(vm, s, running, onSettings, onProperties, onBack)
+                Tab.More -> if (backups) BackupsTab() else SettingsTab(vm, s, running, onSettings, onProperties, onBack) { backups = true }
             }
         }
     }
@@ -429,6 +434,86 @@ private fun Editor(file: OpenFile, vm: FilesViewModel) {
     )
 }
 
+// ------------------------------------------------------------------------------------- players
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    var selected by remember { mutableStateOf<String?>(null) }
+    var add by remember { mutableStateOf(false) }
+    if (proxy) {
+        Text(stringResource(R.string.players_proxy), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            if (!ui.running) Text(stringResource(R.string.players_stopped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            if (ui.players.isEmpty()) Text(stringResource(R.string.players_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                items(ui.players, key = { it.name }) { p ->
+                    ListItem(
+                        modifier = Modifier.clickable { selected = p.name },
+                        leadingContent = { Box(Modifier.size(12.dp).background(if (p.online) Color(0xFF2E9D4F) else MaterialTheme.colorScheme.outlineVariant, CircleShape)) },
+                        headlineContent = { Text(p.name) },
+                        supportingContent = {
+                            val tags = listOfNotNull(
+                                stringResource(if (p.online) R.string.players_online else R.string.players_offline),
+                                if (p.op) stringResource(R.string.players_op) else null,
+                                if (p.whitelisted) stringResource(R.string.players_whitelisted) else null,
+                                if (p.banned) stringResource(R.string.players_banned) else null,
+                            )
+                            Text(tags.joinToString(" · "), color = if (p.banned) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        },
+                    )
+                    HorizontalDivider()
+                }
+            }
+        }
+        FloatingActionButton(onClick = { add = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Icon(Icons.Rounded.Add, stringResource(R.string.players_add)) }
+    }
+    val player = ui.players.firstOrNull { it.name == selected }
+    if (player != null) {
+        val run = { c: String -> vm.command(c); selected = null }
+        AlertDialog(
+            onDismissRequest = { selected = null },
+            title = { Text(player.name) },
+            text = {
+                Column {
+                    if (!ui.running) Text(stringResource(R.string.players_stopped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    TextButton(enabled = ui.running, onClick = { run(if (player.op) "deop ${player.name}" else "op ${player.name}") }) { Text(stringResource(if (player.op) R.string.players_deop else R.string.players_make_op)) }
+                    TextButton(enabled = ui.running, onClick = { run(if (player.whitelisted) "whitelist remove ${player.name}" else "whitelist add ${player.name}") }) { Text(stringResource(if (player.whitelisted) R.string.players_unwhitelist else R.string.players_whitelist)) }
+                    if (player.online) TextButton(enabled = ui.running, onClick = { run("kick ${player.name}") }) { Text(stringResource(R.string.players_kick)) }
+                    TextButton(enabled = ui.running, onClick = { run(if (player.banned) "pardon ${player.name}" else "ban ${player.name}") }) {
+                        Text(stringResource(if (player.banned) R.string.players_pardon else R.string.players_ban), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    if (add) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { add = false },
+            title = { Text(stringResource(R.string.players_add)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!ui.running) Text(stringResource(R.string.players_stopped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    OutlinedTextField(name, { name = it.trim().take(17) }, singleLine = true, label = { Text(stringResource(R.string.players_name)) })
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton(enabled = ui.running && PlayersViewModel.validName(name), onClick = { vm.command("whitelist add $name"); add = false }) { Text(stringResource(R.string.players_whitelist)) }
+                    TextButton(enabled = ui.running && PlayersViewModel.validName(name), onClick = { vm.command("op $name"); add = false }) { Text(stringResource(R.string.players_make_op)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { add = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
 // ------------------------------------------------------------------------------------- backups
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -604,11 +689,17 @@ private fun gatewayError(code: String): String = when {
 @Composable
 private fun SettingsTab(
     vm: ServerDetailViewModel, s: ServerEntity, running: Boolean,
-    onSettings: (Long) -> Unit, onProperties: (Long) -> Unit, onBack: () -> Unit,
+    onSettings: (Long) -> Unit, onProperties: (Long) -> Unit, onBack: () -> Unit, onBackups: () -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     val ready = s.installState == InstallState.Ready
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        ListItem(
+            modifier = Modifier.clickable(onClick = onBackups),
+            leadingContent = { Icon(Icons.Rounded.Backup, null) },
+            headlineContent = { Text(stringResource(R.string.tab_backups)) },
+            supportingContent = { Text(stringResource(R.string.backups_short)) },
+        )
         ListItem(
             modifier = Modifier.clickable { onSettings(s.id) },
             leadingContent = { Icon(Icons.Rounded.Tune, null) },

@@ -240,7 +240,10 @@ class ServerManager @Inject constructor(
     suspend fun delete(id: Long) {
         val server = dao.get(id) ?: return
         if (isRunning(id)) stop(id)
-        withContext(Dispatchers.IO) { server.directory(context).deleteRecursively() }
+        withContext(Dispatchers.IO) {
+            server.directory(context).deleteRecursively()
+            File(context.filesDir, "backups/$id").deleteRecursively()
+        }
         dao.delete(id)
         synchronized(this) { processes.remove(id) }
     }
