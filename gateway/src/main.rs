@@ -6,15 +6,22 @@
 //! connection per player, which the gateway splices with the player's.
 //!
 //! Control protocol (TCP, one JSON object per line):
-//!   S: {"t":"challenge","nonce":"<hex>","version":1}
-//!   C: {"t":"register","name":"erik","verifier":"<sha256(secret)>","proof":"<sha256(nonce:verifier)>","access":"<sha256(nonce:code)>"}
+//!   S: {"t":"challenge","nonce":"<hex>","version":2}
+//!   C: {"t":"register","name":"erik","key":"<base64 SPKI>","sig":"<base64 ECDSA over hostlet-register:nonce:name>",
+//!       "chain":["<base64 DER>",...],"dev":"<sha256(nonce:dev code)>"}
 //!   S: {"t":"ok","host":"erik.srv.example.dev","port":25565}  |  {"t":"error","code":"..."}
 //!   S: {"t":"conn","id":"<hex>"}        a player is waiting
 //!   C: {"t":"ping"}  S: {"t":"pong"}    every 15 s
 //! Data connection (same port): C: {"t":"accept","id":"<hex>"} then raw bytes both ways.
 //!
-//! A name belongs to the first verifier that registers it (stored in DATA/names.json). The
-//! access code (HOSTLET_ACCESS_CODE) limits who may register at all; empty = open.
+//! Who may register: only the real app on real hardware. The phone's key lives in its secure
+//! hardware and comes with an Android Key Attestation certificate chain; the gateway checks that
+//! the chain ends at Google's hardware attestation root, that the key is hardware-backed
+//! (emulators are not) and that it was created by our app (package name + signing certificate).
+//! A name belongs to the first device key that registers it (DATA/owners.json).
+//! HOSTLET_DEV_CODE allows registering without attestation (emulators, development).
+
+mod attest;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -36,8 +43,9 @@ const MAX_PENDING_PER_TUNNEL: usize = 64;
 struct Config {
     domain: String,
     public_port: u16,
-    access_code: String,
+    dev_code: String,
     data_dir: String,
+    app: attest::AppIdentity,
 }
 
 struct Tunnel {
@@ -51,8 +59,10 @@ struct State {
     tunnels: HashMap<String, Tunnel>,
     /// Players waiting for the phone's data connection.
     pending: HashMap<String, (String, oneshot::Sender<TcpStream>)>,
-    /// name -> verifier
+    /// name -> hash of the owning device key
     names: HashMap<String, String>,
+    /// hashes of device keys that passed attestation (or the dev code)
+    devices: HashMap<String, String>,
     next_session: u64,
 }
 
@@ -61,7 +71,13 @@ type Shared = Arc<(Config, Mutex<State>)>;
 #[derive(Deserialize)]
 #[serde(tag = "t", rename_all = "lowercase")]
 enum ClientMsg {
-    Register { name: String, verifier: String, proof: String, #[serde(default)] access: String },
+    Register {
+        name: String,
+        key: String,
+        sig: String,
+        #[serde(default)] chain: Vec<String>,
+        #[serde(default)] dev: String,
+    },
     Accept { id: String },
     Ping,
 }
@@ -100,14 +116,54 @@ async fn send(w: &mut (impl AsyncWriteExt + Unpin), msg: &ServerMsg<'_>) -> std:
     w.write_all(&line).await
 }
 
-async fn save_names(shared: &Shared, names: &HashMap<String, String>) {
-    let path = format!("{}/names.json", shared.0.data_dir);
-    if let Ok(json) = serde_json::to_vec_pretty(names) {
+#[derive(Serialize, Deserialize, Default)]
+struct Owners {
+    names: HashMap<String, String>,
+    devices: HashMap<String, String>,
+}
+
+async fn save_owners(shared: &Shared, owners: &Owners) {
+    let path = format!("{}/owners.json", shared.0.data_dir);
+    if let Ok(json) = serde_json::to_vec_pretty(owners) {
         let tmp = format!("{path}.tmp");
         if tokio::fs::write(&tmp, json).await.is_ok() {
             let _ = tokio::fs::rename(&tmp, &path).await;
         }
     }
+}
+
+/// Checks a registration; returns the device key's hash and, for a new device, how it was verified.
+async fn check_device(shared: &Shared, nonce: &str, name: &str, key: &str, sig: &str, chain: &[String], dev: &str) -> Result<(String, Option<String>), String> {
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let spki = b64.decode(key).map_err(|_| "bad_key".to_string())?;
+    let sig = b64.decode(sig).map_err(|_| "bad_sig".to_string())?;
+    attest::verify_signature(&spki, format!("hostlet-register:{nonce}:{name}").as_bytes(), &sig).map_err(|_| "bad_sig".to_string())?;
+    let key_hash = sha_bytes(&spki);
+    if shared.1.lock().await.devices.contains_key(&key_hash) {
+        return Ok((key_hash, None));
+    }
+    let cfg = &shared.0;
+    if !cfg.dev_code.is_empty() && dev == sha(&[nonce, &cfg.dev_code]) {
+        return Ok((key_hash, Some("dev".into())));
+    }
+    if chain.is_empty() {
+        return Err("attest_required".into());
+    }
+    let chain: Vec<Vec<u8>> = chain.iter().map(|c| b64.decode(c)).collect::<Result<_, _>>().map_err(|_| "attest_failed".to_string())?;
+    match attest::verify_chain(&chain, &spki, &cfg.app) {
+        Ok(info) => Ok((key_hash, Some(info))),
+        Err(reason) => {
+            println!("! attestation refused for {name}: {reason}");
+            Err(format!("attest_failed:{reason}"))
+        }
+    }
+}
+
+fn sha_bytes(data: &[u8]) -> String {
+    let mut h = Sha256::new();
+    h.update(data);
+    hex::encode(h.finalize())
 }
 
 // ----------------------------------------------------------------------------- control port
@@ -117,7 +173,7 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
     let (read, mut write) = stream.into_split();
     let mut reader = BufReader::new(read);
     let nonce = random_hex(16);
-    if send(&mut write, &ServerMsg::Challenge { nonce: &nonce, version: 1 }).await.is_err() {
+    if send(&mut write, &ServerMsg::Challenge { nonce: &nonce, version: 2 }).await.is_err() {
         return;
     }
     let mut line = String::new();
@@ -135,21 +191,19 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
                 }
             }
         }
-        ClientMsg::Register { name, verifier, proof, access } => {
+        ClientMsg::Register { name, key, sig, chain, dev } => {
             let cfg = &shared.0;
-            let error = if !valid_name(&name) {
-                Some("bad_name")
-            } else if !cfg.access_code.is_empty() && access != sha(&[&nonce, &cfg.access_code]) {
-                Some("bad_access")
-            } else if verifier.len() != 64 || proof != sha(&[&nonce, &verifier]) {
-                Some("bad_proof")
-            } else {
-                None
-            };
-            if let Some(code) = error {
-                let _ = send(&mut write, &ServerMsg::Error { code }).await;
+            if !valid_name(&name) {
+                let _ = send(&mut write, &ServerMsg::Error { code: "bad_name" }).await;
                 return;
             }
+            let (verifier, new_device) = match check_device(&shared, &nonce, &name, &key, &sig, &chain, &dev).await {
+                Ok(v) => v,
+                Err(code) => {
+                    let _ = send(&mut write, &ServerMsg::Error { code: &code }).await;
+                    return;
+                }
+            };
             let (tx, mut rx) = mpsc::channel::<String>(MAX_PENDING_PER_TUNNEL);
             let session;
             {
@@ -163,10 +217,14 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
                     Some(_) => {}
                     None => {
                         st.names.insert(name.clone(), verifier.clone());
-                        let names = st.names.clone();
-                        save_names(&shared, &names).await;
                     }
                 }
+                if let Some(how) = &new_device {
+                    println!("* new device {} ({how})", &verifier[..12]);
+                    st.devices.insert(verifier.clone(), how.clone());
+                }
+                let owners = Owners { names: st.names.clone(), devices: st.devices.clone() };
+                save_owners(&shared, &owners).await;
                 st.next_session += 1;
                 session = st.next_session;
                 // A newer connection of the owner replaces an older one (e.g. after a network change).
@@ -201,7 +259,7 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
 }
 
 async fn read_line<R: AsyncBufReadExt + Unpin>(reader: &mut R, line: &mut String) -> Option<ClientMsg> {
-    let n = reader.take(4096).read_line(line).await.ok()?;
+    let n = reader.take(64 * 1024).read_line(line).await.ok()?;
     if n == 0 {
         return None;
     }
@@ -372,17 +430,23 @@ async fn main() -> std::io::Result<()> {
     let config = Config {
         domain: env("HOSTLET_DOMAIN", "srv.example.dev").trim_matches('.').to_ascii_lowercase(),
         public_port: env("HOSTLET_PUBLIC_PORT", public.rsplit(':').next().unwrap_or("25565")).parse().unwrap_or(25565),
-        access_code: std::env::var("HOSTLET_ACCESS_CODE").unwrap_or_default(),
+        dev_code: std::env::var("HOSTLET_DEV_CODE").unwrap_or_default(),
         data_dir: env("HOSTLET_DATA", "/data"),
+        app: attest::AppIdentity {
+            package: env("HOSTLET_APP_PACKAGE", "dev.xcrafttm.hostlet"),
+            digests: env("HOSTLET_APP_DIGESTS", "6c9282d0a3fac0671d5e24e8e7b172c1b2cc727a7c213b154fb95c87f805454a")
+                .split(',').map(|d| d.trim().replace(':', "").to_ascii_lowercase()).filter(|d| !d.is_empty()).collect(),
+        },
     };
     tokio::fs::create_dir_all(&config.data_dir).await?;
-    let names: HashMap<String, String> = tokio::fs::read(format!("{}/names.json", config.data_dir))
+    let owners: Owners = tokio::fs::read(format!("{}/owners.json", config.data_dir))
         .await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     println!(
-        "hostlet-gateway: players on {public} (*.{}), phones on {control}, {} names, access code {}",
-        config.domain, names.len(), if config.access_code.is_empty() { "off (open registration)" } else { "on" },
+        "hostlet-gateway: players on {public} (*.{}), phones on {control}, {} names, {} devices, app {} ({} signing key(s)), dev code {}",
+        config.domain, owners.names.len(), owners.devices.len(), config.app.package, config.app.digests.len(),
+        if config.dev_code.is_empty() { "off" } else { "on" },
     );
-    let shared: Shared = Arc::new((config, Mutex::new(State { names, ..Default::default() })));
+    let shared: Shared = Arc::new((config, Mutex::new(State { names: owners.names, devices: owners.devices, ..Default::default() })));
     let public = TcpListener::bind(&public).await?;
     let control = TcpListener::bind(&control).await?;
     loop {

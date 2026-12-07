@@ -10,7 +10,6 @@ import dev.xcrafttm.hostlet.data.ServerDao
 import dev.xcrafttm.hostlet.mcjars.McJarsClient
 import dev.xcrafttm.hostlet.mcjars.SoftwareType
 import dev.xcrafttm.hostlet.servers.ServerManager
-import dev.xcrafttm.hostlet.tunnel.ClaimStep
 import dev.xcrafttm.hostlet.tunnel.GatewayConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -67,43 +66,6 @@ class ServerDetailViewModel @Inject constructor(
     val gatewayTunnels = manager.gateway.tunnels
     fun setGatewayConfig(c: GatewayConfig) = manager.gateway.setConfig(c)
     fun setGatewayName(name: String?) = viewModelScope.launch { dao.setGatewayName(id, name) }
-
-    val playitLinked = manager.playit.linked
-    val playitState = manager.playit.state
-
-    private val _claim = MutableStateFlow<ClaimStep?>(null)
-    /** The running playit.gg account link, if any. */
-    val claim: StateFlow<ClaimStep?> = _claim
-    private var claimJob: kotlinx.coroutines.Job? = null
-
-    private val _publicBusy = MutableStateFlow(false)
-    val publicBusy: StateFlow<Boolean> = _publicBusy
-    private val _publicError = MutableStateFlow<String?>(null)
-    val publicError: StateFlow<String?> = _publicError
-
-    fun linkPlayit() {
-        claimJob?.cancel()
-        claimJob = viewModelScope.launch {
-            manager.playit.claim("XC Hostlet").collect { step ->
-                _claim.value = step
-                if (step == ClaimStep.Done) setPublic(true)
-            }
-        }
-    }
-
-    fun cancelClaim() {
-        claimJob?.cancel()
-        _claim.value = null
-    }
-
-    fun setPublic(on: Boolean) = viewModelScope.launch {
-        _publicBusy.value = true
-        _publicError.value = null
-        runCatching { manager.setPublic(id, on) }.onFailure { _publicError.value = it.message ?: "$it" }
-        _publicBusy.value = false
-    }
-
-    fun unlinkPlayit() = manager.playit.unlink()
 
     fun setAutoRestart(on: Boolean) = viewModelScope.launch {
         dao.get(id)?.let { dao.update(it.copy(autoRestart = on)) }

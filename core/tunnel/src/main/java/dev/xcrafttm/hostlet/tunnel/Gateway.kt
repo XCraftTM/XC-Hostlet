@@ -14,6 +14,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
@@ -24,11 +26,10 @@ import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.MessageDigest
-import java.security.SecureRandom
 import kotlin.concurrent.thread
 
-/** Where the gateway is and the code that allows registering names on it. */
-data class GatewayConfig(val host: String, val controlPort: Int, val accessCode: String) {
+/** Where the gateway is; [devCode] skips its device check (emulators, development). */
+data class GatewayConfig(val host: String, val controlPort: Int, val devCode: String = "") {
     val configured get() = host.isNotBlank()
 }
 
@@ -45,19 +46,18 @@ data class GatewayTunnel(
 /**
  * Client of the XC Hostlet gateway (see /gateway): registers a name per server over an outbound
  * control connection and opens one more outbound connection per player, which it splices with
- * the local server. Works behind any NAT; no account – a name belongs to the first device that
- * registers it (this device's key).
+ * the local server. Works behind any NAT; no account – the device proves with [DeviceKey] that it
+ * is real hardware running this app, and a name belongs to the first device that registers it.
  */
 class Gateway(context: Context, private val scope: CoroutineScope) {
     private val prefs = context.getSharedPreferences("gateway", Context.MODE_PRIVATE)
-    private val key = SecretStore(context, "gateway-key")
     private val jobs = HashMap<String, Pair<Int, Job>>()
 
     private val _config = MutableStateFlow(
         GatewayConfig(
             prefs.getString("host", DEFAULT_HOST) ?: DEFAULT_HOST,
             prefs.getInt("port", DEFAULT_PORT),
-            prefs.getString("access", "") ?: "",
+            prefs.getString("dev", "") ?: "",
         ),
     )
     val config: StateFlow<GatewayConfig> = _config.asStateFlow()
@@ -66,17 +66,11 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
     val tunnels: StateFlow<Map<String, GatewayTunnel>> = _tunnels.asStateFlow()
 
     fun setConfig(config: GatewayConfig) {
-        prefs.edit().putString("host", config.host.trim()).putInt("port", config.controlPort).putString("access", config.accessCode.trim()).apply()
-        _config.value = config.copy(host = config.host.trim(), accessCode = config.accessCode.trim())
+        prefs.edit().putString("host", config.host.trim()).putInt("port", config.controlPort).putString("dev", config.devCode.trim()).apply()
+        _config.value = config.copy(host = config.host.trim(), devCode = config.devCode.trim())
         // Reconnect running tunnels with the new settings.
         val running = synchronized(jobs) { jobs.mapValues { it.value.first } }
         scope.launch { sync(emptyMap()); sync(running) }
-    }
-
-    /** This device's secret; its hash is what the gateway stores as the owner of a name. */
-    private fun verifier(): String {
-        val secret = key.get() ?: ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }.also { key.set(it) }
-        return sha(secret)
     }
 
     /** Runs exactly the tunnels in [wanted] (name → local port). */
@@ -108,10 +102,12 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
                 val input = s.getInputStream().bufferedReader()
                 val out = s.getOutputStream()
                 val nonce = json.parseToJsonElement(input.readLine() ?: error("gateway closed")).jsonObject.getValue("nonce").jsonPrimitive.content
-                val verifier = verifier()
                 out.line(buildJsonObject {
-                    put("t", "register"); put("name", name); put("verifier", verifier)
-                    put("proof", sha("$nonce:$verifier")); put("access", sha("$nonce:${cfg.accessCode}"))
+                    put("t", "register"); put("name", name)
+                    put("key", DeviceKey.publicKey())
+                    put("sig", DeviceKey.sign("hostlet-register:$nonce:$name"))
+                    put("chain", buildJsonArray { DeviceKey.chain().forEach { add(JsonPrimitive(it)) } })
+                    if (cfg.devCode.isNotEmpty()) put("dev", sha("$nonce:${cfg.devCode}"))
                 })
                 val answer = json.parseToJsonElement(input.readLine() ?: error("gateway closed")).jsonObject
                 if (answer["t"]?.jsonPrimitive?.content != "ok") {

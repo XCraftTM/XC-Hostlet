@@ -6,8 +6,11 @@ services:
     restart: unless-stopped
     environment:
       HOSTLET_DOMAIN: srv.xcrafttm.dev
-      # Who may register names. Share it with the people who may use the gateway; empty = anyone.
-      HOSTLET_ACCESS_CODE: ${HOSTLET_ACCESS_CODE:-}
+      # Only the real app on real hardware may register (Android Key Attestation).
+      # SHA-256 of the app's signing certificate(s), comma separated.
+      HOSTLET_APP_DIGESTS: ${HOSTLET_APP_DIGESTS:-6c9282d0a3fac0671d5e24e8e7b172c1b2cc727a7c213b154fb95c87f805454a}
+      # Optional secret that skips the device check (emulators, development). Empty = off.
+      HOSTLET_DEV_CODE: ${HOSTLET_DEV_CODE:-}
     ports:
       - "25565:25565"
       - "25564:25564"

@@ -73,8 +73,6 @@ class ServerService : Service() {
                 val active = manager.active.value.mapNotNull { dao.get(it) }
                 val running = active.filter { manager.process(it.id).state.value == ServerState.Running }.map { it.name to it.port }
                 runCatching { announcer.announce(running) }
-                // The playit agent runs while a server with a tunnel is active.
-                manager.playit.run(active.any { it.playitTunnelId != null })
                 manager.gateway.sync(active.mapNotNull { s -> s.gatewayName?.let { it to s.port } }.toMap())
                 delay(1_500)
             }
@@ -87,7 +85,6 @@ class ServerService : Service() {
     }
 
     override fun onDestroy() {
-        manager.playit.run(false)
         kotlinx.coroutines.runBlocking { manager.gateway.sync(emptyMap()) }
         scope.cancel()
         announcer.close()

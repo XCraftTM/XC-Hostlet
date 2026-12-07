@@ -23,8 +23,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // One fixed signing key for every build: the gateway only accepts apps signed with it
+    // (Android Key Attestation reports the signing certificate). Kept outside git in .signing/.
+    val signingFile = rootProject.file(".signing/hostlet.jks")
+    signingConfigs {
+        create("hostlet") {
+            if (signingFile.exists()) {
+                storeFile = signingFile
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
+        debug { if (signingFile.exists()) signingConfig = signingConfigs.getByName("hostlet") }
         release {
+            if (signingFile.exists()) signingConfig = signingConfigs.getByName("hostlet")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

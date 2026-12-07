@@ -17,7 +17,6 @@ import dev.xcrafttm.hostlet.server.ServerLaunch
 import dev.xcrafttm.hostlet.server.ServerProcess
 import dev.xcrafttm.hostlet.server.ServerState
 import dev.xcrafttm.hostlet.tunnel.Gateway
-import dev.xcrafttm.hostlet.tunnel.Playit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +50,6 @@ class ServerManager @Inject constructor(
     private val launcher: JavaLauncher,
     private val network: NetworkSetup,
     private val installer: BuildInstaller,
-    val playit: Playit,
     val gateway: Gateway,
 ) {
     private val processes = HashMap<Long, ServerProcess>()
@@ -238,31 +236,10 @@ class ServerManager @Inject constructor(
 
     suspend fun send(id: Long, command: String) = process(id).send(command)
 
-    /** Makes the server reachable from the internet through playit.gg (or only locally again). */
-    suspend fun setPublic(id: Long, public: Boolean) {
-        val server = dao.get(id) ?: return
-        if (public && server.playitTunnelId == null) {
-            val tunnel = playit.createTunnel(server.port, server.name)
-            dao.setPlayitTunnel(id, tunnel)
-            if (isRunning(id)) playit.run(true)
-        } else if (!public) {
-            val tunnel = server.playitTunnelId ?: return
-            playit.deleteTunnel(tunnel)
-            dao.setPlayitTunnel(id, null)
-        }
-    }
-
-    /** Keeps the tunnel pointing at the server's current port. */
-    suspend fun portChanged(id: Long) {
-        val server = dao.get(id) ?: return
-        server.playitTunnelId?.let { playit.setTunnelPort(it, server.port) }
-    }
-
     /** Stops the server and deletes it with all its files. */
     suspend fun delete(id: Long) {
         val server = dao.get(id) ?: return
         if (isRunning(id)) stop(id)
-        server.playitTunnelId?.let { runCatching { playit.deleteTunnel(it) } }
         withContext(Dispatchers.IO) { server.directory(context).deleteRecursively() }
         dao.delete(id)
         synchronized(this) { processes.remove(id) }

@@ -41,8 +41,6 @@ data class ServerEntity(
     val eulaAccepted: Boolean = false,
     /** Start again after a crash (at most 3 times in 10 minutes). */
     @ColumnInfo(defaultValue = "1") val autoRestart: Boolean = true,
-    /** playit.gg tunnel of this server; null = only reachable in the local network. */
-    val playitTunnelId: String? = null,
     /** Name on the XC Hostlet gateway (`<name>.<gateway domain>`); null = not shared that way. */
     val gatewayName: String? = null,
     val installState: InstallState = InstallState.Installing,
@@ -76,9 +74,6 @@ interface ServerDao {
     @Query("UPDATE servers SET installState = :state, installError = :error WHERE id = :id")
     suspend fun setInstallState(id: Long, state: InstallState, error: String?)
 
-    @Query("UPDATE servers SET playitTunnelId = :tunnelId WHERE id = :id")
-    suspend fun setPlayitTunnel(id: Long, tunnelId: String?)
-
     @Query("UPDATE servers SET gatewayName = :name WHERE id = :id")
     suspend fun setGatewayName(id: Long, name: String?)
 
@@ -88,12 +83,15 @@ interface ServerDao {
 
 @Database(
     entities = [ServerEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class)],
 )
 abstract class HostletDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
+
+    @androidx.room.DeleteColumn(tableName = "servers", columnName = "playitTunnelId")
+    class DropPlayit : androidx.room.migration.AutoMigrationSpec
 
     companion object {
         fun create(context: Context): HostletDatabase =

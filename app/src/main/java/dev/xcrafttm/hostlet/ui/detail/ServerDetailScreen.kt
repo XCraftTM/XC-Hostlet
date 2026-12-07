@@ -1,8 +1,6 @@
 package dev.xcrafttm.hostlet.ui.detail
 
 import android.content.ClipData
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -89,7 +88,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -106,7 +104,6 @@ import dev.xcrafttm.hostlet.data.InstallState
 import dev.xcrafttm.hostlet.data.ServerEntity
 import dev.xcrafttm.hostlet.server.ServerState
 import dev.xcrafttm.hostlet.servers.InstallProgress
-import dev.xcrafttm.hostlet.tunnel.ClaimStep
 import dev.xcrafttm.hostlet.tunnel.Gateway
 import dev.xcrafttm.hostlet.tunnel.GatewayConfig
 import dev.xcrafttm.hostlet.ui.common.ansiLine
@@ -140,6 +137,16 @@ fun ServerDetailScreen(
     val s = server ?: return
     val running = state == ServerState.Running || state == ServerState.Starting || state == ServerState.Stopping
     val ready = s.installState == InstallState.Ready
+    val files: FilesViewModel = hiltViewModel()
+    // Back leaves a folder first, then returns to the console, then leaves the server.
+    val back = {
+        when {
+            tab == Tab.Files && files.up() -> Unit
+            tab != Tab.Console -> tab = Tab.Console
+            else -> onBack()
+        }
+    }
+    BackHandler(enabled = tab != Tab.Console) { tab = Tab.Console }
 
     Scaffold(
         topBar = {
@@ -154,7 +161,7 @@ fun ServerDetailScreen(
                         }
                     }
                 },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
                     if (ready) {
                         if (running) {
@@ -186,7 +193,8 @@ fun ServerDetailScreen(
             }
         },
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
+        // consumeWindowInsets: the keyboard padding of the tabs must not add to the bottom bar's.
+        Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
             when (tab) {
                 Tab.Console -> ConsoleTab(vm, s, running)
                 Tab.Files -> FilesTab()
@@ -508,7 +516,6 @@ private fun NetworkTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
             }
         }
         ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { GatewayAddress(vm, s, running) } }
-        ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { PublicAddress(vm, s.playitTunnelId, running) } }
     }
 }
 
@@ -516,142 +523,80 @@ private fun NetworkTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
 private fun GatewayAddress(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean) {
     val config by vm.gatewayConfig.collectAsStateWithLifecycle()
     val tunnels by vm.gatewayTunnels.collectAsStateWithLifecycle()
-    var edit by remember { mutableStateOf(false) }
-    var name by remember(s.gatewayName) { mutableStateOf(s.gatewayName ?: Gateway.cleanName(s.name)) }
+    var advanced by remember { mutableStateOf(false) }
+    var rename by remember { mutableStateOf(false) }
     val on = s.gatewayName != null
-    val domain = config.host
+    val suggested = remember(s.name, s.id) { Gateway.cleanName(s.name).let { if (Gateway.validName(it)) it else "server-${s.id}" } }
+    val t = s.gatewayName?.let { tunnels[it] }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // One switch: the address comes from the server's name and can be changed afterwards.
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().toggleable(on, enabled = on || Gateway.validName(name), role = Role.Switch) { v ->
-                vm.setGatewayName(if (v) name else null)
-            },
+            modifier = Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) { v -> vm.setGatewayName(if (v) suggested else null) },
         ) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.gateway_title), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.gateway_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked = on, onCheckedChange = null, enabled = on || Gateway.validName(name))
+            Switch(checked = on, onCheckedChange = null)
         }
-        if (!on) {
-            OutlinedTextField(
-                value = name, onValueChange = { name = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '-' }.take(32) },
-                singleLine = true, label = { Text(stringResource(R.string.gateway_name)) },
-                suffix = { Text(".$domain") },
-                isError = !Gateway.validName(name),
-                supportingText = if (!Gateway.validName(name)) ({ Text(stringResource(R.string.gateway_name_rules)) }) else null,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            val t = tunnels[s.gatewayName]
+        if (on) {
+            val address = t?.address ?: "${s.gatewayName}.${config.host}"
+            CopyRow(address)
             when {
-                t?.error != null && !t.connected -> Text(
-                    when (t.error) {
-                        "name_taken" -> stringResource(R.string.gateway_name_taken)
-                        "bad_access" -> stringResource(R.string.gateway_bad_access)
-                        else -> t.error.orEmpty()
-                    },
-                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
-                )
-                t?.address != null && t.connected -> {
-                    CopyRow(t.address.orEmpty())
-                    Text(stringResource(R.string.gateway_players, t.players), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                !running -> Text("${s.gatewayName}.$domain · " + stringResource(R.string.public_starts_with_server), style = MaterialTheme.typography.bodySmall)
+                t?.error != null && !t.connected -> Text(gatewayError(t.error.orEmpty()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                t?.connected == true -> Text(stringResource(R.string.gateway_online, t.players), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                !running -> Text(stringResource(R.string.gateway_when_running), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> Text(stringResource(R.string.gateway_connecting), style = MaterialTheme.typography.bodySmall)
             }
+            Row {
+                TextButton(onClick = { rename = true }) { Text(stringResource(R.string.gateway_change)) }
+                TextButton(onClick = { advanced = true }) { Text(stringResource(R.string.advanced)) }
+            }
         }
-        TextButton(onClick = { edit = true }) { Text(stringResource(R.string.gateway_settings, "${config.host}:${config.controlPort}")) }
     }
-    if (edit) {
+    if (rename) {
+        var name by remember { mutableStateOf(s.gatewayName ?: suggested) }
+        AlertDialog(
+            onDismissRequest = { rename = false },
+            title = { Text(stringResource(R.string.gateway_change)) },
+            text = {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '-' }.take(32) },
+                    singleLine = true, suffix = { Text(".${config.host}", maxLines = 1) },
+                    isError = !Gateway.validName(name), supportingText = { Text(stringResource(R.string.gateway_name_rules)) },
+                )
+            },
+            confirmButton = { TextButton(enabled = Gateway.validName(name), onClick = { vm.setGatewayName(name); rename = false }) { Text(stringResource(R.string.save)) } },
+            dismissButton = { TextButton(onClick = { rename = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    if (advanced) {
         var host by remember { mutableStateOf(config.host) }
         var port by remember { mutableStateOf(config.controlPort.toString()) }
-        var access by remember { mutableStateOf(config.accessCode) }
+        var dev by remember { mutableStateOf(config.devCode) }
         AlertDialog(
-            onDismissRequest = { edit = false },
-            title = { Text(stringResource(R.string.gateway_title)) },
+            onDismissRequest = { advanced = false },
+            title = { Text(stringResource(R.string.gateway_settings_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(host, { host = it.trim() }, singleLine = true, label = { Text(stringResource(R.string.gateway_host)) })
                     OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, singleLine = true, label = { Text(stringResource(R.string.port)) })
-                    OutlinedTextField(access, { access = it }, singleLine = true, label = { Text(stringResource(R.string.gateway_access)) })
+                    OutlinedTextField(dev, { dev = it }, singleLine = true, label = { Text(stringResource(R.string.gateway_dev_code)) })
                 }
             },
-            confirmButton = { TextButton(enabled = host.isNotBlank() && port.toIntOrNull() in 1..65535, onClick = { vm.setGatewayConfig(GatewayConfig(host, port.toInt(), access)); edit = false }) { Text(stringResource(R.string.save)) } },
-            dismissButton = { TextButton(onClick = { edit = false }) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = { TextButton(enabled = host.isNotBlank() && port.toIntOrNull() in 1..65535, onClick = { vm.setGatewayConfig(GatewayConfig(host, port.toInt(), dev)); advanced = false }) { Text(stringResource(R.string.save)) } },
+            dismissButton = { TextButton(onClick = { advanced = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
 
 @Composable
-private fun PublicAddress(vm: ServerDetailViewModel, tunnelId: String?, running: Boolean) {
-    val linked by vm.playitLinked.collectAsStateWithLifecycle()
-    val agent by vm.playitState.collectAsStateWithLifecycle()
-    val busy by vm.publicBusy.collectAsStateWithLifecycle()
-    val error by vm.publicError.collectAsStateWithLifecycle()
-    val claim by vm.claim.collectAsStateWithLifecycle()
-    val public = tunnelId != null
-
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().toggleable(public, enabled = !busy, role = Role.Switch) { on ->
-                if (on && !linked) vm.linkPlayit() else vm.setPublic(on)
-            },
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.playit_title), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.public_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = public, onCheckedChange = null, enabled = !busy)
-        }
-        if (public) {
-            val tunnel = agent.tunnels.firstOrNull { it.id == tunnelId }
-            when {
-                tunnel?.disabled != null -> Text(stringResource(R.string.public_disabled, tunnel.disabled.orEmpty()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                tunnel != null && tunnel.address.isNotBlank() -> CopyRow(tunnel.address)
-                !running -> Text(stringResource(R.string.public_starts_with_server), style = MaterialTheme.typography.bodySmall)
-                agent.error != null && !agent.connected -> Text(agent.error ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                else -> Text(stringResource(R.string.public_waiting), style = MaterialTheme.typography.bodySmall)
-            }
-            agent.notices.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
-        }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        if (linked) TextButton(onClick = vm::unlinkPlayit, enabled = !public) { Text(stringResource(R.string.playit_unlink)) }
-    }
-    claim?.let { step -> ClaimDialog(step, onCancel = vm::cancelClaim) }
-}
-
-@Composable
-private fun ClaimDialog(step: ClaimStep, onCancel: () -> Unit) {
-    val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = {},
-        title = { Text(stringResource(R.string.playit_link_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                when (step) {
-                    is ClaimStep.Open -> {
-                        Text(stringResource(R.string.playit_link_text))
-                        Text(stringResource(R.string.playit_code, step.code), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
-                        if (step.visited) Text(stringResource(R.string.playit_waiting_accept), style = MaterialTheme.typography.bodySmall)
-                    }
-                    ClaimStep.Done -> Text(stringResource(R.string.playit_linked))
-                    is ClaimStep.Failed -> Text(stringResource(R.string.playit_failed, step.reason), color = MaterialTheme.colorScheme.error)
-                }
-            }
-        },
-        confirmButton = {
-            when (step) {
-                is ClaimStep.Open -> Button(onClick = {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(step.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }) { Text(stringResource(R.string.playit_open)) }
-                else -> TextButton(onClick = onCancel) { Text(stringResource(R.string.ok)) }
-            }
-        },
-        dismissButton = { if (step is ClaimStep.Open) TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
-    )
+private fun gatewayError(code: String): String = when {
+    code == "name_taken" -> stringResource(R.string.gateway_name_taken)
+    code == "attest_required" || code.startsWith("attest_failed") -> stringResource(R.string.gateway_attest_failed)
+    else -> code
 }
 
 // ------------------------------------------------------------------------------------ settings
