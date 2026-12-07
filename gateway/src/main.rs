@@ -77,6 +77,8 @@ enum ClientMsg {
         sig: String,
         #[serde(default)] chain: Vec<String>,
         #[serde(default)] dev: String,
+        /// What the phone calls itself, e.g. "samsung SM-S938B" (for the log, not verified).
+        #[serde(default)] device: String,
     },
     Accept { id: String },
     Ping,
@@ -191,7 +193,8 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
                 }
             }
         }
-        ClientMsg::Register { name, key, sig, chain, dev } => {
+        ClientMsg::Register { name, key, sig, chain, dev, device } => {
+            let device: String = device.chars().filter(|c| c.is_ascii_graphic() || *c == ' ').take(40).collect();
             let cfg = &shared.0;
             if !valid_name(&name) {
                 let _ = send(&mut write, &ServerMsg::Error { code: "bad_name" }).await;
@@ -220,8 +223,8 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
                     }
                 }
                 if let Some(how) = &new_device {
-                    println!("* new device {} ({how})", &verifier[..12]);
-                    st.devices.insert(verifier.clone(), how.clone());
+                    println!("* new device {} \"{device}\" ({how})", &verifier[..12]);
+                    st.devices.insert(verifier.clone(), format!("{how}; {device}"));
                 }
                 let owners = Owners { names: st.names.clone(), devices: st.devices.clone() };
                 save_owners(&shared, &owners).await;
@@ -231,7 +234,7 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
                 st.tunnels.insert(name.clone(), Tunnel { notify: tx, session });
             }
             let host = format!("{name}.{}", cfg.domain);
-            println!("+ {host} from {peer}");
+            println!("+ {host} from {peer} ({})", if device.is_empty() { &verifier[..12] } else { device.as_str() });
             if send(&mut write, &ServerMsg::Ok { host: &host, port: cfg.public_port }).await.is_ok() {
                 loop {
                     line.clear();

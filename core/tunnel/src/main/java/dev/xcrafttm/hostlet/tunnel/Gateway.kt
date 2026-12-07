@@ -107,6 +107,7 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
                     put("key", DeviceKey.publicKey())
                     put("sig", DeviceKey.sign("hostlet-register:$nonce:$name"))
                     put("chain", buildJsonArray { DeviceKey.chain().forEach { add(JsonPrimitive(it)) } })
+                    put("device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
                     if (cfg.devCode.isNotEmpty()) put("dev", sha("$nonce:${cfg.devCode}"))
                 })
                 val answer = json.parseToJsonElement(input.readLine() ?: error("gateway closed")).jsonObject
