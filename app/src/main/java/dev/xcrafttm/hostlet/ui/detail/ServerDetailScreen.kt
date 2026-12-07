@@ -405,7 +405,8 @@ private fun FilesTab(vm: FilesViewModel = hiltViewModel()) {
     var actions by remember { mutableStateOf<FileEntry?>(null) }
     var confirmDelete by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf<String?>(null) }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::import) }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
+    val folderImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::importFolder) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val name = exporting; exporting = null
         if (uri != null && name != null) vm.export(name, uri)
@@ -425,6 +426,7 @@ private fun FilesTab(vm: FilesViewModel = hiltViewModel()) {
                     TextButton(onClick = { vm.goTo(target) }) { Text(part) }
                 }
             }
+            if (ui.busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             ui.message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
             if (ui.entries.isEmpty()) {
                 Text(stringResource(R.string.files_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -448,6 +450,7 @@ private fun FilesTab(vm: FilesViewModel = hiltViewModel()) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.files_new_folder)) }, leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = { add = false; nameDialog = "folder" to null })
                 DropdownMenuItem(text = { Text(stringResource(R.string.files_new_file)) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.InsertDriveFile, null) }, onClick = { add = false; nameDialog = "file" to null })
                 DropdownMenuItem(text = { Text(stringResource(R.string.files_import)) }, leadingIcon = { Icon(Icons.Rounded.Upload, null) }, onClick = { add = false; importer.launch(arrayOf("*/*")) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.files_import_folder)) }, leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = { add = false; folderImporter.launch(null) })
             }
         }
     }

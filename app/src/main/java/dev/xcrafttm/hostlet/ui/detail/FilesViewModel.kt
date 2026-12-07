@@ -2,6 +2,7 @@ package dev.xcrafttm.hostlet.ui.detail
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -122,14 +123,48 @@ class FilesViewModel @Inject constructor(
 
     fun delete(name: String) = work { check(resolve(child(name)).deleteRecursively()) { "could not delete" } }
 
-    /** Copies a document the user picked into the current folder. */
-    fun import(uri: Uri) = work {
-        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
-        } ?: "import"
-        val target = resolve(child(name.replace('/', '_')))
+    private fun copyIn(uri: Uri, target: File) {
         context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } }
-            ?: error("cannot read the file")
+            ?: error("cannot read ${target.name}")
+    }
+
+    private fun safeName(name: String?) = (name ?: "import").replace('/', '_').let { if (it == "." || it == ".." || it.isBlank()) "import" else it }
+
+    /** Copies the documents the user picked into the current folder (same names are replaced). */
+    fun import(uris: List<Uri>) = work {
+        val failed = mutableListOf<String>()
+        for (uri in uris) {
+            val name = safeName(context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            })
+            runCatching { copyIn(uri, resolve(child(name))) }.onFailure { failed += name }
+        }
+        check(failed.isEmpty()) { "could not import: ${failed.joinToString()}" }
+    }
+
+    /** Copies a folder the user picked, with everything below it, into the current folder. */
+    fun importFolder(tree: Uri) = work {
+        val resolver = context.contentResolver
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
+        val rootName = resolver.query(DocumentsContract.buildDocumentUriUsingTree(tree, rootId), columns, null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(1) else null
+        }
+        val failed = mutableListOf<String>()
+        fun copy(id: String, into: File) {
+            into.mkdirs()
+            val children = mutableListOf<Triple<String, String, Boolean>>()
+            resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), columns, null, null, null)?.use { c ->
+                while (c.moveToNext()) children += Triple(c.getString(0), safeName(c.getString(1)), c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR)
+            }
+            for ((childId, name, dir) in children) {
+                val target = File(into, name)
+                if (dir) copy(childId, target)
+                else runCatching { copyIn(DocumentsContract.buildDocumentUriUsingTree(tree, childId), target) }.onFailure { failed += name }
+            }
+        }
+        copy(rootId, resolve(child(safeName(rootName))))
+        check(failed.isEmpty()) { "could not import: ${failed.take(5).joinToString()}${if (failed.size > 5) " (+${failed.size - 5})" else ""}" }
     }
 
     /** Copies a file of the server to a document the user created. */

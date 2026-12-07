@@ -128,7 +128,8 @@
     <string name="files_add">Add</string>
     <string name="files_new_folder">New folder</string>
     <string name="files_new_file">New file</string>
-    <string name="files_import">Import a file</string>
+    <string name="files_import">Import files</string>
+    <string name="files_import_folder">Import a folder</string>
     <string name="files_edit">Edit</string>
     <string name="files_rename">Rename</string>
     <string name="files_export">Export</string>

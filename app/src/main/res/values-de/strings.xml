@@ -123,7 +123,8 @@
     <string name="files_add">Hinzufügen</string>
     <string name="files_new_folder">Neuer Ordner</string>
     <string name="files_new_file">Neue Datei</string>
-    <string name="files_import">Datei importieren</string>
+    <string name="files_import">Dateien importieren</string>
+    <string name="files_import_folder">Ordner importieren</string>
     <string name="files_edit">Bearbeiten</string>
     <string name="files_rename">Umbenennen</string>
     <string name="files_export">Exportieren</string>
