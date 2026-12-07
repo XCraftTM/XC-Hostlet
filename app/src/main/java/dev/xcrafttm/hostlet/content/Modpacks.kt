@@ -22,11 +22,10 @@ data class PackIndex(
     /** The server software (mcjars id) and loader version this pack needs. */
     val loader: Pair<String, String>?
         get() = LOADERS.firstNotNullOfOrNull { (key, software) -> dependencies[key]?.let { software to it } }
-
-    private companion object {
-        val LOADERS = listOf("fabric-loader" to "FABRIC", "quilt-loader" to "QUILT", "neoforge" to "NEOFORGE", "forge" to "FORGE")
-    }
 }
+
+/** Loader keys of the mrpack format and the server software (mcjars id) that runs them. */
+private val LOADERS = listOf("fabric-loader" to "FABRIC", "quilt-loader" to "QUILT", "neoforge" to "NEOFORGE", "forge" to "FORGE")
 
 @Serializable
 data class PackFile(val path: String, val downloads: List<String> = emptyList(), val env: Map<String, String> = emptyMap(), val fileSize: Long = 0)

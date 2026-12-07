@@ -96,8 +96,8 @@ class PlayersViewModel @Inject constructor(
 
     companion object {
         private val ANSI = Regex("\u001B\\[[;\\d]*m")
-        private val JOIN = Regex("""(?:\]:|\]) (?:\[[^\]]*\] )?([A-Za-z0-9_.*]{1,17}) joined the game""")
-        private val LEAVE = Regex("""(?:\]:|\]) (?:\[[^\]]*\] )?([A-Za-z0-9_.*]{1,17}) left the game""")
+        private val JOIN = Regex("""(?:\]:|\]) (?:\[[^\]]*\] )?(?:System chat: )?([A-Za-z0-9_.*]{1,17}) joined the game""")
+        private val LEAVE = Regex("""(?:\]:|\]) (?:\[[^\]]*\] )?(?:System chat: )?([A-Za-z0-9_.*]{1,17}) left the game""")
         fun validName(name: String) = Regex("^[A-Za-z0-9_.*]{1,17}$").matches(name)
     }
 }

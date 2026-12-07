@@ -221,8 +221,8 @@ class Automation @Inject constructor(
         private const val KEEP_BACKUPS = 10
         private val ANSI = Regex("\u001B\\[[;\\d]*m")
         private val NAME = Regex("^[A-Za-z0-9_.*]{1,17}$")
-        private val JOIN = Regex("""(?:\]:|\]) (?:\[[^\]]*\] )?([A-Za-z0-9_.*]{1,17}) joined the game$""")
-        private val LEAVE = Regex("""(?:\]:|\]) (?:\[[^\]]*\] )?([A-Za-z0-9_.*]{1,17}) left the game$""")
+        internal val JOIN = Regex("""(?:\]:|\]) (?:\[[^\]]*\] )?(?:System chat: )?([A-Za-z0-9_.*]{1,17}) joined the game$""")
+        private val LEAVE = Regex("""(?:\]:|\]) (?:\[[^\]]*\] )?(?:System chat: )?([A-Za-z0-9_.*]{1,17}) left the game$""")
         /** "Disconnecting <profile or name> (/ip:port): You are not white-listed on this server!" */
         private val REJECTED = Regex("""Disconnecting (.+?) \(/[^)]*\): You are not white-?listed""", RegexOption.IGNORE_CASE)
         private val PROFILE_NAME = Regex("""name=([A-Za-z0-9_.*]{1,17})""")

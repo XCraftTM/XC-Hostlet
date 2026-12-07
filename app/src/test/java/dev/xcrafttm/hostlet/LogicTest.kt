@@ -51,6 +51,16 @@ class LogicTest {
     }
 
     @Test
+    fun joinLinesOfDifferentServersAreRecognized() {
+        val join = dev.xcrafttm.hostlet.servers.Automation.JOIN
+        assertEquals("XCraftTM", join.find("[15:08:08 INFO]: System chat: XCraftTM joined the game")!!.groupValues[1])
+        assertEquals("Bob", join.find("[12:00:00] [Server thread/INFO]: Bob joined the game")!!.groupValues[1])
+        assertEquals(".Steve", join.find("[12:00:00 INFO]: .Steve joined the game")!!.groupValues[1])
+        assertNull(join.find("[12:00:00 INFO]: <Bob> Alice joined the game"))
+        assertNull(join.find("[12:00:00 INFO]: [Not Secure] <Bob> System chat: Alice joined the game"))
+    }
+
+    @Test
     fun platformsFollowTheSoftware() {
         assertEquals(Platform.Bukkit, Platform.of("LEAF"))
         assertEquals(Platform.Velocity, Platform.of("VELOCITY"))
