@@ -85,16 +85,58 @@ class GameplayViewModel @Inject constructor(
     savedState: SavedStateHandle,
     @ApplicationContext context: Context,
     private val manager: ServerManager,
+    private val dao: dev.xcrafttm.hostlet.data.ServerDao,
 ) : ViewModel() {
     private val id = savedState.toRoute<ServerRoute>().id
     private val file = File(context.filesDir, "servers/$id/server.properties")
+    /** Pumpkin has the same settings under other names in `pumpkin.toml`. */
+    private val pumpkin: File? = File(context.filesDir, "servers/$id/pumpkin.toml").takeIf { dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(runCatching { kotlinx.coroutines.runBlocking { dao.get(id)?.software } }.getOrNull().orEmpty()) }
+    val isPumpkin: Boolean get() = pumpkin != null
+
+    /** Where a `server.properties` key lives in `pumpkin.toml`, and how its value is written there. */
+    private fun pumpkinKey(key: String, value: String): Triple<List<String>, String, String>? {
+        val q: (String) -> String = { dev.xcrafttm.hostlet.servers.Pumpkin.quote(it) }
+        val cap = value.replaceFirstChar { it.uppercase() }
+        return when (key) {
+            "motd" -> Triple(listOf("networking.java", "networking.bedrock"), "motd", q(value))
+            "difficulty" -> Triple(listOf(""), "default_difficulty", q(cap))
+            "gamemode" -> Triple(listOf(""), "default_gamemode", q(cap))
+            "hardcore" -> Triple(listOf(""), "hardcore", value)
+            "pvp" -> Triple(listOf("pvp"), "enabled", value)
+            "max-players" -> Triple(listOf("networking.java", "networking.bedrock"), "max_players", value)
+            "view-distance" -> Triple(listOf("networking.java", "networking.bedrock"), "view_distance", value)
+            "simulation-distance" -> Triple(listOf("networking.java", "networking.bedrock"), "simulation_distance", value)
+            else -> null
+        }
+    }
+
+    private fun readAll(): Map<String, String> {
+        val toml = pumpkin ?: return ServerProperties.read(file)
+        val r = { section: String, key: String -> dev.xcrafttm.hostlet.servers.Pumpkin.read(toml, section, key) }
+        return buildMap {
+            r("networking.java", "motd")?.let { put("motd", it) }
+            r("", "default_difficulty")?.let { put("difficulty", it.lowercase()) }
+            r("", "default_gamemode")?.let { put("gamemode", it.lowercase()) }
+            r("", "hardcore")?.let { put("hardcore", it) }
+            r("pvp", "enabled")?.let { put("pvp", it) }
+            r("networking.java", "max_players")?.let { put("max-players", it) }
+            r("networking.java", "view_distance")?.let { put("view-distance", it) }
+        }
+    }
+
+    private fun writeAll(values: Map<String, String>) {
+        val toml = pumpkin ?: return ServerProperties.update(file, values)
+        val sections = LinkedHashMap<String, MutableMap<String, String>>()
+        for ((key, value) in values) pumpkinKey(key, value)?.let { (where, name, written) -> where.forEach { s -> sections.getOrPut(s) { mutableMapOf() }[name] = written } }
+        dev.xcrafttm.hostlet.servers.Pumpkin.configure(toml, sections)
+    }
     private val _ui = MutableStateFlow(GameplayUi())
     val ui: StateFlow<GameplayUi> = _ui
     private val running get() = manager.process(id).state.value == ServerState.Running
 
     init {
         viewModelScope.launch {
-            val p = withContext(Dispatchers.IO) { ServerProperties.read(file) }
+            val p = withContext(Dispatchers.IO) { readAll() }
             val motd = p["motd"].orEmpty()
             _ui.value = GameplayUi(
                 loaded = true, motd = TextFieldValue(motd), savedMotd = motd,
@@ -107,7 +149,7 @@ class GameplayViewModel @Inject constructor(
 
     /** Writes [values]; [command] applies the change to the running server at once, if there is one. */
     private fun write(values: Map<String, String>, command: String? = null, change: (GameplayUi) -> GameplayUi) = viewModelScope.launch {
-        withContext(Dispatchers.IO) { ServerProperties.update(file, values) }
+        withContext(Dispatchers.IO) { writeAll(values) }
         val live = running && command != null
         if (live) manager.requestSend(id, command!!)
         _ui.update { change(it).copy(needsRestart = it.needsRestart || (running && !live)) }
@@ -237,7 +279,7 @@ internal fun GameplayTab(proxy: Boolean, vm: GameplayViewModel = hiltViewModel()
                     Text(stringResource(R.string.gameplay_view_distance_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Toggle(stringResource(R.string.gameplay_pvp), stringResource(R.string.gameplay_pvp_help), ui.pvp, vm::setPvp)
-                Toggle(stringResource(R.string.gameplay_flight), stringResource(R.string.gameplay_flight_help), ui.flight, vm::setFlight)
+                if (!vm.isPumpkin) Toggle(stringResource(R.string.gameplay_flight), stringResource(R.string.gameplay_flight_help), ui.flight, vm::setFlight)
                 Toggle(stringResource(R.string.gameplay_hardcore), stringResource(R.string.gameplay_hardcore_help), ui.hardcore, vm::setHardcore)
             }
         }

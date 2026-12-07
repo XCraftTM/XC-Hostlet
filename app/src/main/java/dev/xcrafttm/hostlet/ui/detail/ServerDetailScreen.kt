@@ -959,7 +959,7 @@ private fun SettingsTab(
             headlineContent = { Text(stringResource(R.string.server_settings)) },
             supportingContent = { Text(stringResource(R.string.settings_startup_help)) },
         )
-        if (!s.proxy) ListItem(
+        if (!s.proxy && !dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(s.software)) ListItem(
             modifier = Modifier.clickable(enabled = ready) { onProperties(s.id) },
             leadingContent = { Icon(Icons.Rounded.EditNote, null) },
             headlineContent = { Text("server.properties") },
@@ -996,7 +996,7 @@ private fun SettingsTab(
         )
         var pickVersion by remember { mutableStateOf(false) }
         var leftOver by remember { mutableStateOf<List<String>?>(null) }
-        ListItem(
+        if (!dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(s.software)) ListItem(
             modifier = Modifier.clickable(enabled = ready && !running && !working) { vm.loadVersions(); pickVersion = true },
             leadingContent = { Icon(Icons.Rounded.Download, null) },
             headlineContent = { Text(stringResource(R.string.version_change)) },

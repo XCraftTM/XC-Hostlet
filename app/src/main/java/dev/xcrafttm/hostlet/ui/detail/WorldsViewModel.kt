@@ -47,7 +47,10 @@ class WorldsViewModel @Inject constructor(
 
     init { refresh() }
 
-    private fun activeName() = ServerProperties.read(props)["level-name"]?.takeIf { it.isNotBlank() } ?: "world"
+    /** Pumpkin keeps the world's name in its own config file. */
+    private val pumpkin = File(root, "pumpkin.toml")
+
+    private fun activeName() = (if (pumpkin.isFile) dev.xcrafttm.hostlet.servers.Pumpkin.read(pumpkin, "", "default_level_name") else ServerProperties.read(props)["level-name"])?.takeIf { it.isNotBlank() } ?: "world"
 
     fun refresh() = viewModelScope.launch {
         val worlds = withContext(Dispatchers.IO) {
@@ -105,7 +108,7 @@ class WorldsViewModel @Inject constructor(
     /** Makes [name] the world the server loads (a new name creates a fresh world on the next start). */
     fun activate(name: String) = work {
         require(validName(name)) { "invalid name" }
-        ServerProperties.update(props, mapOf("level-name" to name))
+        if (pumpkin.isFile) dev.xcrafttm.hostlet.servers.Pumpkin.configure(pumpkin, mapOf("" to mapOf("default_level_name" to dev.xcrafttm.hostlet.servers.Pumpkin.quote(name)))) else ServerProperties.update(props, mapOf("level-name" to name))
         _ui.update { it.copy(changed = true) }
     }
 
