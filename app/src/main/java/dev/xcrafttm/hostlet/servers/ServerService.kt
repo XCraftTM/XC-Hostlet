@@ -73,7 +73,7 @@ class ServerService : Service() {
                 val active = manager.active.value.mapNotNull { dao.get(it) }
                 val running = active.filter { manager.process(it.id).state.value == ServerState.Running }.map { it.name to it.port }
                 runCatching { announcer.announce(running) }
-                manager.gateway.sync(active.mapNotNull { s -> s.gatewayName?.let { it to s.port } }.toMap())
+                manager.gateway.sync(active.mapNotNull { s -> s.gatewayName?.let { it to dev.xcrafttm.hostlet.tunnel.TunnelSpec(s.port, manager.addons.forwards(s)) } }.toMap())
                 delay(1_500)
             }
         }

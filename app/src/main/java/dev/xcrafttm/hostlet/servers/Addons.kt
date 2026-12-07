@@ -1,0 +1,246 @@
+package dev.xcrafttm.hostlet.servers
+
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.xcrafttm.hostlet.content.Modrinth
+import dev.xcrafttm.hostlet.data.ServerEntity
+import dev.xcrafttm.hostlet.tunnel.Gateway
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import java.io.File
+import java.io.IOException
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.security.MessageDigest
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** How a server takes add-ons. */
+enum class Platform(val folder: String?, val geyser: String?) {
+    Bukkit("plugins", "spigot"), Velocity("plugins", "velocity"), Fabric("mods", "fabric"), NeoForge("mods", "neoforge"),
+    Forge("mods", null), Other(null, null);
+
+    companion object {
+        fun of(software: String): Platform = when {
+            Software.pluginLoaders(software).any { it in setOf("paper", "spigot", "bukkit", "folia") } -> Bukkit
+            software.uppercase().startsWith("VELOCITY") -> Velocity
+            software.uppercase() in setOf("FABRIC", "QUILT") -> Fabric
+            software.uppercase() == "NEOFORGE" -> NeoForge
+            software.uppercase() == "FORGE" -> Forge
+            else -> Other
+        }
+    }
+}
+
+/** Modrinth loader names per server software. */
+object Software {
+    fun pluginLoaders(software: String): List<String> = when (software.uppercase()) {
+        "PURPUR" -> listOf("purpur", "paper", "spigot", "bukkit")
+        "FOLIA", "CANVAS" -> listOf("folia")
+        "PAPER", "LEAF", "PUFFERFISH", "LEAVES", "DIVINEMC", "PLUTO", "ASPAPER" -> listOf("paper", "spigot", "bukkit")
+        "SPIGOT", "MOHIST", "ARCLIGHT", "YOUER", "MAGMA" -> listOf("spigot", "bukkit")
+        "VELOCITY", "VELOCITY_CTD" -> listOf("velocity")
+        "BUNGEECORD" -> listOf("bungeecord")
+        "WATERFALL" -> listOf("waterfall", "bungeecord")
+        "SPONGE" -> listOf("sponge")
+        else -> emptyList()
+    }
+
+    fun modLoaders(software: String): List<String> = when (software.uppercase()) {
+        "FABRIC" -> listOf("fabric")
+        "QUILT" -> listOf("quilt", "fabric")
+        "FORGE", "MOHIST" -> listOf("forge")
+        "NEOFORGE", "YOUER", "MAGMA" -> listOf("neoforge")
+        "LEGACYFABRIC" -> listOf("legacy-fabric")
+        else -> emptyList()
+    }
+}
+
+/**
+ * The two network add-ons a server can switch on: Bedrock cross-play (Geyser + Floodgate) and
+ * proximity voice chat (Simple Voice Chat). The app installs, configures and updates them; the
+ * host only flips a switch.
+ */
+@Singleton
+class Addons @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val http: HttpClient,
+    private val modrinth: Modrinth,
+    private val gateway: Gateway,
+) {
+    private val prefs = context.getSharedPreferences("addons", Context.MODE_PRIVATE)
+
+    /** Geyser's WebRTC library for Android; it comes with the app (see native/datachannel). */
+    private val dataChannel = File(context.applicationInfo.nativeLibraryDir, "libdatachannel-java.so")
+
+    /** Whether Bedrock cross-play can be offered for [server] at all. */
+    fun bedrockSupported(server: ServerEntity) = Platform.of(server.software).geyser != null && dataChannel.isFile
+
+    fun voiceSupported(server: ServerEntity) = Platform.of(server.software).let { it != Platform.Other && it != Platform.Velocity }
+
+    /** Local ports, distinct per server on this phone. */
+    fun bedrockPort(server: ServerEntity) = 19132 + (server.port - 25565).mod(1000)
+    fun voicePort(server: ServerEntity) = 24454 + (server.port - 25565).mod(1000)
+
+    /** What the gateway has to forward for [server]. */
+    fun forwards(server: ServerEntity): Map<String, Int> = buildMap {
+        if (server.bedrock && bedrockSupported(server)) put(Gateway.BEDROCK, bedrockPort(server))
+        if (server.voiceChat && voiceSupported(server)) put(Gateway.VOICE, voicePort(server))
+    }
+
+    /**
+     * Installs and configures what is switched on, removes what is off, and returns the JVM flags
+     * the add-ons need. [publicPorts] are the server's ports at the gateway (kind → port), empty
+     * when it is not shared. Download problems never stop the server from starting.
+     */
+    suspend fun prepare(server: ServerEntity, dir: File, publicPorts: Map<String, Int>): List<String> = withContext(Dispatchers.IO) {
+        val platform = Platform.of(server.software)
+        val folder = platform.folder?.let { File(dir, it) } ?: return@withContext emptyList()
+        val flags = mutableListOf<String>()
+        val gatewayIp = if (publicPorts.isEmpty()) null else runCatching {
+            InetAddress.getAllByName(gateway.config.value.host).firstOrNull { it is Inet4Address }?.hostAddress
+        }.getOrNull()
+
+        // --- Bedrock
+        val bedrock = server.bedrock && bedrockSupported(server)
+        setEnabled(folder, GEYSER_FILES, bedrock)
+        if (bedrock) {
+            runCatching { installGeyser(server, platform, folder) }
+            val advertised = buildList {
+                publicPorts[Gateway.BEDROCK]?.let { port -> gatewayIp?.let { add("$it:$port") } }
+                lanAddresses().forEach { add("$it:${bedrockPort(server)}") }
+            }
+            flags += listOf(
+                "-Dlibdatachannel.native.datachannel-java.path=${dataChannel.absolutePath}",
+                "-DgeyserUdpPort=${bedrockPort(server)}",
+                "-DgeyserTransport=nethernet",
+                // The phone sits behind the gateway; what STUN would find is of no use to players.
+                "-DgeyserStunDiscovery=false",
+            )
+            if (advertised.isNotEmpty()) flags += "-DgeyserAdvertiseAddresses=${advertised.joinToString(",")}"
+        }
+
+        // --- Voice chat
+        val voice = server.voiceChat && voiceSupported(server)
+        setEnabled(folder, VOICE_FILES, voice)
+        if (voice) {
+            runCatching { installVoiceChat(server, platform, folder) }
+            val config = File(dir, if (platform == Platform.Bukkit) "plugins/voicechat/voicechat-server.properties" else "config/voicechat/voicechat-server.properties")
+            config.parentFile?.mkdirs()
+            val host = publicPorts[Gateway.VOICE]?.let { port -> "${gateway.config.value.host}:$port" }
+            // Without a public address the mod tells players the address they joined with (LAN).
+            ServerProperties.update(config, mapOf("port" to voicePort(server).toString(), "voice_host" to (host ?: "")))
+        }
+        flags
+    }
+
+    /** Switches jars on or off by name, the way the content tab does (".disabled"). */
+    private fun setEnabled(folder: File, names: Regex, on: Boolean) {
+        folder.listFiles().orEmpty().filter { it.isFile && names.containsMatchIn(it.name.lowercase()) }.forEach { f ->
+            val disabled = f.name.endsWith(".disabled")
+            if (on && disabled) {
+                val target = File(folder, f.name.removeSuffix(".disabled"))
+                if (target.exists()) f.delete() else f.renameTo(target)
+            } else if (!on && !disabled) {
+                f.renameTo(File(folder, f.name + ".disabled"))
+            }
+        }
+    }
+
+    @Serializable private data class Download(val name: String, val sha256: String = "")
+    @Serializable private data class Build(val build: Int = 0, val downloads: Map<String, Download> = emptyMap())
+
+    /** Geyser and Floodgate from GeyserMC, refreshed at most once a day (Bedrock updates need new builds). */
+    private suspend fun installGeyser(server: ServerEntity, platform: Platform, folder: File) {
+        val key = platform.geyser ?: return
+        folder.mkdirs()
+        val checkKey = "geyser-check-${server.id}"
+        val fresh = System.currentTimeMillis() - prefs.getLong(checkKey, 0) < DAY
+        val have = { part: String -> folder.listFiles().orEmpty().any { it.name.lowercase().startsWith(part) && it.name.endsWith(".jar") } }
+        if (fresh && have("geyser") && have("floodgate")) return
+        official("geyser", key, folder)
+        // Floodgate lets Bedrock players in with their Microsoft account alone.
+        if (platform == Platform.Bukkit || platform == Platform.Velocity) official("floodgate", key, folder)
+        else {
+            modrinthLatest("floodgate", server, platform, folder, "floodgate")
+            if (platform == Platform.Fabric) modrinthLatest("fabric-api", server, platform, folder, "fabric-api")
+        }
+        prefs.edit().putLong(checkKey, System.currentTimeMillis()).apply()
+    }
+
+    /** The latest build of a GeyserMC project, unless the file in [folder] already is that build. */
+    private suspend fun official(project: String, platform: String, folder: File) {
+        val base = "https://download.geysermc.org/v2/projects/$project/versions/latest/builds/latest"
+        val build = http.get(base).body<Build>()
+        val download = build.downloads[platform] ?: return
+        val target = File(folder, File(download.name).name)
+        if (target.isFile && download.sha256.isNotEmpty() && sha256(target) == download.sha256.lowercase()) return
+        fetch("$base/downloads/$platform", target)
+    }
+
+    private suspend fun modrinthLatest(project: String, server: ServerEntity, platform: Platform, folder: File, namePart: String) {
+        if (folder.listFiles().orEmpty().any { it.name.lowercase().contains(namePart) && it.name.endsWith(".jar") }) return
+        val loaders = if (platform == Platform.Bukkit) Software.pluginLoaders(server.software) else Software.modLoaders(server.software)
+        val version = modrinth.versions(project, loaders, server.version).firstOrNull() ?: return
+        val file = version.files.firstOrNull { it.primary } ?: version.files.firstOrNull() ?: return
+        modrinth.download(file, folder)
+    }
+
+    private suspend fun installVoiceChat(server: ServerEntity, platform: Platform, folder: File) {
+        folder.mkdirs()
+        modrinthLatest("simple-voice-chat", server, platform, folder, "voicechat")
+    }
+
+    private suspend fun fetch(url: String, target: File) {
+        val tmp = File(target.path + ".part")
+        http.prepareGet(url).execute { response ->
+            if (!response.status.isSuccess()) throw IOException("HTTP ${response.status.value}")
+            val channel = response.bodyAsChannel()
+            tmp.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = channel.readAvailable(buf)
+                    if (n < 0) break
+                    if (n > 0) out.write(buf, 0, n)
+                }
+            }
+        }
+        target.delete()
+        if (!tmp.renameTo(target)) throw IOException("cannot write ${target.name}")
+    }
+
+    private fun sha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** The phone's IPv4 addresses in local networks. */
+    fun lanAddresses(): List<String> = runCatching {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback && !it.name.startsWith("rmnet") && !it.name.startsWith("dummy") }
+            .flatMap { it.inetAddresses.toList() }.filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress }
+    }.getOrDefault(emptyList())
+
+    private companion object {
+        const val DAY = 24 * 60 * 60 * 1000L
+        val GEYSER_FILES = Regex("^(geyser|floodgate)")
+        val VOICE_FILES = Regex("voicechat")
+    }
+}

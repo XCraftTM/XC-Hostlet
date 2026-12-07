@@ -20,3 +20,13 @@ Names are stored in the `gateway-data` volume (`names.json`); delete an entry to
 
 Limits of this version: the control connection is not encrypted (secrets are only sent as salted
 hashes, game traffic is as plain as Minecraft itself), TCP only (no Bedrock).
+
+## Bedrock cross-play and voice chat
+
+Bedrock (Geyser) and Simple Voice Chat have no hostnames in their protocols, so every server
+that uses them gets a port of its own from `HOSTLET_PORTS` (default `26000-26199`, TCP and UDP),
+the same one every time (`owners.json`). UDP between gateway and phone travels through the
+control port (`25564/udp`). The compose file therefore uses host networking; open in the firewall:
+
+- `25565/tcp` (Java players), `25564/tcp` and `25564/udp` (phones)
+- `26000-26199/tcp` and `26000-26199/udp` (Bedrock, voice chat)

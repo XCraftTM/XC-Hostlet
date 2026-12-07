@@ -71,6 +71,12 @@ class ServerDetailViewModel @Inject constructor(
     fun setGatewayConfig(c: GatewayConfig) = manager.gateway.setConfig(c)
     fun setGatewayName(name: String?) = viewModelScope.launch { dao.setGatewayName(id, name) }
 
+    fun bedrockSupported(s: dev.xcrafttm.hostlet.data.ServerEntity) = manager.addons.bedrockSupported(s)
+    fun voiceSupported(s: dev.xcrafttm.hostlet.data.ServerEntity) = manager.addons.voiceSupported(s)
+    fun bedrockPort(s: dev.xcrafttm.hostlet.data.ServerEntity) = manager.addons.bedrockPort(s)
+    fun setBedrock(on: Boolean) = viewModelScope.launch { dao.get(id)?.let { dao.update(it.copy(bedrock = on)) } }
+    fun setVoiceChat(on: Boolean) = viewModelScope.launch { dao.get(id)?.let { dao.update(it.copy(voiceChat = on)) } }
+
     fun setAutoRestart(on: Boolean) = viewModelScope.launch {
         dao.get(id)?.let { dao.update(it.copy(autoRestart = on)) }
     }

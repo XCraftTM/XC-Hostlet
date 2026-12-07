@@ -45,6 +45,10 @@ data class ServerEntity(
     val gatewayName: String? = null,
     /** The Velocity proxy this server sits behind (server connector); null = stand-alone. */
     val proxyId: Long? = null,
+    /** Bedrock players may join (Geyser + Floodgate, managed by the app). */
+    @ColumnInfo(defaultValue = "0") val bedrock: Boolean = false,
+    /** Proximity voice chat (Simple Voice Chat, managed by the app). */
+    @ColumnInfo(defaultValue = "0") val voiceChat: Boolean = false,
     val installState: InstallState = InstallState.Installing,
     val installError: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
@@ -91,9 +95,9 @@ interface ServerDao {
 
 @Database(
     entities = [ServerEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class), AutoMigration(from = 5, to = 6)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
 )
 abstract class HostletDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao

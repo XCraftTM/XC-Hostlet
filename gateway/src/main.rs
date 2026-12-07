@@ -14,6 +14,16 @@
 //!   C: {"t":"ping"}  S: {"t":"pong"}    every 15 s
 //! Data connection (same port): C: {"t":"accept","id":"<hex>"} then raw bytes both ways.
 //!
+//! Extra ports (Bedrock cross-play, voice chat): these protocols carry no hostname, so a server
+//! gets a port of its own from HOSTLET_PORTS, the same one every time.
+//!   C: {"t":"forward","kind":"bedrock"}                      on the control connection
+//!   S: {"t":"forward","kind":"bedrock","port":26004,"token":"<hex>"}   port 0 = none free
+//! TCP connections to that port are announced like players, as {"t":"conn","id":..,"kind":..}.
+//! UDP goes through the relay socket (the control port, UDP). Every datagram between phone and
+//! gateway is `token (8 bytes) | client (4 bytes, big endian) | payload`; the gateway numbers the
+//! remote addresses per forward. Client 0 without payload is the phone's keep-alive, which also
+//! tells the gateway where the phone is (behind its NAT).
+//!
 //! Who may register: only the real app on real hardware. The phone's key lives in its secure
 //! hardware and comes with an Android Key Attestation certificate chain; the gateway checks that
 //! the chain ends at Google's hardware attestation root, that the key is hardware-backed
@@ -31,7 +41,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio::time::timeout;
 
@@ -39,6 +49,8 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(8);
 const ACCEPT_TIMEOUT: Duration = Duration::from_secs(10);
 const CONTROL_IDLE: Duration = Duration::from_secs(60);
 const MAX_PENDING_PER_TUNNEL: usize = 64;
+const MAX_UDP_CLIENTS: usize = 2048;
+const FORWARD_KINDS: [&str; 2] = ["bedrock", "voice"];
 
 struct Config {
     domain: String,
@@ -46,12 +58,26 @@ struct Config {
     dev_code: String,
     data_dir: String,
     app: attest::AppIdentity,
+    /// Ports handed out for Bedrock and voice chat.
+    ports: std::ops::RangeInclusive<u16>,
+    /// Where the forward listeners bind, e.g. "0.0.0.0".
+    bind_ip: String,
 }
 
 struct Tunnel {
-    /// Tells the control connection that a player waits under this id.
-    notify: mpsc::Sender<String>,
+    /// Tells the control connection that a connection waits under this id (and for which forward).
+    notify: mpsc::Sender<(String, Option<String>)>,
     session: u64,
+}
+
+/// The UDP side of one forward.
+struct UdpForward {
+    socket: Arc<UdpSocket>,
+    /// Where the phone was last seen.
+    phone: Option<SocketAddr>,
+    clients: HashMap<SocketAddr, u32>,
+    addrs: HashMap<u32, SocketAddr>,
+    next_client: u32,
 }
 
 #[derive(Default)]
@@ -63,6 +89,10 @@ struct State {
     names: HashMap<String, String>,
     /// hashes of device keys that passed attestation (or the dev code)
     devices: HashMap<String, String>,
+    /// "name/kind" -> port, kept so an address never changes
+    ports: HashMap<String, u16>,
+    /// token -> running UDP forward
+    udp: HashMap<[u8; 8], UdpForward>,
     next_session: u64,
 }
 
@@ -81,6 +111,7 @@ enum ClientMsg {
         #[serde(default)] device: String,
     },
     Accept { id: String },
+    Forward { kind: String },
     Ping,
 }
 
@@ -90,7 +121,8 @@ enum ServerMsg<'a> {
     Challenge { nonce: &'a str, version: u32 },
     Ok { host: &'a str, port: u16 },
     Error { code: &'a str },
-    Conn { id: &'a str },
+    Conn { id: &'a str, #[serde(skip_serializing_if = "Option::is_none")] kind: Option<&'a str> },
+    Forward { kind: &'a str, port: u16, token: &'a str },
     Pong,
 }
 
@@ -122,6 +154,8 @@ async fn send(w: &mut (impl AsyncWriteExt + Unpin), msg: &ServerMsg<'_>) -> std:
 struct Owners {
     names: HashMap<String, String>,
     devices: HashMap<String, String>,
+    #[serde(default)]
+    ports: HashMap<String, u16>,
 }
 
 async fn save_owners(shared: &Shared, owners: &Owners) {
@@ -207,7 +241,10 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
                     return;
                 }
             };
-            let (tx, mut rx) = mpsc::channel::<String>(MAX_PENDING_PER_TUNNEL);
+            let (tx, mut rx) = mpsc::channel::<(String, Option<String>)>(MAX_PENDING_PER_TUNNEL);
+            let notify = tx.clone();
+            // Forwards of this session; they end with it.
+            let mut forwards: Vec<([u8; 8], Vec<tokio::task::JoinHandle<()>>)> = Vec::new();
             let session;
             {
                 let mut st = shared.1.lock().await;
@@ -226,7 +263,7 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
                     println!("* new device {} \"{device}\" ({how})", &verifier[..12]);
                     st.devices.insert(verifier.clone(), format!("{how}; {device}"));
                 }
-                let owners = Owners { names: st.names.clone(), devices: st.devices.clone() };
+                let owners = Owners { names: st.names.clone(), devices: st.devices.clone(), ports: st.ports.clone() };
                 save_owners(&shared, &owners).await;
                 st.next_session += 1;
                 session = st.next_session;
@@ -240,11 +277,21 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
                     line.clear();
                     tokio::select! {
                         id = rx.recv() => match id {
-                            Some(id) => if send(&mut write, &ServerMsg::Conn { id: &id }).await.is_err() { break },
+                            Some((id, kind)) => if send(&mut write, &ServerMsg::Conn { id: &id, kind: kind.as_deref() }).await.is_err() { break },
                             None => break, // replaced by a newer session
                         },
                         msg = timeout(CONTROL_IDLE, read_line(&mut reader, &mut line)) => match msg {
                             Ok(Some(ClientMsg::Ping)) => if send(&mut write, &ServerMsg::Pong).await.is_err() { break },
+                            Ok(Some(ClientMsg::Forward { kind })) => {
+                                if !FORWARD_KINDS.contains(&kind.as_str()) || forwards.len() >= FORWARD_KINDS.len() { continue }
+                                let opened = open_forward(&shared, &name, &kind, notify.clone()).await;
+                                let (port, token) = match opened {
+                                    Some((port, token, tasks)) => { forwards.push((token, tasks)); (port, hex::encode(token)) }
+                                    None => (0, String::new()),
+                                };
+                                if port != 0 { println!("+ {host} {kind} on port {port}"); }
+                                if send(&mut write, &ServerMsg::Forward { kind: &kind, port, token: &token }).await.is_err() { break }
+                            }
                             Ok(Some(_)) => {}
                             _ => break,
                         },
@@ -252,13 +299,142 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
                 }
             }
             let mut st = shared.1.lock().await;
+            for (token, tasks) in forwards {
+                st.udp.remove(&token);
+                tasks.iter().for_each(|t| t.abort());
+            }
             if st.tunnels.get(&name).is_some_and(|t| t.session == session) {
                 st.tunnels.remove(&name);
                 println!("- {host}");
             }
         }
-        ClientMsg::Ping => {}
+        ClientMsg::Ping | ClientMsg::Forward { .. } => {}
     }
+}
+
+// --------------------------------------------------------------------------------- forwards
+
+/// Gives `name` its port for `kind` and starts listening there. Returns port, relay token and the
+/// listener tasks, or `None` when no port is free or it cannot be bound.
+async fn open_forward(shared: &Shared, name: &str, kind: &str, notify: mpsc::Sender<(String, Option<String>)>) -> Option<(u16, [u8; 8], Vec<tokio::task::JoinHandle<()>>)> {
+    let cfg = &shared.0;
+    let key = format!("{name}/{kind}");
+    let port = {
+        let mut st = shared.1.lock().await;
+        match st.ports.get(&key) {
+            Some(p) if cfg.ports.contains(p) => *p,
+            _ => {
+                let used: std::collections::HashSet<u16> = st.ports.values().copied().collect();
+                let port = cfg.ports.clone().find(|p| !used.contains(p))?;
+                st.ports.insert(key.clone(), port);
+                let owners = Owners { names: st.names.clone(), devices: st.devices.clone(), ports: st.ports.clone() };
+                save_owners(shared, &owners).await;
+                port
+            }
+        }
+    };
+    let token: [u8; 8] = rand::random();
+    let mut tasks = Vec::new();
+    let udp = match UdpSocket::bind((cfg.bind_ip.as_str(), port)).await {
+        Ok(s) => Arc::new(s),
+        Err(e) => {
+            println!("! cannot bind udp {port} for {key}: {e}");
+            return None;
+        }
+    };
+    if kind == "bedrock" {
+        // Bedrock's first contact is over TCP (signaling), on the same port number.
+        match TcpListener::bind((cfg.bind_ip.as_str(), port)).await {
+            Ok(listener) => {
+                let (shared, name, kind) = (shared.clone(), name.to_string(), kind.to_string());
+                tasks.push(tokio::spawn(async move {
+                    while let Ok((stream, _)) = listener.accept().await {
+                        tokio::spawn(handle_forwarded(shared.clone(), stream, name.clone(), kind.clone(), notify.clone()));
+                    }
+                }));
+            }
+            Err(e) => {
+                println!("! cannot bind tcp {port} for {key}: {e}");
+                return None;
+            }
+        }
+    }
+    shared.1.lock().await.udp.insert(token, UdpForward { socket: udp.clone(), phone: None, clients: HashMap::new(), addrs: HashMap::new(), next_client: 1 });
+    // Players -> phone.
+    let (shared2, relay) = (shared.clone(), RELAY.get().cloned());
+    tasks.push(tokio::spawn(async move {
+        let Some(relay) = relay else { return };
+        let mut buf = vec![0u8; 12 + 2048];
+        buf[..8].copy_from_slice(&token);
+        loop {
+            let Ok((n, from)) = udp.recv_from(&mut buf[12..]).await else { break };
+            let (phone, client) = {
+                let mut st = shared2.1.lock().await;
+                let Some(f) = st.udp.get_mut(&token) else { break };
+                let Some(phone) = f.phone else { continue };
+                let client = match f.clients.get(&from) {
+                    Some(c) => *c,
+                    None => {
+                        if f.clients.len() >= MAX_UDP_CLIENTS {
+                            f.clients.clear();
+                            f.addrs.clear();
+                        }
+                        let c = f.next_client;
+                        f.next_client = f.next_client.wrapping_add(1).max(1);
+                        f.clients.insert(from, c);
+                        f.addrs.insert(c, from);
+                        c
+                    }
+                };
+                (phone, client)
+            };
+            buf[8..12].copy_from_slice(&client.to_be_bytes());
+            let _ = relay.send_to(&buf[..12 + n], phone).await;
+        }
+    }));
+    Some((port, token, tasks))
+}
+
+static RELAY: std::sync::OnceLock<Arc<UdpSocket>> = std::sync::OnceLock::new();
+
+/// Phones -> players: unwraps what phones send to the relay socket.
+async fn run_relay(shared: Shared, relay: Arc<UdpSocket>) {
+    let mut buf = vec![0u8; 12 + 2048];
+    loop {
+        let Ok((n, from)) = relay.recv_from(&mut buf).await else { continue };
+        if n < 12 {
+            continue;
+        }
+        let token: [u8; 8] = buf[..8].try_into().unwrap_or_default();
+        let client = u32::from_be_bytes(buf[8..12].try_into().unwrap_or_default());
+        let target = {
+            let mut st = shared.1.lock().await;
+            let Some(f) = st.udp.get_mut(&token) else { continue };
+            f.phone = Some(from);
+            if client == 0 { None } else { f.addrs.get(&client).map(|a| (f.socket.clone(), *a)) }
+        };
+        match target {
+            Some((socket, addr)) => { let _ = socket.send_to(&buf[12..n], addr).await; }
+            // Keep-alive: answer so the phone knows the path works.
+            None if client == 0 => { let _ = relay.send_to(&buf[..12], from).await; }
+            None => {}
+        }
+    }
+}
+
+/// A TCP connection to a forwarded port: hand it to the phone like a player.
+async fn handle_forwarded(shared: Shared, mut stream: TcpStream, name: String, kind: String, notify: mpsc::Sender<(String, Option<String>)>) {
+    let _ = stream.set_nodelay(true);
+    let id = random_hex(16);
+    let (tx, rx) = oneshot::channel();
+    shared.1.lock().await.pending.insert(id.clone(), (name, tx));
+    let phone = if notify.try_send((id.clone(), Some(kind))).is_ok() { timeout(ACCEPT_TIMEOUT, rx).await.ok().and_then(Result::ok) } else { None };
+    let Some(mut phone) = phone else {
+        shared.1.lock().await.pending.remove(&id);
+        return;
+    };
+    let _ = phone.set_nodelay(true);
+    let _ = tokio::io::copy_bidirectional(&mut stream, &mut phone).await;
 }
 
 async fn read_line<R: AsyncBufReadExt + Unpin>(reader: &mut R, line: &mut String) -> Option<ClientMsg> {
@@ -407,7 +583,7 @@ async fn handle_player(shared: Shared, mut stream: TcpStream) {
         st.pending.insert(id.clone(), (name.clone(), tx));
         notify
     };
-    let phone = if notify.try_send(id.clone()).is_ok() { timeout(ACCEPT_TIMEOUT, rx).await.ok().and_then(Result::ok) } else { None };
+    let phone = if notify.try_send((id.clone(), None)).is_ok() { timeout(ACCEPT_TIMEOUT, rx).await.ok().and_then(Result::ok) } else { None };
     let Some(mut phone) = phone else {
         shared.1.lock().await.pending.remove(&id);
         answer_offline(stream, &hs, true).await;
@@ -435,6 +611,13 @@ async fn main() -> std::io::Result<()> {
         public_port: env("HOSTLET_PUBLIC_PORT", public.rsplit(':').next().unwrap_or("25565")).parse().unwrap_or(25565),
         dev_code: std::env::var("HOSTLET_DEV_CODE").unwrap_or_default(),
         data_dir: env("HOSTLET_DATA", "/data"),
+        ports: {
+            let range = env("HOSTLET_PORTS", "26000-26199");
+            let (a, b) = range.split_once('-').unwrap_or((&range, &range));
+            let (a, b): (u16, u16) = (a.trim().parse().unwrap_or(26000), b.trim().parse().unwrap_or(26199));
+            a.min(b)..=a.max(b)
+        },
+        bind_ip: public.rsplit_once(':').map(|(ip, _)| ip.to_string()).unwrap_or_else(|| "0.0.0.0".into()),
         app: attest::AppIdentity {
             package: env("HOSTLET_APP_PACKAGE", "dev.xcrafttm.hostlet"),
             digests: env("HOSTLET_APP_DIGESTS", "6c9282d0a3fac0671d5e24e8e7b172c1b2cc727a7c213b154fb95c87f805454a")
@@ -445,11 +628,14 @@ async fn main() -> std::io::Result<()> {
     let owners: Owners = tokio::fs::read(format!("{}/owners.json", config.data_dir))
         .await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     println!(
-        "hostlet-gateway: players on {public} (*.{}), phones on {control}, {} names, {} devices, app {} ({} signing key(s)), dev code {}",
-        config.domain, owners.names.len(), owners.devices.len(), config.app.package, config.app.digests.len(),
+        "hostlet-gateway: players on {public} (*.{}), phones on {control}, extra ports {}-{} (tcp+udp), {} names, {} devices, app {} ({} signing key(s)), dev code {}",
+        config.domain, config.ports.start(), config.ports.end(), owners.names.len(), owners.devices.len(), config.app.package, config.app.digests.len(),
         if config.dev_code.is_empty() { "off" } else { "on" },
     );
-    let shared: Shared = Arc::new((config, Mutex::new(State { names: owners.names, devices: owners.devices, ..Default::default() })));
+    let shared: Shared = Arc::new((config, Mutex::new(State { names: owners.names, devices: owners.devices, ports: owners.ports, ..Default::default() })));
+    let relay = Arc::new(UdpSocket::bind(&control).await?);
+    let _ = RELAY.set(relay.clone());
+    tokio::spawn(run_relay(shared.clone(), relay));
     let public = TcpListener::bind(&public).await?;
     let control = TcpListener::bind(&control).await?;
     loop {

@@ -705,6 +705,57 @@ private fun NetworkTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
             }
         }
         ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { GatewayAddress(vm, s, running) } }
+        if (vm.bedrockSupported(s) || vm.voiceSupported(s)) {
+            ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { NetworkAddons(vm, s, running) } }
+        }
+    }
+}
+
+/** Bedrock cross-play and voice chat: one switch each, the app does the rest at the next start. */
+@Composable
+private fun NetworkAddons(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean) {
+    val tunnels by vm.gatewayTunnels.collectAsStateWithLifecycle()
+    val t = s.gatewayName?.let { tunnels[it] }
+    @Composable
+    fun toggle(title: Int, help: Int, on: Boolean, set: (Boolean) -> Unit) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = set)) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = on, onCheckedChange = null)
+        }
+    }
+    if (vm.bedrockSupported(s)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            toggle(R.string.bedrock_title, R.string.bedrock_help, s.bedrock, vm::setBedrock)
+            if (s.bedrock) {
+                val public = t?.forwards?.get(Gateway.BEDROCK)
+                when {
+                    !running -> Text(stringResource(R.string.addon_next_start), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    public != null && t.host != null -> {
+                        CopyRow(t.host.orEmpty())
+                        Text(stringResource(R.string.bedrock_port, public), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    else -> {
+                        remember(running) { vm.lanAddresses() }.firstOrNull()?.let { CopyRow(it) }
+                        Text(stringResource(R.string.bedrock_port, vm.bedrockPort(s)), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.bedrock_lan_only), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+    if (vm.voiceSupported(s)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            toggle(R.string.voice_title, R.string.voice_help, s.voiceChat, vm::setVoiceChat)
+            if (s.voiceChat) {
+                Text(
+                    stringResource(if (!running) R.string.addon_next_start else if (t?.forwards?.containsKey(Gateway.VOICE) == true) R.string.voice_public else R.string.voice_lan),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

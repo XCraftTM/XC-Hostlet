@@ -246,4 +246,13 @@
     <string name="system_servers">Running servers</string>
     <string name="system_servers_none">No server is running.</string>
     <string name="system_server_memory">%1$s of %2$s memory in use</string>
+    <string name="bedrock_title">Bedrock players</string>
+    <string name="bedrock_help">Let players on phones, consoles and Windows (Bedrock Edition) join. Sets up Geyser and Floodgate for you.</string>
+    <string name="bedrock_port">Port: %1$d (goes into Bedrock\'s own port field)</string>
+    <string name="bedrock_lan_only">Reachable in your Wi-Fi. Switch on the public address above to let Bedrock players join from anywhere.</string>
+    <string name="addon_next_start">Takes effect the next time the server starts.</string>
+    <string name="voice_title">Voice chat</string>
+    <string name="voice_help">Talk to players near you in the game. Sets up Simple Voice Chat; every player needs that mod too.</string>
+    <string name="voice_public">Works for players in your Wi-Fi and through the public address.</string>
+    <string name="voice_lan">Works for players in your Wi-Fi. Switch on the public address above for everyone else.</string>
 </resources>

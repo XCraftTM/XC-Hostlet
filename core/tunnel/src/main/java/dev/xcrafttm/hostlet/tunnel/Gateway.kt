@@ -41,7 +41,15 @@ data class GatewayTunnel(
     val address: String? = null,
     val error: String? = null,
     val players: Int = 0,
-)
+    /** Public ports of the extra forwards that are up, by kind ([Gateway.BEDROCK], [Gateway.VOICE]). */
+    val forwards: Map<String, Int> = emptyMap(),
+) {
+    /** The address without a port, e.g. for Bedrock's separate port field. */
+    val host: String? get() = address?.substringBefore(':')
+}
+
+/** What one server needs from the gateway: its Java port and extra forwards (kind → local port). */
+data class TunnelSpec(val port: Int, val forwards: Map<String, Int> = emptyMap())
 
 /**
  * Client of the XC Hostlet gateway (see /gateway): registers a name per server over an outbound
@@ -51,7 +59,7 @@ data class GatewayTunnel(
  */
 class Gateway(context: Context, private val scope: CoroutineScope) {
     private val prefs = context.getSharedPreferences("gateway", Context.MODE_PRIVATE)
-    private val jobs = HashMap<String, Pair<Int, Job>>()
+    private val jobs = HashMap<String, Pair<TunnelSpec, Job>>()
 
     private val _config = MutableStateFlow(
         GatewayConfig(
@@ -73,8 +81,8 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
         scope.launch { sync(emptyMap()); sync(running) }
     }
 
-    /** Runs exactly the tunnels in [wanted] (name → local port). */
-    suspend fun sync(wanted: Map<String, Int>) {
+    /** Runs exactly the tunnels in [wanted] (name → what to forward). */
+    suspend fun sync(wanted: Map<String, TunnelSpec>) {
         val stop = synchronized(jobs) {
             val gone = jobs.filter { (name, v) -> wanted[name] != v.first }
             gone.keys.forEach { jobs.remove(it) }
@@ -91,7 +99,8 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
         _tunnels.update { it + (name to f(it[name] ?: GatewayTunnel(name))) }
 
     /** Keeps one name registered; reconnects with backoff. */
-    private suspend fun run(name: String, localPort: Int) {
+    private suspend fun run(name: String, spec: TunnelSpec) {
+        val localPort = spec.port
         var backoff = 2_000L
         while (scope.isActive && kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive == true) {
             val cfg = _config.value
@@ -119,8 +128,10 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
                 }
                 val host = answer.getValue("host").jsonPrimitive.content
                 val port = answer["port"]?.jsonPrimitive?.int ?: 25565
-                set(name) { it.copy(connected = true, address = if (port == 25565) host else "$host:$port", error = null) }
+                set(name) { it.copy(connected = true, address = if (port == 25565) host else "$host:$port", error = null, forwards = emptyMap()) }
                 backoff = 2_000
+                for (kind in spec.forwards.keys) synchronized(out) { out.line(buildJsonObject { put("t", "forward"); put("kind", kind) }) }
+                val relays = ArrayList<UdpRelay>()
                 // Pings keep NAT mappings alive and notice dead connections.
                 val pinger = scope.launch(Dispatchers.IO) {
                     while (isActive) { delay(15_000); runCatching { synchronized(out) { out.line(buildJsonObject { put("t", "ping") }) } }.onFailure { s.close() } }
@@ -129,13 +140,27 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
                     while (true) {
                         val line = runInterruptible { input.readLine() } ?: break
                         val msg = json.parseToJsonElement(line).jsonObject
-                        if (msg["t"]?.jsonPrimitive?.content == "conn") {
-                            val id = msg.getValue("id").jsonPrimitive.content
-                            thread(isDaemon = true, name = "gateway-$name") { serve(cfg, id, localPort, name) }
+                        when (msg["t"]?.jsonPrimitive?.content) {
+                            "conn" -> {
+                                val id = msg.getValue("id").jsonPrimitive.content
+                                val kind = msg["kind"]?.jsonPrimitive?.content
+                                val target = if (kind == null) localPort else spec.forwards[kind] ?: continue
+                                thread(isDaemon = true, name = "gateway-$name") { serve(cfg, id, target, name, counted = kind == null) }
+                            }
+                            "forward" -> {
+                                val kind = msg.getValue("kind").jsonPrimitive.content
+                                val public = msg["port"]?.jsonPrimitive?.int ?: 0
+                                val local = spec.forwards[kind]
+                                if (public != 0 && local != null) {
+                                    relays += UdpRelay(cfg.host, cfg.controlPort, msg.getValue("token").jsonPrimitive.content, local).also { it.start() }
+                                    set(name) { it.copy(forwards = it.forwards + (kind to public)) }
+                                }
+                            }
                         }
                     }
                 } finally {
                     pinger.cancel()
+                    relays.forEach { it.close() }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 socket?.close()
@@ -145,14 +170,14 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
             } finally {
                 runCatching { socket?.close() }
             }
-            set(name) { it.copy(connected = false) }
+            set(name) { it.copy(connected = false, forwards = emptyMap()) }
             delay(backoff)
             backoff = (backoff * 2).coerceAtMost(30_000)
         }
     }
 
     /** One player: connect out to the gateway, in to the local server, copy both ways. */
-    private fun serve(cfg: GatewayConfig, id: String, localPort: Int, name: String) {
+    private fun serve(cfg: GatewayConfig, id: String, localPort: Int, name: String, counted: Boolean = true) {
         var remote: Socket? = null
         var local: Socket? = null
         try {
@@ -161,14 +186,14 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
             readLine(rin) // challenge
             remote.getOutputStream().line(buildJsonObject { put("t", "accept"); put("id", id) })
             local = Socket().apply { tcpNoDelay = true; connect(InetSocketAddress("127.0.0.1", localPort), 5_000) }
-            set(name) { it.copy(players = it.players + 1) }
+            if (counted) set(name) { it.copy(players = it.players + 1) }
             val l = local
             val r = remote
             val up = thread(isDaemon = true) { pipe(rin, l.getOutputStream()); runCatching { l.shutdownOutput() } }
             pipe(l.getInputStream(), r.getOutputStream())
             runCatching { r.shutdownOutput() }
             up.join()
-            set(name) { it.copy(players = (it.players - 1).coerceAtLeast(0)) }
+            if (counted) set(name) { it.copy(players = (it.players - 1).coerceAtLeast(0)) }
         } catch (_: Exception) {
         } finally {
             runCatching { remote?.close() }
@@ -206,6 +231,9 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
     companion object {
         const val DEFAULT_HOST = "srv.xcrafttm.dev"
         const val DEFAULT_PORT = 25564
+        /** Forward kinds the gateway knows. */
+        const val BEDROCK = "bedrock"
+        const val VOICE = "voice"
         private val json = Json { ignoreUnknownKeys = true }
 
         fun sha(s: String): String =

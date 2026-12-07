@@ -241,4 +241,13 @@
     <string name="system_servers">Laufende Server</string>
     <string name="system_servers_none">Es läuft kein Server.</string>
     <string name="system_server_memory">%1$s von %2$s Arbeitsspeicher belegt</string>
+    <string name="bedrock_title">Bedrock-Spieler</string>
+    <string name="bedrock_help">Spieler auf Handy, Konsole und Windows (Bedrock Edition) können beitreten. Richtet Geyser und Floodgate für dich ein.</string>
+    <string name="bedrock_port">Port: %1$d (gehört in das eigene Port-Feld von Bedrock)</string>
+    <string name="bedrock_lan_only">Im WLAN erreichbar. Schalte oben die öffentliche Adresse ein, damit Bedrock-Spieler von überall beitreten können.</string>
+    <string name="addon_next_start">Wird beim nächsten Start des Servers aktiv.</string>
+    <string name="voice_title">Voice Chat</string>
+    <string name="voice_help">Sprich im Spiel mit Spielern in deiner Nähe. Richtet Simple Voice Chat ein; jeder Spieler braucht den Mod ebenfalls.</string>
+    <string name="voice_public">Funktioniert für Spieler im WLAN und über die öffentliche Adresse.</string>
+    <string name="voice_lan">Funktioniert für Spieler im WLAN. Schalte oben die öffentliche Adresse ein, damit es auch für alle anderen geht.</string>
 </resources>

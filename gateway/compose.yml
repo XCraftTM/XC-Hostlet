@@ -1,5 +1,6 @@
 # XC Hostlet gateway: players join <name>.<HOSTLET_DOMAIN>:25565, phones connect to :25564.
 # DNS: a wildcard record that covers *.<HOSTLET_DOMAIN> must point to this host.
+# Firewall: 25565/tcp, 25564/tcp+udp and HOSTLET_PORTS (tcp+udp; Bedrock cross-play, voice chat).
 services:
   gateway:
     build: .
@@ -11,9 +12,10 @@ services:
       HOSTLET_APP_DIGESTS: ${HOSTLET_APP_DIGESTS:-6c9282d0a3fac0671d5e24e8e7b172c1b2cc727a7c213b154fb95c87f805454a}
       # Optional secret that skips the device check (emulators, development). Empty = off.
       HOSTLET_DEV_CODE: ${HOSTLET_DEV_CODE:-}
-    ports:
-      - "25565:25565"
-      - "25564:25564"
+      # One port per server that uses Bedrock cross-play or voice chat (these have no hostnames).
+      HOSTLET_PORTS: ${HOSTLET_PORTS:-26000-26199}
+    # Host networking: a whole port range in both protocols, without a proxy process per port.
+    network_mode: host
     volumes:
       - gateway-data:/data
 volumes:

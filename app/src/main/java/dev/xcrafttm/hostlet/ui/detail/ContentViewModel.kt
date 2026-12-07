@@ -107,26 +107,8 @@ class ContentViewModel @Inject constructor(
         }
     }
 
-    private fun pluginLoaders(): List<String> = when (software) {
-        "PURPUR" -> listOf("purpur", "paper", "spigot", "bukkit")
-        "FOLIA", "CANVAS" -> listOf("folia")
-        "PAPER", "LEAF", "PUFFERFISH", "LEAVES", "DIVINEMC", "PLUTO", "ASPAPER" -> listOf("paper", "spigot", "bukkit")
-        "SPIGOT", "MOHIST", "ARCLIGHT", "YOUER", "MAGMA" -> listOf("spigot", "bukkit")
-        "VELOCITY", "VELOCITY_CTD" -> listOf("velocity")
-        "BUNGEECORD" -> listOf("bungeecord")
-        "WATERFALL" -> listOf("waterfall", "bungeecord")
-        "SPONGE" -> listOf("sponge")
-        else -> emptyList()
-    }
-
-    private fun modLoaders(): List<String> = when (software) {
-        "FABRIC" -> listOf("fabric")
-        "QUILT" -> listOf("quilt", "fabric")
-        "FORGE", "MOHIST" -> listOf("forge")
-        "NEOFORGE", "YOUER", "MAGMA" -> listOf("neoforge")
-        "LEGACYFABRIC" -> listOf("legacy-fabric")
-        else -> emptyList()
-    }
+    private fun pluginLoaders() = dev.xcrafttm.hostlet.servers.Software.pluginLoaders(software)
+    private fun modLoaders() = dev.xcrafttm.hostlet.servers.Software.modLoaders(software)
 
     private fun loaders(kind: ContentKind) = when (kind) {
         ContentKind.Plugins -> pluginLoaders()

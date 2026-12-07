@@ -53,6 +53,7 @@ class ServerManager @Inject constructor(
     private val compat: dev.xcrafttm.hostlet.runtime.AndroidCompat,
     private val installer: BuildInstaller,
     val gateway: Gateway,
+    val addons: Addons,
 ) {
     private val processes = HashMap<Long, ServerProcess>()
 
@@ -239,7 +240,7 @@ class ServerManager @Inject constructor(
                     "${server.serverArgs} --port ${server.port}".trim()
                 } else server.serverArgs,
             )
-            process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime) + compat.jvmArgs(dir)))
+            process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime) + compat.jvmArgs(dir) + addons.prepare(server, dir, publicPorts(server))))
             if (Connector.isProxy(server)) {
                 // A proxy brings its servers along.
                 dao.all().filter { it.proxyId == id }.forEach { requestStart(it.id) }
@@ -255,6 +256,20 @@ class ServerManager @Inject constructor(
             preparing -= id
             if (!isRunning(id)) _active.update { it - id }
         }
+    }
+
+    /**
+     * The server's extra ports at the gateway. They are needed before the server starts (it tells
+     * players where to send voice and Bedrock traffic), so this waits a moment for the tunnel,
+     * which the service opens as soon as the server counts as active.
+     */
+    private suspend fun publicPorts(server: ServerEntity): Map<String, Int> {
+        val name = server.gatewayName ?: return emptyMap()
+        val wanted = addons.forwards(server).keys
+        if (wanted.isEmpty()) return emptyMap()
+        return kotlinx.coroutines.withTimeoutOrNull(12_000) {
+            gateway.tunnels.first { t -> t[name]?.forwards?.keys?.containsAll(wanted) == true }[name]?.forwards
+        } ?: gateway.tunnels.value[name]?.forwards.orEmpty()
     }
 
     suspend fun stop(id: Long) {
