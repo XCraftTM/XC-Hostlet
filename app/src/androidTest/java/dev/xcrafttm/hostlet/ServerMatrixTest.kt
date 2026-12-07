@@ -97,7 +97,7 @@ class ServerMatrixTest(private val case: String) {
         val server = ServerProcess(launcher, scope)
         val label = "$type $version (${build.name}, Java ${runtime.major})"
         try {
-            server.start(ServerLaunch(runtime, dir, jar, JvmSettings(memory, JvmFlagPreset.defaultFor(type)), network.jvmArgs(runtime), forceJar))
+            server.start(ServerLaunch(runtime, dir, jar, JvmSettings(memory, JvmFlagPreset.defaultFor(type)), network.jvmArgs(runtime) + dev.xcrafttm.hostlet.runtime.AndroidCompat(context).jvmArgs(dir), forceJar))
             withTimeout(600_000) { server.state.first { it == ServerState.Running || it == ServerState.Crashed || it == ServerState.Stopped } }
             assertEquals("$label did not start", ServerState.Running, server.state.value)
             delay(3_000)

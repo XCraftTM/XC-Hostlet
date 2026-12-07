@@ -55,5 +55,6 @@ object AppModule {
     @Provides @Singleton fun runtimes(@ApplicationContext c: Context) = JavaRuntimes(c)
     @Provides @Singleton fun launcher(@ApplicationContext c: Context) = JavaLauncher(c)
     @Provides @Singleton fun network(@ApplicationContext c: Context, l: JavaLauncher) = NetworkSetup(c, l)
+    @Provides @Singleton fun compat(@ApplicationContext c: Context) = dev.xcrafttm.hostlet.runtime.AndroidCompat(c)
     @Provides @Singleton fun gateway(@ApplicationContext c: Context, @AppScope scope: CoroutineScope) = Gateway(c, scope)
 }

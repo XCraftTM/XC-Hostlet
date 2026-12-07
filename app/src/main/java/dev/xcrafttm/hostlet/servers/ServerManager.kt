@@ -50,6 +50,7 @@ class ServerManager @Inject constructor(
     private val runtimes: JavaRuntimes,
     private val launcher: JavaLauncher,
     private val network: NetworkSetup,
+    private val compat: dev.xcrafttm.hostlet.runtime.AndroidCompat,
     private val installer: BuildInstaller,
     val gateway: Gateway,
 ) {
@@ -238,7 +239,7 @@ class ServerManager @Inject constructor(
                     "${server.serverArgs} --port ${server.port}".trim()
                 } else server.serverArgs,
             )
-            process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime)))
+            process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime) + compat.jvmArgs(dir)))
             if (Connector.isProxy(server)) {
                 // A proxy brings its servers along.
                 dao.all().filter { it.proxyId == id }.forEach { requestStart(it.id) }
