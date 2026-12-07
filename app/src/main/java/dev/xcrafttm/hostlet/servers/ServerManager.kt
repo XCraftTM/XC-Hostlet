@@ -280,6 +280,7 @@ class ServerManager @Inject constructor(
             // The service keeps the app (and so the server) alive in the background. The server
             // counts as active from now on, or the service would stop itself before it runs.
             preparing += id
+            context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putLong(HostletTile.LAST_SERVER, id).apply()
             _active.update { if (id in it) it else it + id }
             ServerService.start(context)
             val runtime = runtimes.ensure(runtimes.majorFor(server.requiredJava))

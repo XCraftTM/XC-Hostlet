@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -52,7 +53,11 @@ import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 @HiltViewModel
-class SystemViewModel @Inject constructor(monitor: SystemMonitor) : ViewModel() {
+class SystemViewModel @Inject constructor(monitor: SystemMonitor, private val dashboard: dev.xcrafttm.hostlet.web.Dashboard) : ViewModel() {
+    val dashboardState = dashboard.state
+    fun setDashboard(on: Boolean) = dashboard.setEnabled(on)
+    fun refreshDashboard() = dashboard.refreshAddresses()
+
     val snapshot: StateFlow<SystemSnapshot?> = monitor.snapshots.stateIn(viewModelScope, SharingStarted.WhileSubscribed(2_000), null)
 }
 
@@ -180,6 +185,26 @@ fun SystemScreen(onBack: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
                     Legend(MaterialTheme.colorScheme.primary, stringResource(R.string.system_memory_servers), formatMb(s.serversMb))
                     Legend(MaterialTheme.colorScheme.outline, stringResource(R.string.system_memory_other), formatMb(s.usedMb - s.serversMb))
                     Legend(MaterialTheme.colorScheme.surfaceContainerHighest, stringResource(R.string.system_memory_free), formatMb(s.availableMb))
+                }
+            }
+            val web by vm.dashboardState.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshDashboard() }
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleable(web.enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = vm::setDashboard)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.web_title), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.web_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        androidx.compose.material3.Switch(checked = web.enabled, onCheckedChange = null)
+                    }
+                    if (web.enabled) {
+                        if (web.addresses.isEmpty()) Text(stringResource(R.string.no_network), style = MaterialTheme.typography.bodyMedium)
+                        web.addresses.forEach { ip -> androidx.compose.foundation.text.selection.SelectionContainer { Text("http://$ip:${web.port}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary) } }
+                        Text(stringResource(R.string.web_code, web.code), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.web_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             ElevatedCard(Modifier.fillMaxWidth()) {

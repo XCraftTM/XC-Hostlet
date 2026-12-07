@@ -313,4 +313,13 @@
     <string name="backups_folder_pick">Choose</string>
     <string name="backups_folder_off">Off</string>
     <string name="backups_folder_change">Change</string>
+    <string name="tile_off">Tap to start</string>
+    <plurals name="tile_players">
+        <item quantity="one">%d player online</item>
+        <item quantity="other">%d players online</item>
+    </plurals>
+    <string name="web_title">Web dashboard</string>
+    <string name="web_help">Manage your servers from a computer in the same Wi-Fi: console, start and stop, and file upload by drag and drop.</string>
+    <string name="web_code">Code: %1$s</string>
+    <string name="web_note">Open the address in a browser and enter the code. It works while the app is open or a server runs. Use it in your home network only; the connection is not encrypted.</string>
 </resources>

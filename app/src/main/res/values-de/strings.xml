@@ -308,4 +308,13 @@
     <string name="backups_folder_pick">Wählen</string>
     <string name="backups_folder_off">Aus</string>
     <string name="backups_folder_change">Ändern</string>
+    <string name="tile_off">Tippen zum Starten</string>
+    <plurals name="tile_players">
+        <item quantity="one">%d Spieler online</item>
+        <item quantity="other">%d Spieler online</item>
+    </plurals>
+    <string name="web_title">Web-Dashboard</string>
+    <string name="web_help">Verwalte deine Server von einem Computer im selben WLAN: Konsole, Starten und Stoppen sowie Datei-Upload per Drag-and-drop.</string>
+    <string name="web_code">Code: %1$s</string>
+    <string name="web_note">Öffne die Adresse im Browser und gib den Code ein. Es funktioniert, solange die App offen ist oder ein Server läuft. Nur im Heimnetz verwenden; die Verbindung ist nicht verschlüsselt.</string>
 </resources>

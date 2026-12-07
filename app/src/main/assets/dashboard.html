@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XC Hostlet</title>
+<style>
+  :root { color-scheme: dark; --bg:#14161b; --panel:#1e2128; --line:#2c313b; --text:#e6e8ee; --dim:#9aa1b0; --accent:#8ab4ff; --ok:#3fb968; --bad:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:12px; }
+  header h1 { font-size:18px; margin:0; flex:1; }
+  main { max-width:1100px; margin:0 auto; padding:16px 20px; }
+  button, input, select { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+  button { cursor:pointer; } button:hover { border-color:var(--accent); } button:disabled { opacity:.45; cursor:default; }
+  button.primary { background:var(--accent); color:#0b1220; border-color:var(--accent); }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  .tabs button.on { border-color:var(--accent); color:var(--accent); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--dim); display:inline-block; }
+  .Running .dot { background:var(--ok); } .Crashed .dot { background:var(--bad); } .Starting .dot, .Stopping .dot, .Sleeping .dot { background:#e0b34a; }
+  pre { margin:0; height:46vh; overflow:auto; background:#0e1014; border-radius:8px; padding:10px; font:12px/1.4 ui-monospace,Consolas,monospace; white-space:pre-wrap; word-break:break-word; }
+  .dim { color:var(--dim); } .bad { color:var(--bad); }
+  table { width:100%; border-collapse:collapse; } td { padding:6px 8px; border-top:1px solid var(--line); } td.size { text-align:right; color:var(--dim); white-space:nowrap; }
+  a { color:var(--accent); cursor:pointer; text-decoration:none; }
+  #drop { border:2px dashed var(--line); border-radius:10px; padding:14px; text-align:center; color:var(--dim); margin-top:10px; }
+  #drop.over { border-color:var(--accent); color:var(--accent); }
+  #login { max-width:340px; margin:14vh auto; text-align:center; }
+  #login input { font-size:26px; letter-spacing:6px; text-align:center; width:100%; margin:14px 0; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <h1>XC Hostlet</h1>
+  <p class="dim">Enter the code the app shows under System → Web dashboard.</p>
+  <input id="code" inputmode="numeric" maxlength="6" autocomplete="off" autofocus>
+  <button class="primary" id="go" style="width:100%">Open</button>
+  <p class="bad" id="loginError"></p>
+</div>
+<div id="app" hidden>
+  <header><h1>XC Hostlet</h1><button id="logout">Lock</button></header>
+  <main>
+    <div class="tabs" id="servers"></div>
+    <div id="detail" hidden>
+      <div class="panel">
+        <div class="row" id="status"></div>
+        <div class="row" style="margin-top:10px">
+          <button id="start">Start</button><button id="restart">Restart</button><button id="stop">Stop</button>
+          <span class="dim" id="players"></span>
+        </div>
+      </div>
+      <div class="panel">
+        <pre id="console"></pre>
+        <form class="row" id="send" style="margin-top:10px"><input id="command" placeholder="Command" style="flex:1" autocomplete="off"><button class="primary">Send</button></form>
+      </div>
+      <div class="panel">
+        <div class="row"><strong>Files</strong><span class="dim" id="path"></span></div>
+        <table id="files"></table>
+        <div id="drop">Drop files here to upload them into this folder, or <a id="pick">choose files</a>.<input type="file" id="picker" multiple hidden></div>
+        <p class="dim" id="upload"></p>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+let token = sessionStorage.getItem('token'), current = null, path = '', follow = true, list = [];
+const $ = id => document.getElementById(id);
+async function api(method, url, body, raw) {
+  const r = await fetch(url, { method, headers: { 'X-Token': token || '' }, body: raw ? body : body ? JSON.stringify(body) : undefined });
+  if (r.status === 403) { lock(); throw new Error('locked'); }
+  return r.json();
+}
+function lock() { token = null; sessionStorage.removeItem('token'); $('app').hidden = true; $('login').hidden = false; $('code').focus(); }
+async function login() {
+  const r = await fetch('/api/login', { method: 'POST', body: JSON.stringify({ code: $('code').value.trim() }) });
+  if (!r.ok) { $('loginError').textContent = 'Wrong code.'; $('code').value = ''; return; }
+  token = (await r.json()).token; sessionStorage.setItem('token', token); $('loginError').textContent = ''; show();
+}
+function show() { $('login').hidden = true; $('app').hidden = false; refresh(); }
+function size(n) { return n > 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' MB' : n > 1024 ? (n >> 10) + ' KB' : n + ' B'; }
+async function refresh() {
+  if (!token) return;
+  try { list = await api('GET', '/api/servers'); } catch (e) { return; }
+  if (current === null && list.length) select(list[0].id);
+  const tabs = $('servers'); tabs.textContent = '';
+  for (const s of list) {
+    const b = document.createElement('button'); b.className = s.state + (s.id === current ? ' on' : '');
+    b.innerHTML = '<span class="dot"></span> '; b.append(s.name); b.onclick = () => select(s.id); tabs.append(b);
+  }
+  const s = list.find(x => x.id === current); $('detail').hidden = !s; if (!s) return;
+  const st = $('status'); st.className = 'row ' + s.state; st.innerHTML = '<span class="dot"></span>';
+  st.append(` ${s.name} · ${s.software} ${s.version} · ${s.state}` + (s.address ? ` · ${s.address}` : ''));
+  const off = s.state === 'Stopped' || s.state === 'Crashed' || s.state === 'Sleeping';
+  $('start').disabled = !s.ready || !off; $('stop').disabled = s.state === 'Stopped' || s.state === 'Crashed' || s.state === 'Stopping'; $('restart').disabled = s.state !== 'Running';
+  $('players').textContent = s.players.length ? 'Online: ' + s.players.join(', ') : '';
+  const c = await api('GET', `/api/servers/${current}/console`); const pre = $('console');
+  const text = c.lines.join('\n'); if (pre.textContent !== text) { pre.textContent = text; if (follow) pre.scrollTop = pre.scrollHeight; }
+}
+function select(id) { current = id; path = ''; follow = true; $('console').textContent = ''; files(); refresh(); }
+async function files() {
+  if (current === null) return;
+  const items = await api('GET', `/api/servers/${current}/files?path=${encodeURIComponent(path)}`);
+  $('path').textContent = '/' + path; const t = $('files'); t.textContent = '';
+  const row = (name, sizeText, click) => { const tr = t.insertRow(), a = document.createElement('a'); a.textContent = name; a.onclick = click; tr.insertCell().append(a); const c = tr.insertCell(); c.className = 'size'; c.textContent = sizeText; };
+  if (path) row('..', '', () => { path = path.split('/').slice(0, -1).join('/'); files(); });
+  for (const f of items) {
+    const p = (path ? path + '/' : '') + f.name;
+    if (f.dir) row(f.name + '/', '', () => { path = p; files(); });
+    else row(f.name, size(f.size), () => { location.href = `/api/servers/${current}/download?path=${encodeURIComponent(p)}&token=${token}`; });
+  }
+}
+async function upload(fileList) {
+  const all = [...fileList];
+  for (let i = 0; i < all.length; i++) {
+    const f = all[i], rel = f.webkitRelativePath || f.name;
+    $('upload').textContent = `Uploading ${i + 1} of ${all.length}: ${f.name}`;
+    await api('PUT', `/api/servers/${current}/files?path=${encodeURIComponent((path ? path + '/' : '') + rel)}`, f, true);
+  }
+  $('upload').textContent = all.length ? `Uploaded ${all.length} file(s).` : ''; files();
+}
+$('go').onclick = login; $('code').onkeydown = e => { if (e.key === 'Enter') login(); };
+$('logout').onclick = lock;
+for (const a of ['start', 'stop', 'restart']) $(a).onclick = async () => { await api('POST', `/api/servers/${current}/${a}`); refresh(); };
+$('send').onsubmit = async e => { e.preventDefault(); const v = $('command').value.trim(); if (!v) return; $('command').value = ''; follow = true; await api('POST', `/api/servers/${current}/command`, { command: v }); setTimeout(refresh, 400); };
+$('console').onscroll = e => { const p = e.target; follow = p.scrollTop + p.clientHeight >= p.scrollHeight - 30; };
+$('pick').onclick = () => $('picker').click(); $('picker').onchange = e => upload(e.target.files);
+const drop = $('drop');
+drop.ondragover = e => { e.preventDefault(); drop.className = 'over'; }; drop.ondragleave = () => drop.className = '';
+drop.ondrop = e => { e.preventDefault(); drop.className = ''; upload(e.dataTransfer.files); };
+if (token) show(); else lock();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
