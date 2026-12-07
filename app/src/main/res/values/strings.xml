@@ -321,4 +321,26 @@
     <string name="web_help">Manage your servers from a computer in the same Wi-Fi: console, start and stop, and file upload by drag and drop.</string>
     <string name="web_code">Code: %1$s</string>
     <string name="web_note">Open the address in a browser and enter the code. It works while the app is open or a server runs. Use it in your home network only; the connection is not encrypted.</string>
+    <string name="problem_port">The port is in use by something else. Give this server another port.</string>
+    <string name="problem_memory">The server ran out of memory. Give it more, or use fewer mods and a smaller view distance.</string>
+    <string name="problem_java">The server software needs a different Java version than the one set.</string>
+    <string name="problem_eula">The Minecraft EULA has not been accepted yet.</string>
+    <string name="problem_plugin">An add-on could not be loaded: %1$s. It may be for another version or need another add-on.</string>
+    <string name="problem_mods">A mod is missing something it needs, or two mods do not fit together.</string>
+    <string name="problem_locked">The world is still in use, probably by a server process that has not ended. Stop it or restart the phone.</string>
+    <string name="problem_world">The world could not be loaded; it may be damaged. A backup can bring it back.</string>
+    <string name="problem_overloaded">The server cannot keep up. A smaller view distance or fewer add-ons help.</string>
+    <string name="problem_open_settings">Open settings</string>
+    <string name="problem_open_content">Open content</string>
+    <string name="problem_dismiss">OK</string>
+    <string name="invite_share">Share invite</string>
+    <string name="invite_text">Join my Minecraft server “%1$s”!\nAddress: %2$s\nVersion: %3$s</string>
+    <string name="invite_bedrock">Bedrock: %1$s, port %2$d</string>
+    <string name="exit_title">Stopped unexpectedly: %1$s</string>
+    <string name="exit_low_memory">Android needed the memory for something else. Less memory for the server or closing other apps helps.</string>
+    <string name="exit_battery">Android ended the app to save battery. Exclude XC Hostlet from battery optimization (see the setup card).</string>
+    <string name="exit_user">The app was closed (swiped away or force-stopped).</string>
+    <string name="exit_crash">The app itself crashed.</string>
+    <string name="exit_system">Android ended the app. Battery or background settings of the phone are the usual reason.</string>
+    <string name="shortcut_start">Start %1$s</string>
 </resources>

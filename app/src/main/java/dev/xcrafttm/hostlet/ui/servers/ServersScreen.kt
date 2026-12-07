@@ -97,6 +97,18 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "system") { dev.xcrafttm.hostlet.ui.system.SystemCard(onSystem) }
+                item(key = "exit") {
+                    val exit by vm.lastExit.collectAsStateWithLifecycle()
+                    exit?.let { (reason, names) ->
+                        ElevatedCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(stringResource(R.string.exit_title, names), style = MaterialTheme.typography.titleSmall)
+                                Text(stringResource(reason), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                androidx.compose.material3.TextButton(onClick = vm::dismissLastExit) { Text(stringResource(R.string.problem_dismiss)) }
+                            }
+                        }
+                    }
+                }
                 item(key = "setup") { BackgroundSetupCard() }
                 items(items, key = { it.server.id }) { item ->
                     ServerCard(item, types[item.server.software], onOpen = { onOpen(item.server.id) }, onStart = { vm.start(item.server.id) }, onStop = { vm.stop(item.server.id) })

@@ -86,8 +86,39 @@ class ServerManager @Inject constructor(
     /** Servers between "start requested" and the process running (runtime download, trust store). */
     private val preparing = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
+    private val _lastExit = MutableStateFlow<Pair<Int, String>?>(null)
+    /** Why Android ended the app while servers ran, last time (text resource, server names). */
+    val lastExit: StateFlow<Pair<Int, String>?> = _lastExit.asStateFlow()
+    fun dismissLastExit() { _lastExit.value = null }
+
     init {
         killOrphans()
+        checkLastExit()
+    }
+
+    /** Remembers which servers run, so the next app start can tell when they were cut off. */
+    fun noteRunning(names: List<String>) {
+        val prefs = context.getSharedPreferences("state", Context.MODE_PRIVATE)
+        val value = names.joinToString(", ")
+        if (prefs.getString("running", "") != value) prefs.edit().putString("running", value).apply()
+    }
+
+    private fun checkLastExit() = runCatching {
+        val prefs = context.getSharedPreferences("state", Context.MODE_PRIVATE)
+        val names = prefs.getString("running", "").orEmpty()
+        prefs.edit().remove("running").apply()
+        if (names.isEmpty() || android.os.Build.VERSION.SDK_INT < 30) return@runCatching
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val exit = am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull() ?: return@runCatching
+        val text = when (exit.reason) {
+            android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> R.string.exit_low_memory
+            android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> R.string.exit_battery
+            android.app.ApplicationExitInfo.REASON_USER_REQUESTED, android.app.ApplicationExitInfo.REASON_USER_STOPPED -> R.string.exit_user
+            android.app.ApplicationExitInfo.REASON_CRASH, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, android.app.ApplicationExitInfo.REASON_ANR -> R.string.exit_crash
+            android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED -> return@runCatching
+            else -> R.string.exit_system
+        }
+        _lastExit.value = text to names
     }
 
     /**

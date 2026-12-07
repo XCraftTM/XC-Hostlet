@@ -25,9 +25,10 @@ data class ServerItem(val server: ServerEntity, val state: ServerState, val inst
 
 @HiltViewModel
 class ServersViewModel @Inject constructor(
-    dao: ServerDao,
+    private val dao: ServerDao,
     private val manager: ServerManager,
     mcJars: McJarsClient,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -47,8 +48,26 @@ class ServersViewModel @Inject constructor(
     val types: StateFlow<Map<String, SoftwareType>> = _types
 
     init {
+        // Long-pressing the app icon offers "Start <server>" for the first few servers.
+        viewModelScope.launch {
+            dao.observeAll().collect { servers ->
+                runCatching {
+                    val shortcuts = servers.filter { it.installState == dev.xcrafttm.hostlet.data.InstallState.Ready }.take(3).map { s ->
+                        androidx.core.content.pm.ShortcutInfoCompat.Builder(context, "start-${s.id}")
+                            .setShortLabel(s.name.take(24)).setLongLabel(context.getString(dev.xcrafttm.hostlet.R.string.shortcut_start, s.name))
+                            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(context, dev.xcrafttm.hostlet.R.mipmap.ic_launcher))
+                            .setIntent(android.content.Intent(context, dev.xcrafttm.hostlet.MainActivity::class.java).setAction(dev.xcrafttm.hostlet.MainActivity.ACTION_START).putExtra(dev.xcrafttm.hostlet.MainActivity.EXTRA_SERVER, s.id))
+                            .build()
+                    }
+                    androidx.core.content.pm.ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
+                }
+            }
+        }
         viewModelScope.launch { runCatching { _types.value = mcJars.types().values.fold(emptyMap()) { a, m -> a + m } } }
     }
+
+    val lastExit = manager.lastExit
+    fun dismissLastExit() = manager.dismissLastExit()
 
     fun start(id: Long) = manager.requestStart(id)
     fun stop(id: Long) = manager.requestStop(id)

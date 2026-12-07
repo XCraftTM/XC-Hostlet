@@ -316,4 +316,26 @@
     <string name="web_help">Verwalte deine Server von einem Computer im selben WLAN: Konsole, Starten und Stoppen sowie Datei-Upload per Drag-and-drop.</string>
     <string name="web_code">Code: %1$s</string>
     <string name="web_note">Öffne die Adresse im Browser und gib den Code ein. Es funktioniert, solange die App offen ist oder ein Server läuft. Nur im Heimnetz verwenden; die Verbindung ist nicht verschlüsselt.</string>
+    <string name="problem_port">Der Port ist schon belegt. Gib diesem Server einen anderen Port.</string>
+    <string name="problem_memory">Dem Server ist der Arbeitsspeicher ausgegangen. Gib ihm mehr, oder nutze weniger Mods und eine kleinere Sichtweite.</string>
+    <string name="problem_java">Die Server-Software braucht eine andere Java-Version als eingestellt.</string>
+    <string name="problem_eula">Die Minecraft-EULA wurde noch nicht akzeptiert.</string>
+    <string name="problem_plugin">Eine Erweiterung konnte nicht geladen werden: %1$s. Sie ist vielleicht für eine andere Version oder braucht eine weitere Erweiterung.</string>
+    <string name="problem_mods">Einem Mod fehlt etwas, das er braucht, oder zwei Mods passen nicht zusammen.</string>
+    <string name="problem_locked">Die Welt wird noch benutzt, vermutlich von einem Serverprozess, der nicht beendet wurde. Beende ihn oder starte das Handy neu.</string>
+    <string name="problem_world">Die Welt konnte nicht geladen werden; sie ist vielleicht beschädigt. Ein Backup kann sie zurückbringen.</string>
+    <string name="problem_overloaded">Der Server kommt nicht hinterher. Eine kleinere Sichtweite oder weniger Erweiterungen helfen.</string>
+    <string name="problem_open_settings">Einstellungen öffnen</string>
+    <string name="problem_open_content">Inhalte öffnen</string>
+    <string name="problem_dismiss">OK</string>
+    <string name="invite_share">Einladung teilen</string>
+    <string name="invite_text">Tritt meinem Minecraft-Server „%1$s" bei!\nAdresse: %2$s\nVersion: %3$s</string>
+    <string name="invite_bedrock">Bedrock: %1$s, Port %2$d</string>
+    <string name="exit_title">Unerwartet beendet: %1$s</string>
+    <string name="exit_low_memory">Android brauchte den Arbeitsspeicher für etwas anderes. Weniger Speicher für den Server oder andere Apps schließen hilft.</string>
+    <string name="exit_battery">Android hat die App beendet, um Akku zu sparen. Nimm XC Hostlet von der Akku-Optimierung aus (siehe Einrichtungskarte).</string>
+    <string name="exit_user">Die App wurde geschlossen (weggewischt oder zwangsgestoppt).</string>
+    <string name="exit_crash">Die App selbst ist abgestürzt.</string>
+    <string name="exit_system">Android hat die App beendet. Meist liegt es an den Akku- oder Hintergrund-Einstellungen des Handys.</string>
+    <string name="shortcut_start">%1$s starten</string>
 </resources>

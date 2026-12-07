@@ -63,9 +63,11 @@ class ServerService : Service() {
         scope.launch {
             manager.active.collect { ids ->
                 if (ids.isEmpty()) {
+                    manager.noteRunning(emptyList())
                     stopSelf()
                 } else {
                     val names = ids.mapNotNull { dao.get(it)?.name }
+                    manager.noteRunning(names)
                     startInForeground(names)
                 }
             }

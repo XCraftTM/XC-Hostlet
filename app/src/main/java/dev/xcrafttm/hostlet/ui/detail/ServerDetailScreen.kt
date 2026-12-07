@@ -236,7 +236,7 @@ fun ServerDetailScreen(
         // consumeWindowInsets: the keyboard padding of the tabs must not add to the bottom bar's.
         Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
             when (tab) {
-                Tab.Console -> ConsoleTab(vm, s, running)
+                Tab.Console -> ConsoleTab(vm, s, running) { fix -> if (fix == dev.xcrafttm.hostlet.servers.Problem.Fix.Content) tab = Tab.Content else onSettings(s.id) }
                 Tab.Players -> PlayersTab(s.proxy)
                 Tab.Content -> ContentTab(running)
                 Tab.Files -> FilesTab()
@@ -254,7 +254,7 @@ fun ServerDetailScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean) {
+private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean, onFix: (dev.xcrafttm.hostlet.servers.Problem.Fix) -> Unit) {
     val console by vm.console.collectAsStateWithLifecycle()
     val install by vm.install.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -303,6 +303,21 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
             Button(onClick = vm::reinstall) { Text(stringResource(R.string.retry)) }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp)) }
+
+        // A known problem in the output, in plain words and with the place to fix it.
+        var dismissed by rememberSaveable { mutableStateOf<String?>(null) }
+        val problem = remember(console) { dev.xcrafttm.hostlet.servers.Diagnosis.find(console) }?.takeIf { it.line != dismissed }
+        problem?.let { p ->
+            androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                Column(Modifier.padding(start = 12.dp, top = 8.dp, end = 4.dp)) {
+                    Text(stringResource(p.text, p.detail), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                    Row {
+                        p.fix?.let { fix -> TextButton(onClick = { onFix(fix) }) { Text(stringResource(if (fix == dev.xcrafttm.hostlet.servers.Problem.Fix.Content) R.string.problem_open_content else R.string.problem_open_settings)) } }
+                        TextButton(onClick = { dismissed = p.line }) { Text(stringResource(R.string.problem_dismiss)) }
+                    }
+                }
+            }
+        }
 
         var sent by remember { mutableStateOf(0) }
         val shown = remember(console, filter, problemsOnly) {
@@ -858,7 +873,14 @@ private fun GatewayAddress(vm: ServerDetailViewModel, s: ServerEntity, running: 
                 !running -> Text(stringResource(R.string.gateway_when_running), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> Text(stringResource(R.string.gateway_connecting), style = MaterialTheme.typography.bodySmall)
             }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val bedrockPort = t?.forwards?.get(Gateway.BEDROCK)
+            val invite = stringResource(R.string.invite_text, s.name, address, s.version) +
+                if (bedrockPort != null && s.bedrock) "\n" + stringResource(R.string.invite_bedrock, t.host.orEmpty(), bedrockPort) else ""
             Row {
+                TextButton(onClick = {
+                    context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, invite), null))
+                }) { Text(stringResource(R.string.invite_share)) }
                 TextButton(onClick = { rename = true }) { Text(stringResource(R.string.gateway_change)) }
                 TextButton(onClick = { advanced = true }) { Text(stringResource(R.string.advanced)) }
             }
