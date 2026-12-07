@@ -44,6 +44,9 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -56,6 +59,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -123,7 +127,16 @@ private enum class Tab(val icon: ImageVector, val label: Int) {
     Players(Icons.Rounded.Group, R.string.tab_players),
     Content(Icons.Rounded.Extension, R.string.tab_content),
     Files(Icons.Rounded.Folder, R.string.tab_files),
+    Network(Icons.Rounded.Public, R.string.tab_network),
+    Backups(Icons.Rounded.Backup, R.string.tab_backups),
+    Worlds(Icons.Rounded.Landscape, R.string.tab_worlds),
     More(Icons.Rounded.MoreHoriz, R.string.tab_more),
+    ;
+
+    companion object {
+        /** Tabs the user can put into the bottom bar (Console and More are always there). */
+        val pinnable = listOf(Players, Content, Files, Network, Backups, Worlds)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -137,8 +150,9 @@ fun ServerDetailScreen(
     val server by vm.server.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Console) }
-    // Sub-page of the More tab: "" = the list, else "backups" or "network".
-    var more by rememberSaveable { mutableStateOf("") }
+    val pinned by vm.barTabs.collectAsStateWithLifecycle()
+    // The bottom bar: Console, the user's choice (app-wide), More. Everything else lives under More.
+    val bar = listOf(Tab.Console) + pinned.mapNotNull { n -> Tab.pinnable.firstOrNull { it.name == n } } + Tab.More
     var menu by remember { mutableStateOf(false) }
     val s = server ?: return
     val running = state == ServerState.Running || state == ServerState.Starting || state == ServerState.Stopping
@@ -148,12 +162,12 @@ fun ServerDetailScreen(
     val back = {
         when {
             tab == Tab.Files && files.up() -> Unit
-            tab == Tab.More && more.isNotEmpty() -> more = ""
+            tab !in bar -> tab = Tab.More
             tab != Tab.Console -> tab = Tab.Console
             else -> onBack()
         }
     }
-    BackHandler(enabled = tab != Tab.Console) { if (tab == Tab.More && more.isNotEmpty()) more = "" else tab = Tab.Console }
+    BackHandler(enabled = tab != Tab.Console) { tab = if (tab !in bar) Tab.More else Tab.Console }
 
     Scaffold(
         topBar = {
@@ -190,9 +204,9 @@ fun ServerDetailScreen(
         },
         bottomBar = {
             NavigationBar {
-                Tab.entries.forEach { t ->
+                bar.forEach { t ->
                     NavigationBarItem(
-                        selected = tab == t, onClick = { tab = t },
+                        selected = tab == t || (t == Tab.More && tab !in bar), onClick = { tab = t },
                         icon = { Icon(t.icon, null) },
                         label = { Text(stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )
@@ -207,11 +221,10 @@ fun ServerDetailScreen(
                 Tab.Players -> PlayersTab(s.proxy)
                 Tab.Content -> ContentTab(running)
                 Tab.Files -> FilesTab()
-                Tab.More -> when (more) {
-                    "backups" -> BackupsTab()
-                    "network" -> NetworkTab(vm, s, running)
-                    else -> SettingsTab(vm, s, running, onSettings, onProperties, onBack) { more = it }
-                }
+                Tab.Network -> NetworkTab(vm, s, running)
+                Tab.Backups -> BackupsTab()
+                Tab.Worlds -> WorldsTab(s.proxy)
+                Tab.More -> SettingsTab(vm, s, running, bar, onSettings, onProperties, onBack) { tab = it }
             }
         }
     }
@@ -694,24 +707,22 @@ private fun gatewayError(code: String): String = when {
 
 @Composable
 private fun SettingsTab(
-    vm: ServerDetailViewModel, s: ServerEntity, running: Boolean,
-    onSettings: (Long) -> Unit, onProperties: (Long) -> Unit, onBack: () -> Unit, onMore: (String) -> Unit,
+    vm: ServerDetailViewModel, s: ServerEntity, running: Boolean, bar: List<Tab>,
+    onSettings: (Long) -> Unit, onProperties: (Long) -> Unit, onBack: () -> Unit, onMore: (Tab) -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
+    var editBar by remember { mutableStateOf(false) }
     val ready = s.installState == InstallState.Ready
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ListItem(
-            modifier = Modifier.clickable { onMore("network") },
-            leadingContent = { Icon(Icons.Rounded.Public, null) },
-            headlineContent = { Text(stringResource(R.string.tab_network)) },
-            supportingContent = { Text(if (s.gatewayName != null) "${s.gatewayName}.${vm.gatewayConfig.collectAsStateWithLifecycle().value.host}" else stringResource(R.string.network_short)) },
-        )
-        ListItem(
-            modifier = Modifier.clickable { onMore("backups") },
-            leadingContent = { Icon(Icons.Rounded.Backup, null) },
-            headlineContent = { Text(stringResource(R.string.tab_backups)) },
-            supportingContent = { Text(stringResource(R.string.backups_short)) },
-        )
+        // Everything that is not in the bottom bar.
+        Tab.pinnable.filter { it !in bar }.forEach { t ->
+            ListItem(
+                modifier = Modifier.clickable { onMore(t) },
+                leadingContent = { Icon(t.icon, null) },
+                headlineContent = { Text(stringResource(t.label)) },
+            )
+        }
+        HorizontalDivider()
         ListItem(
             modifier = Modifier.clickable { onSettings(s.id) },
             leadingContent = { Icon(Icons.Rounded.Tune, null) },
@@ -730,6 +741,12 @@ private fun SettingsTab(
             headlineContent = { Text(stringResource(R.string.auto_restart)) },
             trailingContent = { Switch(checked = s.autoRestart, onCheckedChange = null) },
         )
+        ListItem(
+            modifier = Modifier.clickable { editBar = true },
+            leadingContent = { Icon(Icons.Rounded.MoreHoriz, null) },
+            headlineContent = { Text(stringResource(R.string.bar_edit)) },
+            supportingContent = { Text(stringResource(R.string.bar_edit_help)) },
+        )
         HorizontalDivider()
         ListItem(
             modifier = Modifier.clickable(enabled = !running && s.installState != InstallState.Installing) { vm.reinstall() },
@@ -743,6 +760,7 @@ private fun SettingsTab(
             headlineContent = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
         )
     }
+    if (editBar) BarDialog(bar.filter { it in Tab.pinnable }, onSave = { vm.setBarTabs(it.map(Tab::name)); editBar = false }, onDismiss = { editBar = false })
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -750,6 +768,124 @@ private fun SettingsTab(
             text = { Text(stringResource(R.string.delete_text)) },
             confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete(); onBack() }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+/** Chooses and orders the tabs between Console and More (applies to every server). */
+@Composable
+private fun BarDialog(current: List<Tab>, onSave: (List<Tab>) -> Unit, onDismiss: () -> Unit) {
+    var chosen by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.bar_edit)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.bar_edit_rule, dev.xcrafttm.hostlet.ui.common.UiPrefs.MAX_BAR), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                (chosen + Tab.pinnable.filter { it !in chosen }).forEach { t ->
+                    val index = chosen.indexOf(t)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = index >= 0,
+                            enabled = index >= 0 || chosen.size < dev.xcrafttm.hostlet.ui.common.UiPrefs.MAX_BAR,
+                            onCheckedChange = { on -> chosen = if (on) chosen + t else chosen - t },
+                        )
+                        Icon(t.icon, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(t.label), modifier = Modifier.weight(1f))
+                        if (index >= 0) {
+                            IconButton(enabled = index > 0, onClick = { chosen = chosen.toMutableList().apply { add(index - 1, removeAt(index)) } }) { Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.bar_up)) }
+                            IconButton(enabled = index < chosen.lastIndex, onClick = { chosen = chosen.toMutableList().apply { add(index + 1, removeAt(index)) } }) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.bar_down)) }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(chosen) }) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+// -------------------------------------------------------------------------------------- worlds
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun WorldsTab(proxy: Boolean, vm: WorldsViewModel = hiltViewModel()) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    var actions by remember { mutableStateOf<World?>(null) }
+    var confirmDelete by remember { mutableStateOf<World?>(null) }
+    var create by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf<World?>(null) }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::import) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val w = exporting; exporting = null
+        if (uri != null && w != null) vm.export(w, uri)
+    }
+    if (proxy) {
+        Text(stringResource(R.string.worlds_proxy), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { create = true }, enabled = !ui.busy) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.worlds_new)) }
+            Button(onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }, enabled = !ui.busy) { Icon(Icons.Rounded.Upload, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.worlds_import)) }
+        }
+        if (ui.busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        if (ui.changed) Text(stringResource(R.string.worlds_restart), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(horizontal = 16.dp))
+        ui.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
+        if (ui.worlds.isEmpty()) Text(stringResource(R.string.worlds_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn {
+            items(ui.worlds, key = { it.name }) { w ->
+                ListItem(
+                    modifier = Modifier.clickable { actions = w },
+                    leadingContent = { Icon(Icons.Rounded.Landscape, null, tint = if (w.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
+                    headlineContent = { Text(w.name) },
+                    supportingContent = {
+                        Text(listOfNotNull(if (w.active) stringResource(R.string.worlds_active) else null, formatSize(w.size), formatTime(w.modified)).joinToString(" · "),
+                            color = if (w.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
+                    trailingContent = { IconButton(onClick = { actions = w }) { Icon(Icons.Rounded.MoreVert, w.name) } },
+                )
+                HorizontalDivider()
+            }
+        }
+    }
+    actions?.let { w ->
+        AlertDialog(
+            onDismissRequest = { actions = null },
+            title = { Text(w.name) },
+            text = {
+                Column {
+                    if (!w.active) TextButton(onClick = { vm.activate(w.name); actions = null }) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.worlds_activate)) }
+                    TextButton(onClick = { actions = null; exporting = w; exporter.launch("${w.name}.zip") }) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.files_export)) }
+                    TextButton(onClick = { actions = null; confirmDelete = w }) { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { actions = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    confirmDelete?.let { w ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text(stringResource(R.string.delete_title, w.name)) },
+            text = { Text(stringResource(R.string.worlds_delete_text)) },
+            confirmButton = { TextButton(onClick = { vm.delete(w); confirmDelete = null }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    if (create) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { create = false },
+            title = { Text(stringResource(R.string.worlds_new)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.worlds_new_help), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(name, { name = it.filter { c -> c.isLetterOrDigit() || c in "_-" }.take(40) }, singleLine = true, label = { Text(stringResource(R.string.server_name)) })
+                }
+            },
+            confirmButton = { TextButton(enabled = name.isNotBlank() && ui.worlds.none { it.name == name }, onClick = { vm.activate(name); create = false }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { create = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

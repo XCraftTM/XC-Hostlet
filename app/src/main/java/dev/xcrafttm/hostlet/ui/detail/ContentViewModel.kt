@@ -10,6 +10,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.xcrafttm.hostlet.ServerRoute
 import dev.xcrafttm.hostlet.content.Hit
 import dev.xcrafttm.hostlet.content.Modrinth
+import dev.xcrafttm.hostlet.content.Project
 import dev.xcrafttm.hostlet.content.ProjectVersion
 import dev.xcrafttm.hostlet.data.ServerDao
 import dev.xcrafttm.hostlet.servers.ServerProperties
@@ -53,6 +54,22 @@ data class ContentUi(
     val busy: Set<String> = emptySet(),
     val message: String? = null,
     val changed: Boolean = false,
+    /** relevance, downloads, follows, newest, updated */
+    val sort: String = "downloads",
+    val categories: List<String> = emptyList(),
+    val selectedCategories: Set<String> = emptySet(),
+    /** Only projects with a version for this server's Minecraft version. */
+    val matchVersion: Boolean = true,
+    val page: ProjectPage? = null,
+)
+
+/** A project's page: description and the versions that fit this server. */
+data class ProjectPage(
+    val id: String,
+    val project: Project? = null,
+    val versions: List<ProjectVersion> = emptyList(),
+    val loading: Boolean = true,
+    val error: String? = null,
 )
 
 /** Plugins, mods and datapacks of one server: what is installed, updates, and the Modrinth store. */
@@ -85,6 +102,8 @@ class ContentViewModel @Inject constructor(
             }
             _ui.update { it.copy(kinds = kinds, kind = kinds.firstOrNull()) }
             refresh()
+            runCatching { modrinth.categories() }.onSuccess { c -> _ui.update { it.copy(categories = c) } }
+                .onFailure { android.util.Log.w("Hostlet", "categories", it) }
         }
     }
 
@@ -124,6 +143,26 @@ class ContentViewModel @Inject constructor(
     fun setKind(kind: ContentKind) { _ui.update { it.copy(kind = kind, hits = emptyList(), installed = emptyList()) }; refresh(); if (_ui.value.discover) search() }
     fun setDiscover(on: Boolean) { _ui.update { it.copy(discover = on) }; if (on && _ui.value.hits.isEmpty()) search() }
     fun setQuery(q: String) { _ui.update { it.copy(query = q) }; search(debounce = true) }
+    fun setSort(sort: String) { _ui.update { it.copy(sort = sort) }; search() }
+    fun toggleCategory(c: String) { _ui.update { it.copy(selectedCategories = if (c in it.selectedCategories) it.selectedCategories - c else it.selectedCategories + c) }; search() }
+    fun setMatchVersion(on: Boolean) { _ui.update { it.copy(matchVersion = on) }; search() }
+
+    fun openProject(projectId: String) {
+        val kind = _ui.value.kind ?: return
+        _ui.update { it.copy(page = ProjectPage(projectId)) }
+        viewModelScope.launch {
+            val result = runCatching { modrinth.project(projectId) to modrinth.versions(projectId, loaders(kind), gameVersion) }
+            _ui.update { ui ->
+                if (ui.page?.id != projectId) ui
+                else ui.copy(page = result.fold(
+                    { (p, v) -> ProjectPage(projectId, p, v, loading = false) },
+                    { e -> ProjectPage(projectId, loading = false, error = e.message ?: "$e") },
+                ))
+            }
+        }
+    }
+
+    fun closeProject() = _ui.update { it.copy(page = null) }
 
     private fun sha1(file: File): String {
         val md = MessageDigest.getInstance("SHA-1")
@@ -165,24 +204,27 @@ class ContentViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             if (debounce) delay(350)
             _ui.update { it.copy(searching = true, message = null) }
-            val result = runCatching { modrinth.search(_ui.value.query.trim(), kind.type, loaders(kind), gameVersion) }
+            val u = _ui.value
+            val result = runCatching {
+                modrinth.search(u.query.trim(), kind.type, loaders(kind), gameVersion.takeIf { u.matchVersion }, u.sort, u.selectedCategories.toList())
+            }
             _ui.update { it.copy(searching = false, hits = result.getOrDefault(emptyList()), message = result.exceptionOrNull()?.message) }
         }
     }
 
     /** Installs the newest fitting version of a project and the projects it requires. */
-    fun install(projectId: String) = viewModelScope.launch {
+    fun install(projectId: String, version: ProjectVersion? = null) = viewModelScope.launch {
         val kind = _ui.value.kind ?: return@launch
         _ui.update { it.copy(busy = it.busy + projectId, message = null) }
-        runCatching { installProject(projectId, kind, depth = 0) }
+        runCatching { installProject(projectId, kind, depth = 0, chosen = version) }
             .onFailure { e -> _ui.update { it.copy(message = e.message ?: "$e") } }
             .onSuccess { _ui.update { it.copy(changed = true) } }
         _ui.update { it.copy(busy = it.busy - projectId) }
         refresh()
     }
 
-    private suspend fun installProject(projectId: String, kind: ContentKind, depth: Int) {
-        val version = modrinth.versions(projectId, loaders(kind), gameVersion).firstOrNull()
+    private suspend fun installProject(projectId: String, kind: ContentKind, depth: Int, chosen: ProjectVersion? = null) {
+        val version = chosen ?: modrinth.versions(projectId, loaders(kind), gameVersion).firstOrNull()
             ?: error(context.getString(dev.xcrafttm.hostlet.R.string.content_no_version))
         val file = version.file ?: error("no file")
         // Replace other files of the same project.

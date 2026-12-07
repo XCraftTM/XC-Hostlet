@@ -31,7 +31,11 @@ class ServerDetailViewModel @Inject constructor(
     private val dao: ServerDao,
     private val manager: ServerManager,
     mcJars: McJarsClient,
+    private val uiPrefs: dev.xcrafttm.hostlet.ui.common.UiPrefs,
 ) : ViewModel() {
+    val barTabs = uiPrefs.barTabs
+    fun setBarTabs(tabs: List<String>) = uiPrefs.setBarTabs(tabs)
+
     val id: Long = savedState.toRoute<ServerRoute>().id
 
     val server = dao.observe(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

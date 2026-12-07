@@ -54,12 +54,25 @@ data class ProjectVersion(
     val dependencies: List<Dependency> = emptyList(),
     @SerialName("game_versions") val gameVersions: List<String> = emptyList(),
     val loaders: List<String> = emptyList(),
+    val changelog: String? = null,
+    @SerialName("version_type") val type: String = "release",
 ) {
     val file: VersionFile? get() = files.firstOrNull { it.primary } ?: files.firstOrNull()
 }
 
 @Serializable
-data class Project(val id: String, val slug: String = "", val title: String = "", val description: String = "", @SerialName("icon_url") val icon: String? = null)
+data class Project(
+    val id: String, val slug: String = "", val title: String = "", val description: String = "",
+    @SerialName("icon_url") val icon: String? = null,
+    /** Long description (Markdown). */
+    val body: String = "",
+    val downloads: Long = 0,
+    val categories: List<String> = emptyList(),
+    @SerialName("source_url") val source: String? = null,
+)
+
+@Serializable
+data class Category(val name: String, @SerialName("project_type") val projectType: String = "", val header: String = "")
 
 /** Client for https://modrinth.com (plugins, mods, datapacks). */
 class Modrinth(private val http: HttpClient) {
@@ -68,15 +81,23 @@ class Modrinth(private val http: HttpClient) {
     private fun array(values: List<String>) = JsonArray(values.map(::JsonPrimitive)).toString()
 
     /** [type]: plugin, mod or datapack. Empty [loaders]/[gameVersion] don't filter. */
-    suspend fun search(query: String, type: String, loaders: List<String>, gameVersion: String?, offset: Int = 0): List<Hit> {
+    suspend fun search(
+        query: String, type: String, loaders: List<String>, gameVersion: String?,
+        /** relevance, downloads, follows, newest or updated */
+        sort: String = "relevance",
+        /** Every category must match. */
+        categories: List<String> = emptyList(),
+        offset: Int = 0,
+    ): List<Hit> {
         val facets = buildList {
             add(listOf("project_type:$type"))
             if (loaders.isNotEmpty() && type != "datapack") add(loaders.map { "categories:$it" })
             if (!gameVersion.isNullOrBlank()) add(listOf("versions:$gameVersion"))
+            categories.forEach { add(listOf("categories:$it")) }
         }
         return http.get("$base/search") {
             parameter("query", query); parameter("limit", 30); parameter("offset", offset)
-            parameter("index", if (query.isBlank()) "downloads" else "relevance")
+            parameter("index", sort)
             parameter("facets", JsonArray(facets.map { f -> JsonArray(f.map(::JsonPrimitive)) }).toString())
         }.body<SearchResult>().hits
     }
@@ -87,6 +108,12 @@ class Modrinth(private val http: HttpClient) {
             if (loaders.isNotEmpty()) parameter("loaders", array(loaders))
             if (!gameVersion.isNullOrBlank()) parameter("game_versions", array(listOf(gameVersion)))
         }.body()
+
+    suspend fun project(id: String): Project = http.get("$base/project/$id").body()
+
+    /** Content categories (adventure, economy, ...), without loaders and other tag groups. */
+    suspend fun categories(): List<String> =
+        http.get("$base/tag/category").body<List<Category>>().filter { it.projectType == "mod" && it.header == "categories" }.map { it.name }.distinct()
 
     suspend fun projects(ids: Collection<String>): List<Project> =
         if (ids.isEmpty()) emptyList() else http.get("$base/projects") { parameter("ids", array(ids.toList())) }.body()

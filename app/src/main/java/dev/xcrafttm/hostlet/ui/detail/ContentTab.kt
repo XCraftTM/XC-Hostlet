@@ -1,6 +1,26 @@
 package dev.xcrafttm.hostlet.ui.detail
 
 import androidx.compose.foundation.clickable
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -133,11 +153,29 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
                 placeholder = { Text(stringResource(R.string.content_search, kindLabel(kind))) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             )
+            // Sort, version filter and categories in one scrolling row.
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                var sortMenu by remember { mutableStateOf(false) }
+                Box {
+                    AssistChip(onClick = { sortMenu = true }, label = { Text(stringResource(R.string.content_sort, sortLabel(ui.sort))) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, null, Modifier.size(18.dp)) })
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        listOf("relevance", "downloads", "follows", "newest", "updated").forEach { s ->
+                            DropdownMenuItem(text = { Text(sortLabel(s)) }, onClick = { vm.setSort(s); sortMenu = false })
+                        }
+                    }
+                }
+                FilterChip(selected = ui.matchVersion, onClick = { vm.setMatchVersion(!ui.matchVersion) }, label = { Text(stringResource(R.string.content_match_version)) })
+                ui.categories.forEach { c ->
+                    FilterChip(selected = c in ui.selectedCategories, onClick = { vm.toggleCategory(c) }, label = { Text(c.replaceFirstChar { it.uppercase() }) })
+                }
+            }
             if (ui.searching) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+            if (ui.hits.isEmpty() && !ui.searching) Text(stringResource(R.string.content_no_hits), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             val installed = ui.installed.mapNotNull { it.projectId }.toSet()
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(ui.hits, key = { it.id }) { hit ->
                     ListItem(
+                        modifier = Modifier.clickable { vm.openProject(hit.id) },
                         leadingContent = { ProjectIcon(hit.icon) },
                         headlineContent = { Text(hit.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
@@ -159,6 +197,7 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
             }
         }
     }
+    ui.page?.let { ProjectPageDialog(it, ui, vm) }
     ui.installed.firstOrNull { it.file == selected }?.let { item ->
         AlertDialog(
             onDismissRequest = { selected = null },
@@ -166,6 +205,7 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
             text = {
                 Column {
                     Text(item.file, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (item.projectId != null) TextButton(onClick = { vm.openProject(item.projectId); selected = null }) { Text(stringResource(R.string.content_page)) }
                     if (item.update != null) TextButton(onClick = { vm.update(item); selected = null }) { Text(stringResource(R.string.content_update_to, item.update.number)) }
                     TextButton(onClick = { vm.toggle(item); selected = null }) { Text(stringResource(if (item.enabled) R.string.content_disable else R.string.content_enable)) }
                     TextButton(onClick = { vm.delete(item); selected = null }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
@@ -173,6 +213,106 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
             },
             confirmButton = { TextButton(onClick = { selected = null }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+@Composable
+private fun sortLabel(sort: String) = stringResource(
+    when (sort) {
+        "downloads" -> R.string.sort_downloads
+        "follows" -> R.string.sort_follows
+        "newest" -> R.string.sort_newest
+        "updated" -> R.string.sort_updated
+        else -> R.string.sort_relevance
+    },
+)
+
+/** Markdown/HTML of a project page as readable plain text. */
+private fun plain(body: String): String = body
+    .replace(Regex("<br\\s*/?>|</p>|</h\\d>|</li>"), "\n")
+    .replace(Regex("<[^>]+>"), "")
+    .replace(Regex("!\\[[^\\]]*]\\([^)]*\\)"), "")
+    .replace(Regex("\\[([^\\]]+)]\\([^)]*\\)"), "$1")
+    .replace(Regex("(?m)^#{1,6}\\s*"), "")
+    .replace(Regex("[*_`]{1,3}"), "")
+    .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ")
+    .replace(Regex("\n{3,}"), "\n\n").trim()
+
+/** Full-screen page of a project: description, and its fitting versions with change notes. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ProjectPageDialog(page: ProjectPage, ui: ContentUi, vm: ContentViewModel) {
+    val context = LocalContext.current
+    val installedVersions = ui.installed.filter { it.projectId == page.id }.mapNotNull { it.version }.toSet()
+    Dialog(onDismissRequest = vm::closeProject, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(page.project?.title ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = { IconButton(onClick = vm::closeProject) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                    actions = {
+                        page.project?.let { p ->
+                            IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://modrinth.com/project/${p.slug.ifBlank { p.id }}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.content_open_modrinth))
+                            }
+                        }
+                    },
+                )
+            },
+        ) { pad ->
+            var tab by remember { mutableStateOf(0) }
+            var expanded by remember { mutableStateOf<String?>(null) }
+            Column(Modifier.padding(pad).fillMaxSize()) {
+                if (page.loading) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
+                page.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+                val p = page.project ?: return@Column
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ProjectIcon(p.icon)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(p.description, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text("${formatCount(p.downloads)} ↓ · ${p.categories.joinToString()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                    ToggleButton(checked = tab == 0, onCheckedChange = { tab = 0 }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.content_versions, page.versions.size)) }
+                    ToggleButton(checked = tab == 1, onCheckedChange = { tab = 1 }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.content_description)) }
+                }
+                if (tab == 1) {
+                    Text(plain(p.body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp))
+                } else {
+                    if (page.versions.isEmpty() && !page.loading) Text(stringResource(R.string.content_no_version), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                        items(page.versions, key = { it.id }) { v ->
+                            ListItem(
+                                modifier = Modifier.clickable { expanded = if (expanded == v.id) null else v.id },
+                                headlineContent = { Text(v.number, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                supportingContent = {
+                                    Column {
+                                        Text(
+                                            listOfNotNull(v.published.take(10), v.type.takeIf { it != "release" }, v.gameVersions.takeLast(3).joinToString()).joinToString(" · "),
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (expanded == v.id) Text(
+                                            plain(v.changelog.orEmpty()).ifBlank { stringResource(R.string.no_changes) },
+                                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp),
+                                        )
+                                    }
+                                },
+                                trailingContent = {
+                                    when {
+                                        v.number in installedVersions -> Icon(Icons.Rounded.Check, stringResource(R.string.content_installed_mark), tint = MaterialTheme.colorScheme.primary)
+                                        page.id in ui.busy -> LoadingIndicator(Modifier.size(32.dp))
+                                        else -> FilledTonalIconButton(onClick = { vm.install(page.id, v) }) { Icon(Icons.Rounded.Download, stringResource(R.string.content_install)) }
+                                    }
+                                },
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
