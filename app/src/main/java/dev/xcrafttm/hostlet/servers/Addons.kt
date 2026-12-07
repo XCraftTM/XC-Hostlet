@@ -105,6 +105,9 @@ class Addons @Inject constructor(
     suspend fun preparePumpkin(server: ServerEntity, dir: File, publicPorts: Map<String, Int>) = withContext(Dispatchers.IO) {
         val file = File(dir, "pumpkin.toml")
         val first = !file.isFile
+        // Pumpkin remembers a refused plugin and then stays silent about it. The app asks the
+        // host itself (see Pumpkin.permissionRequests), so every start decides anew from the config.
+        File(dir, "plugins/permission_cache.json").delete()
         val public = publicPorts[Gateway.BEDROCK]
         if (public != null) prefs.edit().putInt("bedrock-public-${server.id}", public).apply()
         val gatewayIp = if (public == null) null else runCatching {
@@ -117,7 +120,10 @@ class Addons @Inject constructor(
             java += mapOf("motd" to Pumpkin.quote(server.name), "view_distance" to "8", "max_players" to "20")
             bedrock += mapOf("motd" to Pumpkin.quote(server.name), "view_distance" to "8", "max_players" to "20")
         }
-        Pumpkin.configure(file, mapOf(
+        Pumpkin.configure(file, buildMap {
+            // A plugin's own data folder is harmless; everything else the host decides per plugin.
+            if (first) put("plugins", mapOf("allowed_permissions" to "[\"fs.read.data\", \"fs.write.data\"]"))
+        } + mapOf(
             "networking.java" to java,
             "networking.bedrock" to bedrock,
             "networking.bedrock.nethernet" to mapOf(

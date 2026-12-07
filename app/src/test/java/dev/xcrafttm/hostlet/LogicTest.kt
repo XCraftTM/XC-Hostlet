@@ -56,6 +56,9 @@ class LogicTest {
         assertEquals("XCraftTM", join.find("[15:08:08 INFO]: System chat: XCraftTM joined the game")!!.groupValues[1])
         assertEquals("Bob", join.find("[12:00:00] [Server thread/INFO]: Bob joined the game")!!.groupValues[1])
         assertEquals(".Steve", join.find("[12:00:00 INFO]: .Steve joined the game")!!.groupValues[1])
+        // Pumpkin
+        assertEquals("Bob", join.find("17:14:30  INFO Bob joined the game")!!.groupValues[1])
+        assertNull(join.find("17:14:30  INFO <Bob> Alice joined the game"))
         assertNull(join.find("[12:00:00 INFO]: <Bob> Alice joined the game"))
         assertNull(join.find("[12:00:00 INFO]: [Not Secure] <Bob> System chat: Alice joined the game"))
     }
@@ -73,6 +76,25 @@ class LogicTest {
         assertEquals("true", dev.xcrafttm.hostlet.servers.Pumpkin.read(file, "networking.bedrock", "enabled"))
         assertEquals("1.2.3.4", dev.xcrafttm.hostlet.servers.Pumpkin.read(file, "networking.bedrock.nethernet", "external_ip"))
         assertTrue(file.readText().startsWith("seed = \"1\""))
+        file.delete()
+    }
+
+    @Test
+    fun pumpkinPermissionRequestsAreRead() {
+        val console = listOf(
+            "17:21:17  INFO Starting Pumpkin 0.2.2",
+            "Plugin \"PumpkinTAB\" (0.2.6) requests the following permissions:",
+            "  - fs.read.data: Allows the plugin to read files within its own data folder.",
+            "  - network.outbound: Allows connections.",
+            "17:21:17  WARN Console readline is not available; cannot prompt for plugin \"PumpkinTAB\" permissions",
+            "17:21:17  WARN Permission denied for plugin \"PumpkinTAB\", skipping loading.",
+        )
+        val r = dev.xcrafttm.hostlet.servers.Pumpkin.permissionRequests(console).single()
+        assertEquals("PumpkinTAB", r.plugin)
+        assertEquals(listOf("fs.read.data", "network.outbound"), r.permissions.map { it.first })
+        val file = java.io.File.createTempFile("pumpkin", ".toml")
+        dev.xcrafttm.hostlet.servers.Pumpkin.allow(file, "PumpkinTAB", r.permissions.map { it.first })
+        assertTrue(file.readText().contains("[plugins.overrides.PumpkinTAB]\nallowed_permissions = [\"fs.read.data\", \"network.outbound\"]"))
         file.delete()
     }
 

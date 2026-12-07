@@ -384,4 +384,12 @@
     <string name="bedrock_port_default">Port: %1$d (der Standardport, Bedrock trägt ihn von selbst ein)</string>
     <string name="pumpkin_help">Ein sehr leichter und schneller Server in Rust (Minecraft 26.3). Noch jung: keine Bukkit-Plugins oder Mods und noch nicht jede Spielmechanik.</string>
     <string name="bedrock_help_builtin">Spieler auf Handy, Konsole und Windows (Bedrock Edition) können beitreten. Pumpkin hat das eingebaut.</string>
+    <string name="market_search">Pumpkin-Plugins suchen…</string>
+    <string name="market_installed">Installiert</string>
+    <string name="market_paid">Kostenpflichtig: auf market.pumpkinmc.org erhältlich</string>
+    <string name="market_install">Installieren</string>
+    <string name="market_restart">Starte den Server neu, damit die Änderung wirkt.</string>
+    <string name="market_next_start">Wirkt beim nächsten Start des Servers.</string>
+    <string name="market_permissions">%1$s wurde nicht geladen: Es verlangt diese Berechtigungen</string>
+    <string name="market_allow">Erlauben und neu starten</string>
 </resources>

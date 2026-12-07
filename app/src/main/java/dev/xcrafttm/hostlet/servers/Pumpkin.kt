@@ -61,4 +61,39 @@ object Pumpkin {
         }
         return null
     }
+
+    /** A plugin Pumpkin did not load because nobody granted what it asks for. */
+    data class PermissionRequest(val plugin: String, val permissions: List<Pair<String, String>>)
+
+    private val REQUEST = Regex("""Plugin "(.+?)" \(.*?\) requests the following permissions:""")
+    private val PERMISSION = Regex("""^\s+- ([A-Za-z0-9_.*-]+): ?(.*)$""")
+    private val DENIED = Regex("""Permission denied for plugin "(.+?)"""")
+    private val ANSI = Regex("\u001B\\[[;\\d]*m")
+
+    /**
+     * Plugins the server skipped in its current run because their permissions were not granted.
+     * Pumpkin would ask on a terminal; the app shows the request instead and writes the answer
+     * into `pumpkin.toml`.
+     */
+    fun permissionRequests(console: List<String>): List<PermissionRequest> {
+        val start = console.indexOfLast { "Starting Pumpkin" in it }.coerceAtLeast(0)
+        val requested = LinkedHashMap<String, MutableList<Pair<String, String>>>()
+        val denied = HashSet<String>()
+        var current: MutableList<Pair<String, String>>? = null
+        for (raw in console.subList(start, console.size)) {
+            val line = raw.replace(ANSI, "")
+            REQUEST.find(line)?.let { current = requested.getOrPut(it.groupValues[1]) { mutableListOf() }.also { l -> l.clear() }; return@let }
+            val p = PERMISSION.find(line)
+            if (p != null && current != null) { current!!.add(p.groupValues[1] to p.groupValues[2]); continue }
+            if (REQUEST.find(line) == null) current = null
+            DENIED.find(line)?.let { denied += it.groupValues[1] }
+        }
+        return requested.filterKeys { it in denied }.map { PermissionRequest(it.key, it.value) }
+    }
+
+    /** Grants [permissions] to [plugin] for good. */
+    fun allow(file: File, plugin: String, permissions: List<String>) {
+        val key = if (Regex("^[A-Za-z0-9_-]+$").matches(plugin)) plugin else quote(plugin)
+        configure(file, mapOf("plugins.overrides.$key" to mapOf("allowed_permissions" to permissions.joinToString(", ", "[", "]") { quote(it) })))
+    }
 }

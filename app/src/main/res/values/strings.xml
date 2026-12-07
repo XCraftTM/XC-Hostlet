@@ -389,4 +389,12 @@
     <string name="bedrock_port_default">Port: %1$d (the standard port, Bedrock fills it in by itself)</string>
     <string name="pumpkin_help">A very light and fast server written in Rust (Minecraft 26.3). Still young: no Bukkit plugins or mods, and not every game mechanic yet.</string>
     <string name="bedrock_help_builtin">Let players on phones, consoles and Windows (Bedrock Edition) join. Pumpkin has this built in.</string>
+    <string name="market_search">Search Pumpkin plugins…</string>
+    <string name="market_installed">Installed</string>
+    <string name="market_paid">Paid: get it on market.pumpkinmc.org</string>
+    <string name="market_install">Install</string>
+    <string name="market_restart">Restart the server to apply the change.</string>
+    <string name="market_next_start">Applies the next time the server starts.</string>
+    <string name="market_permissions">%1$s was not loaded: it asks for these permissions</string>
+    <string name="market_allow">Allow and restart</string>
 </resources>

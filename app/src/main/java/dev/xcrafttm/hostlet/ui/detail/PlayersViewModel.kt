@@ -58,8 +58,11 @@ class PlayersViewModel @Inject constructor(
         }
     }
 
+    /** Pumpkin keeps its player lists in `data/`. */
+    private val lists get() = File(dir, "data").takeIf { File(dir, "pumpkin.toml").isFile } ?: dir
+
     private fun names(file: String): Set<String> = runCatching {
-        Json.parseToJsonElement(File(dir, file).readText()).jsonArray.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.content }.toSet()
+        Json.parseToJsonElement(File(lists, file).readText()).jsonArray.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.content }.toSet()
     }.getOrDefault(emptySet())
 
     private suspend fun refresh() {
@@ -72,7 +75,8 @@ class PlayersViewModel @Inject constructor(
             val banned = names("banned-players.json")
             val known = names("usercache.json")
             val all = (known + ops + whitelist + banned + online).sortedWith(compareBy({ it !in online }, { it.lowercase() }))
-            val whitelistOn = runCatching { File(dir, "server.properties").readLines().any { it.trim() == "white-list=true" } }.getOrDefault(false)
+            val whitelistOn = runCatching { File(dir, "server.properties").readLines().any { it.trim() == "white-list=true" } }.getOrDefault(false) ||
+                dev.xcrafttm.hostlet.servers.Pumpkin.read(File(dir, "pumpkin.toml"), "", "white_list") == "true"
             PlayersUi(all.map { Player(it, it in online, it in ops, it in whitelist, it in banned) }, running, whitelistOn)
         }
         _ui.value = ui
@@ -96,8 +100,8 @@ class PlayersViewModel @Inject constructor(
 
     companion object {
         private val ANSI = Regex("\u001B\\[[;\\d]*m")
-        private val JOIN = Regex("""(?:\]:|\]) (?:\[[^\]]*\] )?(?:System chat: )?([A-Za-z0-9_.*]{1,17}) joined the game""")
-        private val LEAVE = Regex("""(?:\]:|\]) (?:\[[^\]]*\] )?(?:System chat: )?([A-Za-z0-9_.*]{1,17}) left the game""")
+        private val JOIN = Regex("""(?:\]:|\]|\bINFO) +(?:\[[^\]]*\] )?(?:System chat: )?([A-Za-z0-9_.*]{1,17}) joined the game""")
+        private val LEAVE = Regex("""(?:\]:|\]|\bINFO) +(?:\[[^\]]*\] )?(?:System chat: )?([A-Za-z0-9_.*]{1,17}) left the game""")
         fun validName(name: String) = Regex("^[A-Za-z0-9_.*]{1,17}$").matches(name)
     }
 }

@@ -241,7 +241,7 @@ fun ServerDetailScreen(
             when (tab) {
                 Tab.Console -> ConsoleTab(vm, s, running) { fix -> if (fix == dev.xcrafttm.hostlet.servers.Problem.Fix.Content) tab = Tab.Content else onSettings(s.id) }
                 Tab.Players -> PlayersTab(s.proxy)
-                Tab.Content -> ContentTab(running)
+                Tab.Content -> if (dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(s.software)) PumpkinContentTab(running) else ContentTab(running)
                 Tab.Files -> FilesTab()
                 Tab.Network -> NetworkTab(vm, s, running)
                 Tab.Backups -> BackupsTab()
