@@ -167,7 +167,6 @@ class Automation @Inject constructor(
 
             val since = emptySince[id]
             if (server.sleepMinutes > 0 && !server.proxy && empty && since != null && now - since >= server.sleepMinutes * 60_000L && id !in busy) {
-                manager.requestSend(id, "say " + context.getString(R.string.sleep_announce))
                 manager.requestSleep(id)
             }
         }

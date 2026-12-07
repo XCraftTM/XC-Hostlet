@@ -335,7 +335,16 @@ async fn open_forward(shared: &Shared, name: &str, kind: &str, notify: mpsc::Sen
     };
     let token: [u8; 8] = rand::random();
     let mut tasks = Vec::new();
-    let udp = match UdpSocket::bind((cfg.bind_ip.as_str(), port)).await {
+    // After a reconnect the phone's previous session may still hold the port for a moment.
+    let mut bound = UdpSocket::bind((cfg.bind_ip.as_str(), port)).await;
+    for _ in 0..15 {
+        if bound.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        bound = UdpSocket::bind((cfg.bind_ip.as_str(), port)).await;
+    }
+    let udp = match bound {
         Ok(s) => Arc::new(s),
         Err(e) => {
             println!("! cannot bind udp {port} for {key}: {e}");
@@ -344,7 +353,15 @@ async fn open_forward(shared: &Shared, name: &str, kind: &str, notify: mpsc::Sen
     };
     if kind == "bedrock" {
         // Bedrock's first contact is over TCP (signaling), on the same port number.
-        match TcpListener::bind((cfg.bind_ip.as_str(), port)).await {
+        let mut listener = TcpListener::bind((cfg.bind_ip.as_str(), port)).await;
+        for _ in 0..15 {
+            if listener.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            listener = TcpListener::bind((cfg.bind_ip.as_str(), port)).await;
+        }
+        match listener {
             Ok(listener) => {
                 let (shared, name, kind) = (shared.clone(), name.to_string(), kind.to_string());
                 tasks.push(tokio::spawn(async move {

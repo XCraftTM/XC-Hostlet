@@ -258,7 +258,6 @@
     <string name="state_sleeping">Sleeping</string>
     <string name="sleep_motd">%1$s is asleep. Join to wake it up.</string>
     <string name="sleep_waking">The server is waking up. Join again in about a minute.</string>
-    <string name="sleep_announce">Nobody is online: the server goes to sleep. Joining wakes it up.</string>
     <string name="tab_automation">Automation</string>
     <string name="auto_restart_help">Starts the server again by itself when it crashes.</string>
     <string name="sleep_title">Sleep when empty</string>

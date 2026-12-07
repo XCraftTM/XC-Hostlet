@@ -253,7 +253,6 @@
     <string name="state_sleeping">Schläft</string>
     <string name="sleep_motd">%1$s schläft. Tritt bei, um ihn zu wecken.</string>
     <string name="sleep_waking">Der Server wacht auf. Tritt in etwa einer Minute erneut bei.</string>
-    <string name="sleep_announce">Niemand ist online: Der Server legt sich schlafen. Beitreten weckt ihn.</string>
     <string name="tab_automation">Automatisierung</string>
     <string name="auto_restart_help">Startet den Server von selbst neu, wenn er abstürzt.</string>
     <string name="sleep_title">Schlafen, wenn leer</string>

@@ -112,7 +112,7 @@ class Addons @Inject constructor(
 
         // --- Bedrock
         val bedrock = server.bedrock && bedrockSupported(server)
-        setEnabled(folder, GEYSER_FILES, bedrock)
+        manage("bedrock-${server.id}", folder, GEYSER_FILES, bedrock)
         if (bedrock) {
             runCatching { installGeyser(server, platform, folder) }
             val advertised = buildList {
@@ -131,7 +131,7 @@ class Addons @Inject constructor(
 
         // --- Voice chat
         val voice = server.voiceChat && voiceSupported(server)
-        setEnabled(folder, VOICE_FILES, voice)
+        manage("voice-${server.id}", folder, VOICE_FILES, voice)
         if (voice) {
             runCatching { installVoiceChat(server, platform, folder) }
             val config = File(dir, if (platform == Platform.Bukkit) "plugins/voicechat/voicechat-server.properties" else "config/voicechat/voicechat-server.properties")
@@ -141,6 +141,20 @@ class Addons @Inject constructor(
             ServerProperties.update(config, mapOf("port" to voicePort(server).toString(), "voice_host" to (host ?: "")))
         }
         flags
+    }
+
+    /**
+     * Switches an add-on's jars on, or off again when the app had switched them on before. Jars the
+     * host installed by hand while the switch was never used are left alone.
+     */
+    private fun manage(key: String, folder: File, names: Regex, on: Boolean) {
+        if (on) {
+            setEnabled(folder, names, true)
+            prefs.edit().putBoolean(key, true).apply()
+        } else if (prefs.getBoolean(key, false)) {
+            setEnabled(folder, names, false)
+            prefs.edit().remove(key).apply()
+        }
     }
 
     /** Switches jars on or off by name, the way the content tab does (".disabled"). */
