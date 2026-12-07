@@ -54,16 +54,18 @@ class ServerSettingsViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val dao: ServerDao,
     private val manager: ServerManager,
+    system: dev.xcrafttm.hostlet.servers.SystemMonitor,
 ) : ViewModel() {
     val id = savedState.toRoute<ServerSettingsRoute>().id
     private val _form = MutableStateFlow(SettingsForm())
     val form: StateFlow<SettingsForm> = _form
     val running get() = manager.isRunning(id)
 
-    val deviceMb: Int = ActivityManager.MemoryInfo().also {
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it)
-    }.totalMem.div(1024 * 1024).toInt()
-    val maxMemoryMb: Int = ((deviceMb - 1536).coerceAtLeast(768) / 256) * 256
+    val deviceMb: Int = system.totalMb
+    val availableMb: Int = system.availableMb
+    /** What is free right now; the value the server already has stays selectable. */
+    val maxMemoryMb: Int get() = maxOf(freeMaxMb, _form.value.original?.memoryMb ?: 0)
+    private val freeMaxMb = system.maxServerMemoryMb()
 
     init {
         viewModelScope.launch {

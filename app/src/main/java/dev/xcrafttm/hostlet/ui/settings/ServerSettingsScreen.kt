@@ -82,9 +82,9 @@ fun ServerSettingsScreen(onBack: () -> Unit, vm: ServerSettingsViewModel = hiltV
                 Slider(
                     value = f.memoryMb.toFloat().coerceAtMost(vm.maxMemoryMb.toFloat()),
                     onValueChange = { v -> vm.update { it.copy(memoryMb = (v / 256).toInt() * 256) } },
-                    valueRange = 512f..vm.maxMemoryMb.toFloat().coerceAtLeast(768f),
+                    valueRange = 512f..vm.maxMemoryMb.toFloat().coerceAtLeast(513f), enabled = vm.maxMemoryMb > 512,
                 )
-                Text(stringResource(R.string.memory_help, formatMb(vm.deviceMb)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.memory_help, formatMb(vm.availableMb), formatMb(vm.deviceMb)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             OutlinedTextField(
                 value = f.port, onValueChange = { v -> vm.update { it.copy(port = v.filter(Char::isDigit).take(5)) } }, singleLine = true,

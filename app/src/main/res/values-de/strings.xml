@@ -61,7 +61,6 @@
     <string name="no_changes">Keine Änderungsnotizen</string>
     <string name="server_name">Name</string>
     <string name="memory">Arbeitsspeicher: %1$s</string>
-    <string name="memory_help">Von %1$s in diesem Gerät. Den Rest braucht Android für sich und andere Apps.</string>
     <string name="port">Port</string>
     <string name="port_invalid">Port 1024–65535</string>
     <string name="jvm_flags">JVM-Flags</string>
@@ -228,4 +227,18 @@
     <string name="content_open_modrinth">Auf Modrinth öffnen</string>
     <string name="content_versions">Versionen (%1$d)</string>
     <string name="content_description">Beschreibung</string>
+    <string name="memory_help">Gerade sind %1$s von %2$s frei; mehr kann ein Server nicht bekommen.</string>
+    <string name="system_title">System</string>
+    <string name="system_free">%1$s frei</string>
+    <string name="system_free_servers">%1$s frei · Server nutzen %2$s</string>
+    <string name="system_cpu">Prozessor</string>
+    <string name="system_cpu_hidden">Dieses Gerät zeigt Apps seine Prozessorauslastung nicht.</string>
+    <string name="system_cpu_note">Auslastung pro Kern. Android gibt Apps keine exakten Zähler, die Werte sind aus den Ruhezeiten der Kerne geschätzt.</string>
+    <string name="system_memory">Arbeitsspeicher</string>
+    <string name="system_memory_servers">Laufende Server</string>
+    <string name="system_memory_other">Android und andere Apps</string>
+    <string name="system_memory_free">Frei</string>
+    <string name="system_servers">Laufende Server</string>
+    <string name="system_servers_none">Es läuft kein Server.</string>
+    <string name="system_server_memory">%1$s von %2$s Arbeitsspeicher belegt</string>
 </resources>

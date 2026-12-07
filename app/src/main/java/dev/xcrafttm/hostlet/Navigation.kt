@@ -15,6 +15,7 @@ import kotlinx.serialization.Serializable
 @Serializable object ServersRoute
 @Serializable object CreateRoute
 @Serializable object ConnectorRoute
+@Serializable object SystemRoute
 @Serializable data class ServerRoute(val id: Long)
 @Serializable data class ServerSettingsRoute(val id: Long)
 @Serializable data class PropertiesRoute(val id: Long)
@@ -24,8 +25,9 @@ fun HostletNavHost() {
     val nav = rememberNavController()
     NavHost(nav, startDestination = ServersRoute) {
         composable<ServersRoute> {
-            ServersScreen(onCreate = { nav.navigate(CreateRoute) }, onOpen = { nav.navigate(ServerRoute(it)) }, onConnector = { nav.navigate(ConnectorRoute) })
+            ServersScreen(onCreate = { nav.navigate(CreateRoute) }, onOpen = { nav.navigate(ServerRoute(it)) }, onConnector = { nav.navigate(ConnectorRoute) }, onSystem = { nav.navigate(SystemRoute) })
         }
+        composable<SystemRoute> { dev.xcrafttm.hostlet.ui.system.SystemScreen(onBack = { nav.popBackStack() }) }
         composable<ConnectorRoute> { ConnectorScreen(onBack = { nav.popBackStack() }) }
         composable<CreateRoute> {
             CreateServerScreen(

@@ -73,15 +73,15 @@ class CreateServerViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val mcJars: McJarsClient,
     private val manager: ServerManager,
+    system: dev.xcrafttm.hostlet.servers.SystemMonitor,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(CreateUi())
     val ui: StateFlow<CreateUi> = _ui.asStateFlow()
 
-    /** Device RAM in MB and the most a server may get (Android and other apps need the rest). */
-    val deviceMb: Int = ActivityManager.MemoryInfo().also {
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it)
-    }.totalMem.div(1024 * 1024).toInt()
-    val maxMemoryMb: Int = ((deviceMb - 1536).coerceAtLeast(768) / 256) * 256
+    /** Device RAM, what is free right now, and the most a server may get (what is free), in MB. */
+    val deviceMb: Int = system.totalMb
+    val availableMb: Int = system.availableMb
+    val maxMemoryMb: Int = system.maxServerMemoryMb()
 
     private var versionsJob: Job? = null
 

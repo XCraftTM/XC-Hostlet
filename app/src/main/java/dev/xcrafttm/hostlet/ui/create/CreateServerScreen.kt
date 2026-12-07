@@ -126,7 +126,7 @@ fun CreateServerScreen(onClose: () -> Unit, onCreated: (Long) -> Unit, vm: Creat
                 Step.Software -> SoftwareStep(ui, vm::pickSoftware, vm::loadTypes)
                 Step.Version -> VersionStep(ui, vm::setSearch, vm::setSnapshots, vm::pickVersion, { vm.loadVersions() })
                 Step.Build -> BuildStep(ui, vm::pickBuild, { vm.loadBuilds() }, { vm.toSettings() })
-                Step.Settings -> SettingsStep(ui, vm.maxMemoryMb, vm.deviceMb, vm::updateSettings) { vm.create(onCreated) }
+                Step.Settings -> SettingsStep(ui, vm.maxMemoryMb, vm.availableMb, vm.deviceMb, vm::updateSettings) { vm.create(onCreated) }
             }
         }
     }
@@ -369,7 +369,7 @@ private fun BuildCard(b: Build, selected: Boolean, latest: Boolean, onClick: () 
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SettingsStep(ui: CreateUi, maxMemoryMb: Int, deviceMb: Int, update: ((Settings) -> Settings) -> Unit, create: () -> Unit) {
+private fun SettingsStep(ui: CreateUi, maxMemoryMb: Int, availableMb: Int, deviceMb: Int, update: ((Settings) -> Settings) -> Unit, create: () -> Unit) {
     val s = ui.settings
     var advanced by remember { mutableStateOf(false) }
     Column(
@@ -393,9 +393,9 @@ private fun SettingsStep(ui: CreateUi, maxMemoryMb: Int, deviceMb: Int, update: 
             Slider(
                 value = s.memoryMb.toFloat(),
                 onValueChange = { v -> update { it.copy(memoryMb = (v / 256).toInt() * 256) } },
-                valueRange = 512f..maxMemoryMb.toFloat().coerceAtLeast(768f),
+                valueRange = 512f..maxMemoryMb.toFloat().coerceAtLeast(513f), enabled = maxMemoryMb > 512,
             )
-            Text(stringResource(R.string.memory_help, formatMb(deviceMb)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.memory_help, formatMb(availableMb), formatMb(deviceMb)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         OutlinedTextField(
             value = s.port, onValueChange = { v -> update { it.copy(port = v.filter(Char::isDigit).take(5)) } }, singleLine = true,

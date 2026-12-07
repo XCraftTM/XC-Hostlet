@@ -55,7 +55,7 @@ import dev.xcrafttm.hostlet.ui.common.stateLabel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () -> Unit, vm: ServersViewModel = hiltViewModel()) {
+fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () -> Unit, onSystem: () -> Unit, vm: ServersViewModel = hiltViewModel()) {
     val items by vm.items.collectAsStateWithLifecycle()
     val types by vm.types.collectAsStateWithLifecycle()
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -72,7 +72,10 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
         },
     ) { pad ->
         if (items.isEmpty()) {
-            Column(Modifier.padding(pad).padding(horizontal = 16.dp)) { BackgroundSetupCard() }
+            Column(Modifier.padding(pad).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                dev.xcrafttm.hostlet.ui.system.SystemCard(onSystem)
+                BackgroundSetupCard()
+            }
             Column(
                 Modifier.fillMaxSize().padding(pad).padding(32.dp),
                 verticalArrangement = Arrangement.Center,
@@ -93,6 +96,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(), bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item(key = "system") { dev.xcrafttm.hostlet.ui.system.SystemCard(onSystem) }
                 item(key = "setup") { BackgroundSetupCard() }
                 items(items, key = { it.server.id }) { item ->
                     ServerCard(item, types[item.server.software], onOpen = { onOpen(item.server.id) }, onStart = { vm.start(item.server.id) }, onStop = { vm.stop(item.server.id) })
