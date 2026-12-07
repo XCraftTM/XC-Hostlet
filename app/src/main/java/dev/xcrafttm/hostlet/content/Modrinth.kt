@@ -88,12 +88,15 @@ class Modrinth(private val http: HttpClient) {
         /** Every category must match. */
         categories: List<String> = emptyList(),
         offset: Int = 0,
+        /** Only projects that run on servers (for modpacks). */
+        serverSide: Boolean = false,
     ): List<Hit> {
         val facets = buildList {
             add(listOf("project_type:$type"))
             if (loaders.isNotEmpty() && type != "datapack") add(loaders.map { "categories:$it" })
             if (!gameVersion.isNullOrBlank()) add(listOf("versions:$gameVersion"))
             categories.forEach { add(listOf("categories:$it")) }
+            if (serverSide) add(listOf("server_side:required", "server_side:optional"))
         }
         return http.get("$base/search") {
             parameter("query", query); parameter("limit", 30); parameter("offset", offset)

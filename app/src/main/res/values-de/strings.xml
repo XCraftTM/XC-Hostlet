@@ -285,4 +285,9 @@
     <string name="task_skip_empty">Überspringen, wenn niemand online ist</string>
     <string name="task_skip_empty_short">nur mit Spielern</string>
     <string name="restart_warning">Der Server startet in %1$d Sekunden neu.</string>
+    <string name="step_modpack">Modpack</string>
+    <string name="modpack_title">Modpack von Modrinth</string>
+    <string name="modpack_help">Ein komplettes Mod-Paket. Die passende Server-Software, alle Mods und die Einstellungen werden für dich eingerichtet.</string>
+    <string name="modpack_search">Modpacks suchen…</string>
+    <string name="modpack_failed">Dieses Pack lässt sich nicht installieren: %1$s</string>
 </resources>

@@ -290,4 +290,9 @@
     <string name="task_skip_empty">Skip while nobody is online</string>
     <string name="task_skip_empty_short">only with players</string>
     <string name="restart_warning">The server restarts in %1$d seconds.</string>
+    <string name="step_modpack">Modpack</string>
+    <string name="modpack_title">Modpack from Modrinth</string>
+    <string name="modpack_help">A complete pack of mods. The right server software, every mod and the settings are set up for you.</string>
+    <string name="modpack_search">Search modpacks…</string>
+    <string name="modpack_failed">This pack cannot be installed: %1$s</string>
 </resources>

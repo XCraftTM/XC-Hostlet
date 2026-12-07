@@ -26,7 +26,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class Step { Software, Version, Build, Settings }
+enum class Step { Software, Modpack, Version, Build, Settings }
+
+/** A modpack picked in the wizard: its file is downloaded, the server software follows from it. */
+data class PickedPack(val title: String, val file: java.io.File)
 
 /** Something loaded from mcjars. */
 sealed interface Load<out T> {
@@ -58,6 +61,12 @@ data class CreateUi(
     val build: Build? = null,
     val settings: Settings = Settings(),
     val creating: Boolean = false,
+    val packQuery: String = "",
+    val packs: Load<List<dev.xcrafttm.hostlet.content.Hit>> = Load.Loading,
+    /** Project id of the pack being prepared. */
+    val packLoading: String? = null,
+    val packError: String? = null,
+    val pack: PickedPack? = null,
 ) {
     val type: SoftwareType? get() = (types as? Load.Ready)?.value?.values?.firstNotNullOfOrNull { it[software] }
     val proxy: Boolean get() = software?.let { Software.isProxy(it, type) } ?: false
@@ -74,6 +83,8 @@ class CreateServerViewModel @Inject constructor(
     private val mcJars: McJarsClient,
     private val manager: ServerManager,
     system: dev.xcrafttm.hostlet.servers.SystemMonitor,
+    private val modrinth: dev.xcrafttm.hostlet.content.Modrinth,
+    private val modpacks: dev.xcrafttm.hostlet.content.Modpacks,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(CreateUi())
     val ui: StateFlow<CreateUi> = _ui.asStateFlow()
@@ -92,9 +103,57 @@ class CreateServerViewModel @Inject constructor(
         _ui.update { it.copy(types = runCatching { mcJars.types() }.fold({ Load.Ready(it) }, { Load.Failed(it.message ?: "$it") })) }
     }
 
+    // ---------------------------------------------------------------------------- modpacks
+
+    private var packsJob: Job? = null
+
+    fun openModpacks() {
+        _ui.update { it.copy(step = Step.Modpack, packError = null) }
+        if (_ui.value.packs !is Load.Ready) searchPacks(_ui.value.packQuery)
+    }
+
+    fun searchPacks(query: String) {
+        _ui.update { it.copy(packQuery = query) }
+        packsJob?.cancel()
+        packsJob = viewModelScope.launch {
+            delay(300)
+            _ui.update { it.copy(packs = Load.Loading) }
+            val result = runCatching { modrinth.search(query.trim(), "modpack", emptyList(), null, sort = if (query.isBlank()) "downloads" else "relevance", serverSide = true) }
+            _ui.update { it.copy(packs = result.fold({ Load.Ready(it) }, { Load.Failed(it.message ?: "$it") })) }
+        }
+    }
+
+    /** Downloads the newest version of a pack and derives software, version and build from it. */
+    fun pickPack(hit: dev.xcrafttm.hostlet.content.Hit) = viewModelScope.launch {
+        if (_ui.value.packLoading != null) return@launch
+        _ui.update { it.copy(packLoading = hit.id, packError = null) }
+        runCatching {
+            val version = modrinth.versions(hit.id, emptyList(), null).firstOrNull() ?: error("no version")
+            val file = modpacks.fetch(version)
+            val index = modpacks.index(file)
+            val (software, loaderVersion) = index.loader ?: error("unknown mod loader")
+            val minecraft = index.minecraft ?: error("no Minecraft version")
+            val mcVersion = mcJars.version(software, minecraft) ?: error("$software has no build for Minecraft $minecraft")
+            val builds = mcJars.builds(software, minecraft)
+            val build = builds.firstOrNull { it.name == loaderVersion || it.projectVersionId == loaderVersion }
+                ?: builds.firstOrNull { !it.experimental } ?: builds.firstOrNull() ?: error("$software has no build for Minecraft $minecraft")
+            _ui.update {
+                it.copy(
+                    software = software, version = mcVersion, builds = Load.Ready(builds), build = build, pack = PickedPack(hit.title, file),
+                    settings = it.settings.copy(name = hit.title.take(40), preset = JvmFlagPreset.Aikar),
+                )
+            }
+            toSettings().join()
+            // Packs are heavier than a plain server.
+            _ui.update { it.copy(settings = it.settings.copy(memoryMb = minOf(4096, maxMemoryMb))) }
+        }.onFailure { e -> _ui.update { it.copy(packError = e.message ?: "$e") } }
+        _ui.update { it.copy(packLoading = null) }
+    }
+
     fun pickSoftware(id: String) {
         _ui.update {
             it.copy(
+                pack = null,
                 software = id, step = Step.Version, search = "", version = null, build = null,
                 settings = it.settings.copy(preset = if (Software.isProxy(id, it.type(id))) JvmFlagPreset.Velocity else JvmFlagPreset.Aikar),
             )
@@ -170,9 +229,9 @@ class CreateServerViewModel @Inject constructor(
     fun back(): Boolean {
         val prev = when (_ui.value.step) {
             Step.Software -> return false
-            Step.Version -> Step.Software
+            Step.Modpack, Step.Version -> Step.Software
             Step.Build -> Step.Version
-            Step.Settings -> Step.Build
+            Step.Settings -> if (_ui.value.pack != null) Step.Modpack else Step.Build
         }
         _ui.update { it.copy(step = prev) }
         return true
@@ -201,6 +260,7 @@ class CreateServerViewModel @Inject constructor(
                 proxy = s.proxy,
                 eulaAccepted = s.settings.eula,
             ),
+            s.pack?.file,
         )
         onCreated(id)
     }

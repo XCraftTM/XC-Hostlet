@@ -56,6 +56,7 @@ class ServerManager @Inject constructor(
     val gateway: Gateway,
     val addons: Addons,
     private val schedules: dev.xcrafttm.hostlet.data.ScheduleDao,
+    private val modpacks: dev.xcrafttm.hostlet.content.Modpacks,
 ) {
     private val processes = HashMap<Long, ServerProcess>()
 
@@ -170,8 +171,12 @@ class ServerManager @Inject constructor(
     fun isRunning(id: Long) = process(id).state.value.let { it != ServerState.Stopped && it != ServerState.Crashed }
 
     /** Creates the server entry and installs it in the background. Returns its id. */
-    suspend fun create(server: ServerEntity): Long {
+    suspend fun create(server: ServerEntity, modpack: File? = null): Long {
         val id = dao.insert(server.copy(installState = InstallState.Installing))
+        // The pack waits in the server's folder until the server itself is installed.
+        if (modpack != null) withContext(Dispatchers.IO) {
+            modpack.copyTo(File(server.copy(id = id).directory(context), PENDING_PACK).apply { parentFile?.mkdirs() }, overwrite = true)
+        }
         install(id)
         return id
     }
@@ -197,6 +202,14 @@ class ServerManager @Inject constructor(
                 override fun onSteps(done: Int, total: Int) =
                     _installs.update { it + (id to (it[id] ?: InstallProgress(InstallProgress.Phase.Files)).copy(phase = InstallProgress.Phase.Files, fraction = if (total > 0) done.toFloat() / total else null)) }
             })
+
+            val pack = File(dir, PENDING_PACK)
+            if (pack.isFile) {
+                modpacks.apply(pack, dir) { done, total, name ->
+                    progress(id, InstallProgress(InstallProgress.Phase.Files, name, if (total > 0) done.toFloat() / total else null))
+                }
+                pack.delete()
+            }
 
             progress(id, InstallProgress(InstallProgress.Phase.Configure))
             withContext(Dispatchers.IO) { configure(server, dir) }
@@ -370,6 +383,8 @@ class ServerManager @Inject constructor(
     private companion object {
         const val MAX_RESTARTS = 3
         const val CRASH_WINDOW_MS = 10 * 60_000L
+        /** A modpack that still has to be put into a freshly created server. */
+        const val PENDING_PACK = ".hostlet/pack.mrpack"
     }
 }
 

@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -123,7 +125,8 @@ fun CreateServerScreen(onClose: () -> Unit, onCreated: (Long) -> Unit, vm: Creat
             label = "step",
         ) { step ->
             when (step) {
-                Step.Software -> SoftwareStep(ui, vm::pickSoftware, vm::loadTypes)
+                Step.Software -> SoftwareStep(ui, vm::pickSoftware, vm::loadTypes, vm::openModpacks)
+                Step.Modpack -> ModpackStep(ui, vm::searchPacks, vm::pickPack)
                 Step.Version -> VersionStep(ui, vm::setSearch, vm::setSnapshots, vm::pickVersion, { vm.loadVersions() })
                 Step.Build -> BuildStep(ui, vm::pickBuild, { vm.loadBuilds() }, { vm.toSettings() })
                 Step.Settings -> SettingsStep(ui, vm.maxMemoryMb, vm.availableMb, vm.deviceMb, vm::updateSettings) { vm.create(onCreated) }
@@ -134,6 +137,7 @@ fun CreateServerScreen(onClose: () -> Unit, onCreated: (Long) -> Unit, vm: Creat
 
 private fun stepTitle(step: Step) = when (step) {
     Step.Software -> R.string.step_software
+    Step.Modpack -> R.string.step_modpack
     Step.Version -> R.string.step_version
     Step.Build -> R.string.step_build
     Step.Settings -> R.string.step_settings
@@ -156,16 +160,61 @@ private fun <T> Loaded(load: Load<T>, retry: () -> Unit, content: @Composable (T
     }
 }
 
+// ------------------------------------------------------------------------------------ modpacks
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ModpackStep(ui: CreateUi, search: (String) -> Unit, pick: (dev.xcrafttm.hostlet.content.Hit) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        androidx.compose.material3.OutlinedTextField(
+            value = ui.packQuery, onValueChange = search, singleLine = true,
+            placeholder = { Text(stringResource(R.string.modpack_search)) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        ui.packError?.let { Text(stringResource(R.string.modpack_failed, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
+        Loaded(ui.packs, { search(ui.packQuery) }) { packs ->
+            androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(packs.size, key = { packs[it].id }) { i ->
+                    val p = packs[i]
+                    ElevatedCard(onClick = { pick(p) }, enabled = ui.packLoading == null, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            coil3.compose.AsyncImage(model = p.icon, contentDescription = null, modifier = Modifier.size(48.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(p.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(p.description, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (ui.packLoading == p.id) { Spacer(Modifier.width(8.dp)); LoadingIndicator() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------ software
 
 @Composable
-private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit) = Loaded(ui.types, retry) { categories ->
+private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit, modpacks: () -> Unit) = Loaded(ui.types, retry) { categories ->
     LazyVerticalGrid(
         columns = GridCells.Adaptive(320.dp),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "modpack") {
+            ElevatedCard(onClick = modpacks, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(androidx.compose.material.icons.Icons.Rounded.Inventory2, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.modpack_title), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.modpack_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
         categories.forEach { (category, types) ->
             item(span = { GridItemSpan(maxLineSpan) }, key = "h-$category") {
                 Text(

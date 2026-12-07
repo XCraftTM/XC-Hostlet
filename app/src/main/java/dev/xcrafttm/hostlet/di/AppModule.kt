@@ -52,6 +52,7 @@ object AppModule {
 
     @Provides @Singleton fun mcJars(http: HttpClient) = McJarsClient(http)
     @Provides @Singleton fun modrinth(http: HttpClient) = dev.xcrafttm.hostlet.content.Modrinth(http)
+    @Provides @Singleton fun modpacks(@ApplicationContext c: Context, m: dev.xcrafttm.hostlet.content.Modrinth) = dev.xcrafttm.hostlet.content.Modpacks(c, m)
     @Provides @Singleton fun installer(http: HttpClient) = BuildInstaller(http)
     @Provides @Singleton fun runtimes(@ApplicationContext c: Context) = JavaRuntimes(c)
     @Provides @Singleton fun launcher(@ApplicationContext c: Context) = JavaLauncher(c)
