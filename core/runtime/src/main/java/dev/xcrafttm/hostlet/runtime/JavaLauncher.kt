@@ -28,6 +28,8 @@ class JavaLauncher(private val context: Context) {
             // posix_spawn goes through the jspawnhelper executable, which Android won't execute
             // from app storage; fork/exec of system binaries still works.
             "-Djdk.lang.Process.launchMechanism=FORK",
+            // The runtime cannot read Android's time zone setting and would log in UTC.
+            "-Duser.timezone=${java.util.TimeZone.getDefault().id}",
         ) + inheritedFlags
         val args = buildList {
             add(launcher.absolutePath)
@@ -41,6 +43,7 @@ class JavaLauncher(private val context: Context) {
                 put("LD_LIBRARY_PATH", runtime.libraryPath + ":" + context.applicationInfo.nativeLibraryDir)
                 put("HOME", workDir.absolutePath)
                 put("TMPDIR", tmp.absolutePath)
+                put("TZ", java.util.TimeZone.getDefault().id)
                 // Stand-ins for system files Android hides (see AndroidCompat and the launcher).
                 put("HOSTLET_SYSROOT", File(context.filesDir, AndroidCompat.SYSROOT).absolutePath)
                 // Child JVMs (started through bin/java -> launcher) get the same system flags.

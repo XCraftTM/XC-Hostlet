@@ -65,6 +65,8 @@ data class TunnelSpec(val port: Int, val forwards: Map<String, Int> = emptyMap()
 class Gateway(context: Context, private val scope: CoroutineScope) {
     private val prefs = context.getSharedPreferences("gateway", Context.MODE_PRIVATE)
     private val jobs = HashMap<String, Pair<TunnelSpec, Job>>()
+    /** The open control connection per name; closing it is what ends a blocked read at once. */
+    private val sockets = java.util.concurrent.ConcurrentHashMap<String, Socket>()
 
     private val _config = MutableStateFlow(
         GatewayConfig(
@@ -86,11 +88,17 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
         scope.launch { sync(emptyMap()); sync(running) }
     }
 
+    /** Ends every tunnel without making the caller wait (for the service's teardown on the main thread). */
+    fun stopAll() { scope.launch { sync(emptyMap()) } }
+
     /** Runs exactly the tunnels in [wanted] (name → what to forward). */
     suspend fun sync(wanted: Map<String, TunnelSpec>) {
         val stop = synchronized(jobs) {
             val gone = jobs.filter { (name, v) -> wanted[name] != v.first }
             gone.keys.forEach { jobs.remove(it) }
+            // A read on a socket does not notice cancellation; without this, stopping a tunnel
+            // would wait for the gateway's next message (up to 15 seconds).
+            gone.keys.forEach { name -> sockets.remove(name)?.let { s -> runCatching { s.close() } } }
             gone.values.map { it.second }
         }
         stop.forEach { it.cancelAndJoin() }
@@ -113,6 +121,7 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
             try {
                 socket = Socket().apply { tcpNoDelay = true; connect(InetSocketAddress(cfg.host, cfg.controlPort), 10_000); soTimeout = 45_000 }
                 val s = socket
+                sockets[name] = s
                 val input = s.getInputStream().bufferedReader()
                 val out = s.getOutputStream()
                 val challenge = json.parseToJsonElement(input.readLine() ?: error("gateway closed")).jsonObject

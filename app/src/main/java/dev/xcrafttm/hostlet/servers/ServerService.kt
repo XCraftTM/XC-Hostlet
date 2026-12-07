@@ -89,7 +89,7 @@ class ServerService : Service() {
     }
 
     override fun onDestroy() {
-        kotlinx.coroutines.runBlocking { manager.gateway.sync(emptyMap()) }
+        manager.gateway.stopAll()
         scope.cancel()
         announcer.close()
         wakeLock?.takeIf { it.isHeld }?.release()
