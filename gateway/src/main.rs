@@ -6,7 +6,7 @@
 //! connection per player, which the gateway splices with the player's.
 //!
 //! Control protocol (TCP, one JSON object per line):
-//!   S: {"t":"challenge","nonce":"<hex>","version":2}
+//!   S: {"t":"challenge","nonce":"<hex>","version":3}
 //!   C: {"t":"register","name":"erik","key":"<base64 SPKI>","sig":"<base64 ECDSA over hostlet-register:nonce:name>",
 //!       "chain":["<base64 DER>",...],"dev":"<sha256(nonce:dev code)>"}
 //!   S: {"t":"ok","host":"erik.srv.example.dev","port":25565}  |  {"t":"error","code":"..."}
@@ -209,7 +209,7 @@ async fn handle_control(shared: Shared, stream: TcpStream, peer: SocketAddr) {
     let (read, mut write) = stream.into_split();
     let mut reader = BufReader::new(read);
     let nonce = random_hex(16);
-    if send(&mut write, &ServerMsg::Challenge { nonce: &nonce, version: 2 }).await.is_err() {
+    if send(&mut write, &ServerMsg::Challenge { nonce: &nonce, version: 3 }).await.is_err() {
         return;
     }
     let mut line = String::new();

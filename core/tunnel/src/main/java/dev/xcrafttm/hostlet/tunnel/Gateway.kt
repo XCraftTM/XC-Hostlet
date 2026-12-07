@@ -110,7 +110,10 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
                 val s = socket
                 val input = s.getInputStream().bufferedReader()
                 val out = s.getOutputStream()
-                val nonce = json.parseToJsonElement(input.readLine() ?: error("gateway closed")).jsonObject.getValue("nonce").jsonPrimitive.content
+                val challenge = json.parseToJsonElement(input.readLine() ?: error("gateway closed")).jsonObject
+                val nonce = challenge.getValue("nonce").jsonPrimitive.content
+                // Older gateways drop the connection on messages they do not know.
+                val canForward = (challenge["version"]?.jsonPrimitive?.int ?: 0) >= 3
                 out.line(buildJsonObject {
                     put("t", "register"); put("name", name)
                     put("key", DeviceKey.publicKey())
@@ -130,7 +133,7 @@ class Gateway(context: Context, private val scope: CoroutineScope) {
                 val port = answer["port"]?.jsonPrimitive?.int ?: 25565
                 set(name) { it.copy(connected = true, address = if (port == 25565) host else "$host:$port", error = null, forwards = emptyMap()) }
                 backoff = 2_000
-                for (kind in spec.forwards.keys) synchronized(out) { out.line(buildJsonObject { put("t", "forward"); put("kind", kind) }) }
+                if (canForward) for (kind in spec.forwards.keys) synchronized(out) { out.line(buildJsonObject { put("t", "forward"); put("kind", kind) }) }
                 val relays = ArrayList<UdpRelay>()
                 // Pings keep NAT mappings alive and notice dead connections.
                 val pinger = scope.launch(Dispatchers.IO) {
