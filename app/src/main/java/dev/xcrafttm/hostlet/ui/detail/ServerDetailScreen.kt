@@ -274,9 +274,10 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp)) }
 
-        ConsoleOutput(console, Modifier.weight(1f).fillMaxWidth(), MaterialTheme.shapes.large)
+        var sent by remember { mutableStateOf(0) }
+        ConsoleOutput(console, Modifier.weight(1f).fillMaxWidth(), MaterialTheme.shapes.large, sent)
         var cmd by remember { mutableStateOf("") }
-        val submit = { if (cmd.isNotBlank()) { vm.send(cmd.trim()); cmd = "" } }
+        val submit = { if (cmd.isNotBlank()) { vm.send(cmd.trim()); cmd = ""; sent++ } }
         OutlinedTextField(
             value = cmd, onValueChange = { cmd = it }, enabled = running, singleLine = true,
             placeholder = { Text(stringResource(R.string.command_hint)) },
@@ -289,11 +290,20 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
 }
 
 @Composable
-private fun ConsoleOutput(console: List<String>, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
+private fun ConsoleOutput(console: List<String>, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape, sent: Int = 0) {
     val list = rememberLazyListState()
-    // Follow the output unless the user scrolled up to read.
-    val atEnd = !list.canScrollForward
-    LaunchedEffect(console.size) { if (console.isNotEmpty() && (atEnd || list.firstVisibleItemIndex == 0)) list.scrollToItem(console.lastIndex) }
+    // Follow the output unless the user scrolled up to read; scrolling back down or sending a
+    // command follows again.
+    var follow by remember { mutableStateOf(true) }
+    LaunchedEffect(list) {
+        androidx.compose.runtime.snapshotFlow { list.isScrollInProgress to list.canScrollForward }
+            .collect { (scrolling, more) -> if (scrolling) follow = !more else if (!more) follow = true }
+    }
+    LaunchedEffect(sent) { follow = true }
+    // Keyed on the list itself (its size stops growing once the buffer is full) and on the height
+    // (the keyboard opening must not leave the newest lines hidden).
+    val height = list.layoutInfo.viewportSize.height
+    LaunchedEffect(console, height, follow) { if (follow && console.isNotEmpty()) list.scrollToItem(console.lastIndex) }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, shape).padding(10.dp)) {
         if (console.isEmpty()) {
             Text(stringResource(R.string.console_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -328,11 +338,12 @@ private fun FullscreenConsole(vm: ServerDetailViewModel, state: ServerState, s: 
                 .padding(horizontal = 6.dp, vertical = 4.dp),
         ) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            ConsoleOutput(console, Modifier.weight(1f).fillMaxWidth(), MaterialTheme.shapes.medium)
+            var sent by remember { mutableStateOf(0) }
+            ConsoleOutput(console, Modifier.weight(1f).fillMaxWidth(), MaterialTheme.shapes.medium, sent)
             Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.padding(horizontal = 6.dp).size(8.dp).background(stateColor(state, s.installState), CircleShape))
                 var cmd by remember { mutableStateOf("") }
-                val submit = { if (cmd.isNotBlank()) { vm.send(cmd.trim()); cmd = "" } }
+                val submit = { if (cmd.isNotBlank()) { vm.send(cmd.trim()); cmd = ""; sent++ } }
                 androidx.compose.foundation.text.BasicTextField(
                     value = cmd, onValueChange = { cmd = it }, enabled = running, singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = FontFamily.Monospace),
