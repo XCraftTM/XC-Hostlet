@@ -172,4 +172,9 @@
     <string name="players_kick">Kicken</string>
     <string name="players_ban">Bannen</string>
     <string name="players_pardon">Entbannen</string>
+    <string name="connector_title">Server-Verbund</string>
+    <string name="connector_help">Ziehe einen Server auf einen Proxy, um sie zu verbinden. Spieler joinen dann dem Proxy und wechseln mit /server.</string>
+    <string name="connector_no_proxy">Erstelle zuerst einen Velocity-Server und ziehe dann deine Server darauf.</string>
+    <string name="connector_unsupported">Braucht Paper, Purpur, Leaf oder Folia</string>
+    <string name="connector_unlink">Trennen</string>
 </resources>

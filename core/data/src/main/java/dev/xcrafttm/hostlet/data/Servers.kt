@@ -43,6 +43,8 @@ data class ServerEntity(
     @ColumnInfo(defaultValue = "1") val autoRestart: Boolean = true,
     /** Name on the XC Hostlet gateway (`<name>.<gateway domain>`); null = not shared that way. */
     val gatewayName: String? = null,
+    /** The Velocity proxy this server sits behind (server connector); null = stand-alone. */
+    val proxyId: Long? = null,
     val installState: InstallState = InstallState.Installing,
     val installError: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
@@ -77,15 +79,21 @@ interface ServerDao {
     @Query("UPDATE servers SET gatewayName = :name WHERE id = :id")
     suspend fun setGatewayName(id: Long, name: String?)
 
+    @Query("UPDATE servers SET proxyId = :proxyId WHERE id = :id")
+    suspend fun setProxy(id: Long, proxyId: Long?)
+
+    @Query("UPDATE servers SET proxyId = NULL WHERE proxyId = :proxyId")
+    suspend fun clearProxy(proxyId: Long)
+
     @Query("DELETE FROM servers WHERE id = :id")
     suspend fun delete(id: Long)
 }
 
 @Database(
     entities = [ServerEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class), AutoMigration(from = 5, to = 6)],
 )
 abstract class HostletDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao

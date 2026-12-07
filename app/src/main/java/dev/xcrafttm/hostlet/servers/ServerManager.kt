@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -177,6 +178,27 @@ class ServerManager @Inject constructor(
         ProxyConfig.setPort(dir, server.software, server.port)
     }
 
+    /** Applies the server connector: a proxy gets its backends, a backend its proxy's secret. */
+    private suspend fun connect(server: ServerEntity, dir: File): Boolean {
+        val all = dao.all()
+        return withContext(Dispatchers.IO) {
+            if (Connector.isProxy(server)) {
+                val backends = all.filter { it.proxyId == server.id }
+                if (backends.isEmpty()) true else Connector.applyProxy(dir, backends)
+            } else {
+                all.firstOrNull { it.id == server.proxyId }?.let { proxy -> Connector.applyBackend(dir, Connector.secret(proxy.directory(context))) }
+                true
+            }
+        }
+    }
+
+    /** Puts a server behind a proxy (or makes it stand-alone again with null). */
+    suspend fun setProxy(id: Long, proxyId: Long?) {
+        val server = dao.get(id) ?: return
+        dao.setProxy(id, proxyId)
+        if (proxyId == null) withContext(Dispatchers.IO) { Connector.detachBackend(server.directory(context)) }
+    }
+
     /** Refuses to start when the running servers and this one would need more memory than the device can spare. */
     private suspend fun checkMemory(server: ServerEntity) {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
@@ -205,6 +227,7 @@ class ServerManager @Inject constructor(
             val runtime = runtimes.ensure(runtimes.majorFor(server.requiredJava))
             val dir = server.directory(context)
             withContext(Dispatchers.IO) { configure(server, dir) }
+            val connected = connect(server, dir)
             val jar = ServerProcess.pickJar(dir) ?: error("no server jar in the server folder")
             val jvm = JvmSettings(
                 memoryMb = server.memoryMb,
@@ -216,6 +239,15 @@ class ServerManager @Inject constructor(
                 } else server.serverArgs,
             )
             process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime)))
+            if (Connector.isProxy(server)) {
+                // A proxy brings its servers along.
+                dao.all().filter { it.proxyId == id }.forEach { requestStart(it.id) }
+                // velocity.toml only exists after the first start: apply the servers and restart once.
+                if (!connected) scope.launch {
+                    val up = kotlinx.coroutines.withTimeoutOrNull(180_000) { process.state.first { it == ServerState.Running || it == ServerState.Crashed || it == ServerState.Stopped } }
+                    if (up == ServerState.Running) restart(id)
+                }
+            }
         } catch (e: Exception) {
             _errors.update { it + (id to (e.message ?: e.toString())) }
         } finally {
@@ -245,6 +277,7 @@ class ServerManager @Inject constructor(
             File(context.filesDir, "backups/$id").deleteRecursively()
         }
         dao.delete(id)
+        dao.clearProxy(id)
         synchronized(this) { processes.remove(id) }
     }
 

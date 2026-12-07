@@ -177,4 +177,9 @@
     <string name="players_kick">Kick</string>
     <string name="players_ban">Ban</string>
     <string name="players_pardon">Unban</string>
+    <string name="connector_title">Server network</string>
+    <string name="connector_help">Drag a server onto a proxy to connect them. Players then join the proxy and switch with /server.</string>
+    <string name="connector_no_proxy">Create a Velocity server first; then drag your servers onto it.</string>
+    <string name="connector_unsupported">Needs Paper, Purpur, Leaf or Folia</string>
+    <string name="connector_unlink">Disconnect</string>
 </resources>

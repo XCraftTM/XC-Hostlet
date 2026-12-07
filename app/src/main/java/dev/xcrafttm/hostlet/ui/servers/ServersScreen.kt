@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.ElevatedCard
@@ -54,14 +55,14 @@ import dev.xcrafttm.hostlet.ui.common.stateLabel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, vm: ServersViewModel = hiltViewModel()) {
+fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () -> Unit, vm: ServersViewModel = hiltViewModel()) {
     val items by vm.items.collectAsStateWithLifecycle()
     val types by vm.types.collectAsStateWithLifecycle()
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = { LargeFlexibleTopAppBar(title = { Text(stringResource(R.string.servers_title)) }, scrollBehavior = scroll) },
+        topBar = { LargeFlexibleTopAppBar(title = { Text(stringResource(R.string.servers_title)) }, scrollBehavior = scroll, actions = { androidx.compose.material3.IconButton(onClick = onConnector) { Icon(Icons.Rounded.Hub, stringResource(R.string.connector_title)) } }) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onCreate,
