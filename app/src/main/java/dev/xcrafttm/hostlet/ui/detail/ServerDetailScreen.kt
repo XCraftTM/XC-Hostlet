@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -120,8 +121,8 @@ import java.util.Date
 private enum class Tab(val icon: ImageVector, val label: Int) {
     Console(Icons.Rounded.Terminal, R.string.console),
     Players(Icons.Rounded.Group, R.string.tab_players),
+    Content(Icons.Rounded.Extension, R.string.tab_content),
     Files(Icons.Rounded.Folder, R.string.tab_files),
-    Network(Icons.Rounded.Public, R.string.tab_network),
     More(Icons.Rounded.MoreHoriz, R.string.tab_more),
 }
 
@@ -136,7 +137,8 @@ fun ServerDetailScreen(
     val server by vm.server.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Console) }
-    var backups by rememberSaveable { mutableStateOf(false) }
+    // Sub-page of the More tab: "" = the list, else "backups" or "network".
+    var more by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     val s = server ?: return
     val running = state == ServerState.Running || state == ServerState.Starting || state == ServerState.Stopping
@@ -146,12 +148,12 @@ fun ServerDetailScreen(
     val back = {
         when {
             tab == Tab.Files && files.up() -> Unit
-            tab == Tab.More && backups -> backups = false
+            tab == Tab.More && more.isNotEmpty() -> more = ""
             tab != Tab.Console -> tab = Tab.Console
             else -> onBack()
         }
     }
-    BackHandler(enabled = tab != Tab.Console) { if (tab == Tab.More && backups) backups = false else tab = Tab.Console }
+    BackHandler(enabled = tab != Tab.Console) { if (tab == Tab.More && more.isNotEmpty()) more = "" else tab = Tab.Console }
 
     Scaffold(
         topBar = {
@@ -203,9 +205,13 @@ fun ServerDetailScreen(
             when (tab) {
                 Tab.Console -> ConsoleTab(vm, s, running)
                 Tab.Players -> PlayersTab(s.proxy)
+                Tab.Content -> ContentTab(running)
                 Tab.Files -> FilesTab()
-                Tab.Network -> NetworkTab(vm, s, running)
-                Tab.More -> if (backups) BackupsTab() else SettingsTab(vm, s, running, onSettings, onProperties, onBack) { backups = true }
+                Tab.More -> when (more) {
+                    "backups" -> BackupsTab()
+                    "network" -> NetworkTab(vm, s, running)
+                    else -> SettingsTab(vm, s, running, onSettings, onProperties, onBack) { more = it }
+                }
             }
         }
     }
@@ -689,13 +695,19 @@ private fun gatewayError(code: String): String = when {
 @Composable
 private fun SettingsTab(
     vm: ServerDetailViewModel, s: ServerEntity, running: Boolean,
-    onSettings: (Long) -> Unit, onProperties: (Long) -> Unit, onBack: () -> Unit, onBackups: () -> Unit,
+    onSettings: (Long) -> Unit, onProperties: (Long) -> Unit, onBack: () -> Unit, onMore: (String) -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     val ready = s.installState == InstallState.Ready
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ListItem(
-            modifier = Modifier.clickable(onClick = onBackups),
+            modifier = Modifier.clickable { onMore("network") },
+            leadingContent = { Icon(Icons.Rounded.Public, null) },
+            headlineContent = { Text(stringResource(R.string.tab_network)) },
+            supportingContent = { Text(if (s.gatewayName != null) "${s.gatewayName}.${vm.gatewayConfig.collectAsStateWithLifecycle().value.host}" else stringResource(R.string.network_short)) },
+        )
+        ListItem(
+            modifier = Modifier.clickable { onMore("backups") },
             leadingContent = { Icon(Icons.Rounded.Backup, null) },
             headlineContent = { Text(stringResource(R.string.tab_backups)) },
             supportingContent = { Text(stringResource(R.string.backups_short)) },

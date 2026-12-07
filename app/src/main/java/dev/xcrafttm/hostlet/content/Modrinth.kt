@@ -1,0 +1,142 @@
+package dev.xcrafttm.hostlet.content
+
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.File
+import java.io.IOException
+
+@Serializable
+data class Hit(
+    @SerialName("project_id") val id: String,
+    val slug: String = "",
+    val title: String = "",
+    val description: String = "",
+    val author: String = "",
+    @SerialName("icon_url") val icon: String? = null,
+    val downloads: Long = 0,
+)
+
+@Serializable private data class SearchResult(val hits: List<Hit> = emptyList(), @SerialName("total_hits") val total: Int = 0)
+
+@Serializable
+data class VersionFile(val url: String, val filename: String, val primary: Boolean = false, val size: Long = 0, val hashes: Map<String, String> = emptyMap())
+
+@Serializable
+data class Dependency(@SerialName("project_id") val projectId: String? = null, @SerialName("dependency_type") val type: String = "")
+
+@Serializable
+data class ProjectVersion(
+    val id: String,
+    @SerialName("project_id") val projectId: String,
+    val name: String = "",
+    @SerialName("version_number") val number: String = "",
+    @SerialName("date_published") val published: String = "",
+    val files: List<VersionFile> = emptyList(),
+    val dependencies: List<Dependency> = emptyList(),
+    @SerialName("game_versions") val gameVersions: List<String> = emptyList(),
+    val loaders: List<String> = emptyList(),
+) {
+    val file: VersionFile? get() = files.firstOrNull { it.primary } ?: files.firstOrNull()
+}
+
+@Serializable
+data class Project(val id: String, val slug: String = "", val title: String = "", val description: String = "", @SerialName("icon_url") val icon: String? = null)
+
+/** Client for https://modrinth.com (plugins, mods, datapacks). */
+class Modrinth(private val http: HttpClient) {
+    private val base = "https://api.modrinth.com/v2"
+
+    private fun array(values: List<String>) = JsonArray(values.map(::JsonPrimitive)).toString()
+
+    /** [type]: plugin, mod or datapack. Empty [loaders]/[gameVersion] don't filter. */
+    suspend fun search(query: String, type: String, loaders: List<String>, gameVersion: String?, offset: Int = 0): List<Hit> {
+        val facets = buildList {
+            add(listOf("project_type:$type"))
+            if (loaders.isNotEmpty() && type != "datapack") add(loaders.map { "categories:$it" })
+            if (!gameVersion.isNullOrBlank()) add(listOf("versions:$gameVersion"))
+        }
+        return http.get("$base/search") {
+            parameter("query", query); parameter("limit", 30); parameter("offset", offset)
+            parameter("index", if (query.isBlank()) "downloads" else "relevance")
+            parameter("facets", JsonArray(facets.map { f -> JsonArray(f.map(::JsonPrimitive)) }).toString())
+        }.body<SearchResult>().hits
+    }
+
+    /** Versions of a project that fit, newest first. */
+    suspend fun versions(projectId: String, loaders: List<String>, gameVersion: String?): List<ProjectVersion> =
+        http.get("$base/project/$projectId/version") {
+            if (loaders.isNotEmpty()) parameter("loaders", array(loaders))
+            if (!gameVersion.isNullOrBlank()) parameter("game_versions", array(listOf(gameVersion)))
+        }.body()
+
+    suspend fun projects(ids: Collection<String>): List<Project> =
+        if (ids.isEmpty()) emptyList() else http.get("$base/projects") { parameter("ids", array(ids.toList())) }.body()
+
+    /** Which versions the files with these SHA-1 hashes are. */
+    suspend fun identify(sha1: Collection<String>): Map<String, ProjectVersion> =
+        if (sha1.isEmpty()) emptyMap() else http.post("$base/version_files") {
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("hashes", JsonArray(sha1.map(::JsonPrimitive))); put("algorithm", "sha1") }.toString())
+        }.body()
+
+    /** The newest fitting version for each file (by SHA-1). */
+    suspend fun latest(sha1: Collection<String>, loaders: List<String>, gameVersion: String?): Map<String, ProjectVersion> =
+        if (sha1.isEmpty()) emptyMap() else runCatching {
+            http.post("$base/version_files/update") {
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject {
+                    put("hashes", JsonArray(sha1.map(::JsonPrimitive))); put("algorithm", "sha1")
+                    put("loaders", JsonArray(loaders.map(::JsonPrimitive)))
+                    put("game_versions", JsonArray(listOfNotNull(gameVersion?.takeIf { it.isNotBlank() }).map(::JsonPrimitive)))
+                }.toString())
+            }.body<Map<String, ProjectVersion>>()
+        }.getOrDefault(emptyMap())
+
+    suspend fun download(file: VersionFile, dir: File): File {
+        require(file.url.startsWith("https://")) { "not an https download" }
+        val name = File(file.filename).name
+        dir.mkdirs()
+        val target = File(dir, name)
+        val tmp = File(dir, "$name.part")
+        http.prepareGet(file.url).execute { response ->
+            if (!response.status.isSuccess()) throw IOException("HTTP ${response.status.value}")
+            val channel = response.bodyAsChannel()
+            withContext(Dispatchers.IO) {
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = channel.readAvailable(buf)
+                        if (n < 0) break
+                        if (n > 0) out.write(buf, 0, n)
+                    }
+                }
+            }
+        }
+        target.delete()
+        if (!tmp.renameTo(target)) throw IOException("cannot write $name")
+        return target
+    }
+
+    companion object {
+        val json = Json { ignoreUnknownKeys = true }
+    }
+}

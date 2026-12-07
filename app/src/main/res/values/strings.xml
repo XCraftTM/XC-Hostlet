@@ -182,4 +182,25 @@
     <string name="connector_no_proxy">Create a Velocity server first; then drag your servers onto it.</string>
     <string name="connector_unsupported">Needs Paper, Purpur, Leaf or Folia</string>
     <string name="connector_unlink">Disconnect</string>
+    <string name="tab_content">Content</string>
+    <string name="network_short">Local address, sharing on the internet</string>
+    <string name="content_plugins">Plugins</string>
+    <string name="content_mods">Mods</string>
+    <string name="content_datapacks">Datapacks</string>
+    <string name="content_none">This server software has no plugins, mods or datapacks.</string>
+    <string name="content_installed">Installed (%1$d)</string>
+    <string name="content_discover">Discover</string>
+    <string name="content_restart">Restart the server to apply the changes.</string>
+    <string name="content_update_all">Update all (%1$d)</string>
+    <string name="content_empty">Nothing installed yet. Find something under Discover.</string>
+    <string name="content_disabled">Disabled</string>
+    <string name="content_update_to">Update to %1$s</string>
+    <string name="content_unknown">Not on Modrinth</string>
+    <string name="content_update">Update</string>
+    <string name="content_search">Search %1$s on Modrinth…</string>
+    <string name="content_installed_mark">Installed</string>
+    <string name="content_install">Install</string>
+    <string name="content_disable">Disable</string>
+    <string name="content_enable">Enable</string>
+    <string name="content_no_version">No version for this server software and Minecraft version.</string>
 </resources>

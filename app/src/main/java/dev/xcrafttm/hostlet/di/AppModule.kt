@@ -50,6 +50,7 @@ object AppModule {
     @Provides fun serverDao(db: HostletDatabase) = db.servers()
 
     @Provides @Singleton fun mcJars(http: HttpClient) = McJarsClient(http)
+    @Provides @Singleton fun modrinth(http: HttpClient) = dev.xcrafttm.hostlet.content.Modrinth(http)
     @Provides @Singleton fun installer(http: HttpClient) = BuildInstaller(http)
     @Provides @Singleton fun runtimes(@ApplicationContext c: Context) = JavaRuntimes(c)
     @Provides @Singleton fun launcher(@ApplicationContext c: Context) = JavaLauncher(c)

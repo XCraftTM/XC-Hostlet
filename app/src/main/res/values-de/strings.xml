@@ -177,4 +177,25 @@
     <string name="connector_no_proxy">Erstelle zuerst einen Velocity-Server und ziehe dann deine Server darauf.</string>
     <string name="connector_unsupported">Braucht Paper, Purpur, Leaf oder Folia</string>
     <string name="connector_unlink">Trennen</string>
+    <string name="tab_content">Inhalte</string>
+    <string name="network_short">Lokale Adresse, im Internet teilen</string>
+    <string name="content_plugins">Plugins</string>
+    <string name="content_mods">Mods</string>
+    <string name="content_datapacks">Datapacks</string>
+    <string name="content_none">Diese Server-Software hat keine Plugins, Mods oder Datapacks.</string>
+    <string name="content_installed">Installiert (%1$d)</string>
+    <string name="content_discover">Entdecken</string>
+    <string name="content_restart">Starte den Server neu, damit die Änderungen wirken.</string>
+    <string name="content_update_all">Alle aktualisieren (%1$d)</string>
+    <string name="content_empty">Noch nichts installiert. Unter „Entdecken“ findest du etwas.</string>
+    <string name="content_disabled">Deaktiviert</string>
+    <string name="content_update_to">Update auf %1$s</string>
+    <string name="content_unknown">Nicht auf Modrinth</string>
+    <string name="content_update">Aktualisieren</string>
+    <string name="content_search">%1$s auf Modrinth suchen…</string>
+    <string name="content_installed_mark">Installiert</string>
+    <string name="content_install">Installieren</string>
+    <string name="content_disable">Deaktivieren</string>
+    <string name="content_enable">Aktivieren</string>
+    <string name="content_no_version">Keine Version für diese Server-Software und Minecraft-Version.</string>
 </resources>
