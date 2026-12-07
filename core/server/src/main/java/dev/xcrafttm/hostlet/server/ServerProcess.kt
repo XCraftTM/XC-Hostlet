@@ -38,6 +38,10 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
     private val _console = MutableStateFlow<List<String>>(emptyList())
     val console: StateFlow<List<String>> = _console.asStateFlow()
 
+    private val _lines = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 512, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    /** Every console line as it arrives (for watchers; [console] keeps the history). */
+    val lines: kotlinx.coroutines.flow.SharedFlow<String> = _lines
+
     private var process: Process? = null
 
     /** The pid of the running server process, if any. */
@@ -157,6 +161,7 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
 
     private fun append(line: String) {
         _console.update { (it + line).takeLast(MAX_LINES) }
+        _lines.tryEmit(line)
     }
 
     companion object {

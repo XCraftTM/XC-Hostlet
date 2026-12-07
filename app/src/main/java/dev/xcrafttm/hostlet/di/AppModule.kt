@@ -48,6 +48,7 @@ object AppModule {
 
     @Provides @Singleton fun database(@ApplicationContext c: Context) = HostletDatabase.create(c)
     @Provides fun serverDao(db: HostletDatabase) = db.servers()
+    @Provides fun scheduleDao(db: HostletDatabase) = db.schedules()
 
     @Provides @Singleton fun mcJars(http: HttpClient) = McJarsClient(http)
     @Provides @Singleton fun modrinth(http: HttpClient) = dev.xcrafttm.hostlet.content.Modrinth(http)

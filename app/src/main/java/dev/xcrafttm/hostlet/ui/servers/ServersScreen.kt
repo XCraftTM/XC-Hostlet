@@ -128,14 +128,14 @@ private fun ServerCard(
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        stateLabel(item.state, s.installState),
-                        style = MaterialTheme.typography.labelLarge, color = stateColor(item.state, s.installState),
+                        stateLabel(item.state, s.installState, item.sleeping),
+                        style = MaterialTheme.typography.labelLarge, color = stateColor(item.state, s.installState, item.sleeping),
                     )
                 }
                 if (s.installState == InstallState.Ready) {
                     val running = item.state == ServerState.Running || item.state == ServerState.Starting
                     Box {
-                        if (running || item.state == ServerState.Stopping) {
+                        if (running || item.state == ServerState.Stopping || item.sleeping) {
                             FilledTonalIconButton(onClick = onStop, enabled = item.state != ServerState.Stopping) {
                                 Icon(Icons.Rounded.Stop, stringResource(R.string.stop))
                             }

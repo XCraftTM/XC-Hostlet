@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class ServerItem(val server: ServerEntity, val state: ServerState, val install: InstallProgress?)
+data class ServerItem(val server: ServerEntity, val state: ServerState, val install: InstallProgress?, val sleeping: Boolean = false)
 
 @HiltViewModel
 class ServersViewModel @Inject constructor(
@@ -33,10 +33,12 @@ class ServersViewModel @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     val items: StateFlow<List<ServerItem>> = dao.observeAll().flatMapLatest { servers ->
         if (servers.isEmpty()) flowOf(emptyList())
-        else combine(servers.map { manager.process(it.id).state } + manager.installs) { values ->
+        else combine(servers.map { manager.process(it.id).state } + manager.installs + manager.sleeping) { values ->
             @Suppress("UNCHECKED_CAST")
-            val installs = values.last() as Map<Long, InstallProgress>
-            servers.mapIndexed { i, s -> ServerItem(s, values[i] as ServerState, installs[s.id]) }
+            val installs = values[values.size - 2] as Map<Long, InstallProgress>
+            @Suppress("UNCHECKED_CAST")
+            val sleeping = values.last() as Set<Long>
+            servers.mapIndexed { i, s -> ServerItem(s, values[i] as ServerState, installs[s.id], s.id in sleeping) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

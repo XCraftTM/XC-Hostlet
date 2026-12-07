@@ -1,0 +1,218 @@
+package dev.xcrafttm.hostlet.servers
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.xcrafttm.hostlet.MainActivity
+import dev.xcrafttm.hostlet.R
+import dev.xcrafttm.hostlet.data.ScheduleAction
+import dev.xcrafttm.hostlet.data.ScheduleDao
+import dev.xcrafttm.hostlet.data.ScheduleEntity
+import dev.xcrafttm.hostlet.data.ServerDao
+import dev.xcrafttm.hostlet.di.AppScope
+import dev.xcrafttm.hostlet.server.ServerState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.Calendar
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * What servers do on their own while they run: scheduled tasks, sleeping when empty, and telling
+ * the host who joins or knocks. It follows each active server's console for that.
+ */
+@Singleton
+class Automation @Inject constructor(
+    @ApplicationContext private val context: Context,
+    @AppScope private val scope: CoroutineScope,
+    private val dao: ServerDao,
+    private val schedules: ScheduleDao,
+    private val manager: ServerManager,
+    private val backups: Backups,
+) {
+    private val _players = MutableStateFlow<Map<Long, Set<String>>>(emptyMap())
+    /** Who is online, per running server. */
+    val players: StateFlow<Map<Long, Set<String>>> = _players
+
+    private val emptySince = ConcurrentHashMap<Long, Long>()
+    private val lastRun = ConcurrentHashMap<Long, Long>()
+    private val lastDay = ConcurrentHashMap<Long, Int>()
+    private val busy = ConcurrentHashMap.newKeySet<Long>()
+    private val knocked = ConcurrentHashMap<String, Long>()
+    private var started = false
+
+    @Synchronized
+    fun start() {
+        if (started) return
+        started = true
+        scope.launch { follow() }
+        scope.launch { while (isActive) { runCatching { tick() }; delay(15_000) } }
+    }
+
+    /** One console follower per active server. */
+    private suspend fun follow() {
+        val jobs = HashMap<Long, Job>()
+        manager.active.collect { ids ->
+            (jobs.keys - ids.toSet()).forEach { id -> jobs.remove(id)?.cancel(); clear(id) }
+            for (id in ids) if (id !in jobs) jobs[id] = scope.launch {
+                launch {
+                    manager.process(id).state.collect { state ->
+                        if (state == ServerState.Running) emptySince[id] = System.currentTimeMillis() else clear(id)
+                    }
+                }
+                manager.process(id).lines.collect { line -> runCatching { onLine(id, line.replace(ANSI, "")) } }
+            }
+        }
+    }
+
+    private fun clear(id: Long) {
+        _players.update { it - id }
+        emptySince.remove(id)
+    }
+
+    private suspend fun onLine(id: Long, line: String) {
+        JOIN.find(line)?.let { m ->
+            val name = m.groupValues[1]
+            _players.update { it + (id to (it[id].orEmpty() + name)) }
+            emptySince.remove(id)
+            val server = dao.get(id) ?: return
+            if (server.notifyJoins) notify(id, name.hashCode(), server.name, context.getString(R.string.notify_joined, name), null)
+            return
+        }
+        LEAVE.find(line)?.let { m ->
+            val left = _players.value[id].orEmpty() - m.groupValues[1]
+            _players.update { it + (id to left) }
+            if (left.isEmpty()) emptySince[id] = System.currentTimeMillis()
+            return
+        }
+        REJECTED.find(line)?.let { m ->
+            val who = m.groupValues[1]
+            val name = PROFILE_NAME.find(who)?.groupValues?.get(1) ?: who.takeIf { NAME.matches(it) } ?: return
+            // One notification per knock, not one per retry.
+            val now = System.currentTimeMillis()
+            if (now - (knocked.put("$id/$name", now) ?: 0) < 60_000) return
+            val server = dao.get(id) ?: return
+            val allow = PendingIntent.getBroadcast(
+                context, "$id/$name".hashCode(),
+                Intent(context, AllowReceiver::class.java).putExtra(AllowReceiver.SERVER, id).putExtra(AllowReceiver.PLAYER, name),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            notify(id, knockId(id, name), server.name, context.getString(R.string.notify_knock, name), context.getString(R.string.notify_allow) to allow)
+        }
+    }
+
+    private fun notify(serverId: Long, notificationId: Int, title: String, text: String, action: Pair<String, PendingIntent>?) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.channel_players), NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(text)
+            .setContentIntent(open).setAutoCancel(true).setGroup("server-$serverId")
+        action?.let { n.addAction(0, it.first, it.second) }
+        runCatching { nm.notify(notificationId, n.build()) }
+    }
+
+    // ------------------------------------------------------------------------------ the clock
+
+    private suspend fun tick() {
+        val now = System.currentTimeMillis()
+        val calendar = Calendar.getInstance()
+        val minute = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+        val day = calendar.get(Calendar.DAY_OF_YEAR)
+        for (id in manager.active.value) {
+            val process = manager.process(id)
+            if (process.state.value != ServerState.Running || id in busy) continue
+            val server = dao.get(id) ?: continue
+            val empty = _players.value[id].isNullOrEmpty()
+
+            for (s in schedules.enabled(id)) {
+                val due = if (s.everyMinutes > 0) {
+                    now - maxOf(lastRun[s.id] ?: 0, process.startedAt) >= s.everyMinutes * 60_000L
+                } else minute == s.atMinute && lastDay[s.id] != day
+                if (!due) continue
+                lastRun[s.id] = now
+                lastDay[s.id] = day
+                if (s.skipEmpty && empty) continue
+                run(id, s, empty)
+            }
+
+            val since = emptySince[id]
+            if (server.sleepMinutes > 0 && !server.proxy && empty && since != null && now - since >= server.sleepMinutes * 60_000L && id !in busy) {
+                manager.requestSend(id, "say " + context.getString(R.string.sleep_announce))
+                manager.requestSleep(id)
+            }
+        }
+    }
+
+    private fun run(id: Long, s: ScheduleEntity, empty: Boolean) {
+        when (s.action) {
+            ScheduleAction.Save -> manager.requestSend(id, "save-all")
+            ScheduleAction.Announce -> if (s.text.isNotBlank()) manager.requestSend(id, "say ${s.text.trim()}")
+            ScheduleAction.Command -> if (s.text.isNotBlank()) manager.requestSend(id, s.text.trim().removePrefix("/"))
+            ScheduleAction.Backup -> exclusive(id) { backups.create(id, keep = KEEP_BACKUPS) }
+            ScheduleAction.Restart -> exclusive(id) {
+                // Players get a countdown; an empty server restarts right away.
+                if (!empty) for ((seconds, wait) in listOf(60 to 30_000L, 30 to 20_000L, 10 to 10_000L)) {
+                    manager.send(id, "say " + context.getString(R.string.restart_warning, seconds))
+                    delay(wait)
+                }
+                if (manager.process(id).state.value == ServerState.Running) manager.restart(id)
+            }
+        }
+    }
+
+    /** Long tasks: one at a time per server, and nothing else is scheduled meanwhile. */
+    private fun exclusive(id: Long, block: suspend () -> Unit) {
+        if (!busy.add(id)) return
+        scope.launch { try { runCatching { block() } } finally { busy.remove(id) } }
+    }
+
+    /** Lets a player in who was turned away by the whitelist (from the notification). */
+    @AndroidEntryPoint
+    class AllowReceiver : BroadcastReceiver() {
+        @Inject lateinit var manager: ServerManager
+
+        override fun onReceive(context: Context, intent: Intent) {
+            val id = intent.getLongExtra(SERVER, -1)
+            val name = intent.getStringExtra(PLAYER)?.takeIf { NAME.matches(it) } ?: return
+            // Bedrock players (Floodgate marks them with a dot) have their own whitelist command.
+            manager.requestSend(id, if (name.startsWith(".")) "fwhitelist add ${name.drop(1)}" else "whitelist add $name")
+            context.getSystemService(NotificationManager::class.java).cancel(knockId(id, name))
+        }
+
+        companion object {
+            const val SERVER = "server"
+            const val PLAYER = "player"
+        }
+    }
+
+    companion object {
+        private const val CHANNEL = "players"
+        private const val KEEP_BACKUPS = 10
+        private val ANSI = Regex("\u001B\\[[;\\d]*m")
+        private val NAME = Regex("^[A-Za-z0-9_.*]{1,17}$")
+        private val JOIN = Regex("""(?:\]:|\]) (?:\[[^\]]*\] )?([A-Za-z0-9_.*]{1,17}) joined the game$""")
+        private val LEAVE = Regex("""(?:\]:|\]) (?:\[[^\]]*\] )?([A-Za-z0-9_.*]{1,17}) left the game$""")
+        /** "Disconnecting <profile or name> (/ip:port): You are not white-listed on this server!" */
+        private val REJECTED = Regex("""Disconnecting (.+?) \(/[^)]*\): You are not white-?listed""", RegexOption.IGNORE_CASE)
+        private val PROFILE_NAME = Regex("""name=([A-Za-z0-9_.*]{1,17})""")
+
+        private fun knockId(id: Long, name: String) = "knock/$id/$name".hashCode()
+    }
+}

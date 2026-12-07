@@ -49,7 +49,8 @@ fun SoftwareIcon(id: String, type: SoftwareType?, size: Dp = 48.dp, modifier: Mo
 }
 
 @Composable
-fun stateLabel(state: ServerState, install: InstallState?): String = when {
+fun stateLabel(state: ServerState, install: InstallState?, sleeping: Boolean = false): String = when {
+    sleeping && state == ServerState.Stopped -> stringResource(R.string.state_sleeping)
     install == InstallState.Installing -> stringResource(R.string.state_installing)
     install == InstallState.Failed -> stringResource(R.string.state_install_failed)
     else -> stringResource(
@@ -64,7 +65,8 @@ fun stateLabel(state: ServerState, install: InstallState?): String = when {
 }
 
 @Composable
-fun stateColor(state: ServerState, install: InstallState?): Color = when {
+fun stateColor(state: ServerState, install: InstallState?, sleeping: Boolean = false): Color = when {
+    sleeping && state == ServerState.Stopped -> MaterialTheme.colorScheme.tertiary
     install == InstallState.Failed || state == ServerState.Crashed -> MaterialTheme.colorScheme.error
     state == ServerState.Running -> Color(0xFF2E9D4F)
     install == InstallState.Installing || state == ServerState.Starting || state == ServerState.Stopping -> MaterialTheme.colorScheme.tertiary

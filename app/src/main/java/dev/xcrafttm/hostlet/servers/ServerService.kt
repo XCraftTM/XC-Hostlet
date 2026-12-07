@@ -39,6 +39,7 @@ import javax.inject.Inject
 class ServerService : Service() {
     @Inject lateinit var manager: ServerManager
     @Inject lateinit var dao: ServerDao
+    @Inject lateinit var automation: Automation
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var wakeLock: PowerManager.WakeLock? = null
@@ -50,6 +51,7 @@ class ServerService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel(this)
+        automation.start()
         startInForeground(emptyList())
         wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "XCHostlet:servers").apply { setReferenceCounted(false); acquire() }

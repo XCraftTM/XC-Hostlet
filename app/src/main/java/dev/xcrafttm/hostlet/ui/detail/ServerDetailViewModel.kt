@@ -40,6 +40,7 @@ class ServerDetailViewModel @Inject constructor(
 
     val server = dao.observe(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val state = manager.process(id).state
+    val sleeping = manager.sleeping.map { id in it }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val console = manager.process(id).console
     val install = manager.installs.map { it[id] }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val error = manager.errors.map { it[id] }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

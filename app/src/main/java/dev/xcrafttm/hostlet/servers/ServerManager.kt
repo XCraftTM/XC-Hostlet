@@ -2,6 +2,7 @@ package dev.xcrafttm.hostlet.servers
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.xcrafttm.hostlet.R
 import dev.xcrafttm.hostlet.data.InstallState
 import dev.xcrafttm.hostlet.data.ServerDao
 import dev.xcrafttm.hostlet.data.ServerEntity
@@ -54,6 +55,7 @@ class ServerManager @Inject constructor(
     private val installer: BuildInstaller,
     val gateway: Gateway,
     val addons: Addons,
+    private val schedules: dev.xcrafttm.hostlet.data.ScheduleDao,
 ) {
     private val processes = HashMap<Long, ServerProcess>()
 
@@ -74,6 +76,11 @@ class ServerManager @Inject constructor(
     /** The process wrapper of [id] (created on first use, so its state can be observed). */
     @Synchronized
     fun process(id: Long): ServerProcess = processes.getOrPut(id) { ServerProcess(launcher, scope).also { watch(id, it) } }
+
+    private val _sleeping = MutableStateFlow<Set<Long>>(emptySet())
+    /** Servers that sleep: the process is stopped, a [WakeListener] holds the port. */
+    val sleeping: StateFlow<Set<Long>> = _sleeping.asStateFlow()
+    private val wakers = HashMap<Long, WakeListener>()
 
     /** Servers between "start requested" and the process running (runtime download, trust store). */
     private val preparing = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
@@ -100,11 +107,46 @@ class ServerManager @Inject constructor(
     private fun watch(id: Long, process: ServerProcess) = scope.launch {
         var previous = ServerState.Stopped
         process.state.collect { state ->
-            val active = id in preparing || state == ServerState.Starting || state == ServerState.Running || state == ServerState.Stopping
-            _active.update { list -> if (active) (if (id in list) list else list + id) else list - id }
+            refreshActive(id, state)
             if (state == ServerState.Crashed && previous != ServerState.Crashed) onCrash(id)
             previous = state
         }
+    }
+
+    /** A server is active (keeps the service alive) while it prepares, runs, stops or sleeps. */
+    private fun refreshActive(id: Long, state: ServerState = process(id).state.value) {
+        val active = id in preparing || id in _sleeping.value || state == ServerState.Starting || state == ServerState.Running || state == ServerState.Stopping
+        _active.update { list -> if (active) (if (id in list) list else list + id) else list - id }
+    }
+
+    /**
+     * Puts a running server to sleep: it saves and stops, which frees its memory, while its
+     * address keeps answering. The first player who tries to join wakes it.
+     */
+    suspend fun sleep(id: Long) {
+        val server = dao.get(id) ?: return
+        if (server.proxy || process(id).state.value != ServerState.Running) return
+        _sleeping.update { it + id }
+        stopProcess(id)
+        val listener = WakeListener(
+            server.port,
+            context.getString(R.string.sleep_motd, server.name),
+            context.getString(R.string.sleep_waking),
+        ) { requestStart(id) }
+        val ok = process(id).state.value == ServerState.Stopped && id in _sleeping.value && runCatching { listener.start() }.isSuccess
+        if (ok) synchronized(wakers) { wakers[id] = listener } else {
+            listener.close()
+            _sleeping.update { it - id }
+        }
+        refreshActive(id)
+    }
+
+    /** Ends a server's sleep without starting it; true when it was asleep. */
+    private fun endSleep(id: Long): Boolean {
+        synchronized(wakers) { wakers.remove(id) }?.close()
+        val was = id in _sleeping.value
+        _sleeping.update { it - id }
+        return was
     }
 
     private suspend fun onCrash(id: Long) {
@@ -217,6 +259,7 @@ class ServerManager @Inject constructor(
         val server = dao.get(id) ?: return
         val process = process(id)
         if (isRunning(id)) return
+        endSleep(id)
         _errors.update { it - id }
         try {
             check(server.installState == InstallState.Ready) { "server is not installed" }
@@ -254,7 +297,7 @@ class ServerManager @Inject constructor(
             _errors.update { it + (id to (e.message ?: e.toString())) }
         } finally {
             preparing -= id
-            if (!isRunning(id)) _active.update { it - id }
+            refreshActive(id)
         }
     }
 
@@ -273,12 +316,18 @@ class ServerManager @Inject constructor(
     }
 
     suspend fun stop(id: Long) {
+        // Stopping a sleeping server only gives up its address.
+        if (endSleep(id)) return refreshActive(id)
+        stopProcess(id)
+    }
+
+    private suspend fun stopProcess(id: Long) {
         val server = dao.get(id)
         process(id).stop(server?.stopCommand?.ifBlank { null } ?: ServerProcess.DEFAULT_STOP)
     }
 
     suspend fun restart(id: Long) {
-        stop(id)
+        stopProcess(id)
         start(id)
     }
 
@@ -287,7 +336,9 @@ class ServerManager @Inject constructor(
     /** Stops the server and deletes it with all its files. */
     suspend fun delete(id: Long) {
         val server = dao.get(id) ?: return
+        endSleep(id)
         if (isRunning(id)) stop(id)
+        schedules.deleteFor(id)
         withContext(Dispatchers.IO) {
             server.directory(context).deleteRecursively()
             File(context.filesDir, "backups/$id").deleteRecursively()
@@ -303,6 +354,7 @@ class ServerManager @Inject constructor(
     fun requestRestart(id: Long) = scope.launch { restart(id) }
     fun requestSend(id: Long, command: String) = scope.launch { send(id, command) }
     fun requestDelete(id: Long) = scope.launch { delete(id) }
+    fun requestSleep(id: Long) = scope.launch { sleep(id) }
     fun requestStopAll() = scope.launch { active.value.map { id -> scope.launch { stop(id) } }.forEach { it.join() } }
 
     /** A port no other server uses, starting at [preferred]. */

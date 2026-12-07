@@ -49,6 +49,10 @@ data class ServerEntity(
     @ColumnInfo(defaultValue = "0") val bedrock: Boolean = false,
     /** Proximity voice chat (Simple Voice Chat, managed by the app). */
     @ColumnInfo(defaultValue = "0") val voiceChat: Boolean = false,
+    /** Minutes without players after which the server sleeps until someone joins; 0 = never. */
+    @ColumnInfo(defaultValue = "0") val sleepMinutes: Int = 0,
+    /** Notify when a player joins. */
+    @ColumnInfo(defaultValue = "0") val notifyJoins: Boolean = false,
     val installState: InstallState = InstallState.Installing,
     val installError: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
@@ -94,13 +98,14 @@ interface ServerDao {
 }
 
 @Database(
-    entities = [ServerEntity::class],
-    version = 7,
+    entities = [ServerEntity::class, ScheduleEntity::class],
+    version = 8,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
 )
 abstract class HostletDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
+    abstract fun schedules(): ScheduleDao
 
     @androidx.room.DeleteColumn(tableName = "servers", columnName = "playitTunnelId")
     class DropPlayit : androidx.room.migration.AutoMigrationSpec

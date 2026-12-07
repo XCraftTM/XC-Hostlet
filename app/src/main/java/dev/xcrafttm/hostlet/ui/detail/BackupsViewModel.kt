@@ -42,6 +42,7 @@ class BackupsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: ServerDao,
     private val manager: ServerManager,
+    private val backups: dev.xcrafttm.hostlet.servers.Backups,
 ) : ViewModel() {
     private val id = savedState.toRoute<ServerRoute>().id
     private val serverDir = File(context.filesDir, "servers/$id")
@@ -64,37 +65,7 @@ class BackupsViewModel @Inject constructor(
         refresh()
     }
 
-    fun create() = work("create") {
-        val server = dao.get(id) ?: return@work
-        val running = manager.process(id).state.value == ServerState.Running && !server.proxy
-        if (running) {
-            // Consistent world files: flush and pause saving while copying.
-            manager.send(id, "save-off"); manager.send(id, "save-all flush"); delay(3_000)
-        }
-        try {
-            withContext(Dispatchers.IO) {
-                dir.mkdirs()
-                val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
-                val tmp = File(dir, "$stamp.zip.part")
-                ZipOutputStream(tmp.outputStream().buffered()).use { zip ->
-                    val base = serverDir.canonicalFile
-                    base.walkTopDown().onEnter { it == base || it.parentFile != base || it.name !in SKIP }.forEach { f ->
-                        if (f == base || f.name == "session.lock") return@forEach
-                        val rel = f.relativeTo(base).path
-                        if (f.isDirectory) { zip.putNextEntry(ZipEntry("$rel/")); zip.closeEntry() }
-                        else {
-                            zip.putNextEntry(ZipEntry(rel))
-                            runCatching { f.inputStream().use { it.copyTo(zip) } }
-                            zip.closeEntry()
-                        }
-                    }
-                }
-                check(tmp.renameTo(File(dir, "$stamp.zip"))) { "could not store the backup" }
-            }
-        } finally {
-            if (running) manager.send(id, "save-on")
-        }
-    }
+    fun create() = work("create") { backups.create(id) }
 
     /** Replaces the server's files with the backup's (the server must be stopped). */
     fun restore(name: String) = work("restore") {
@@ -124,6 +95,6 @@ class BackupsViewModel @Inject constructor(
 
     private companion object {
         /** Top-level folders a reinstall recreates. */
-        val SKIP = setOf("libraries", "cache", "versions", "logs", "crash-reports")
+        val SKIP = dev.xcrafttm.hostlet.servers.Backups.SKIP
     }
 }

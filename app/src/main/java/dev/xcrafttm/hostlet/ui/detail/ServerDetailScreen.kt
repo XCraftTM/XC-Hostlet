@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
@@ -134,12 +135,13 @@ private enum class Tab(val icon: ImageVector, val label: Int) {
     Network(Icons.Rounded.Public, R.string.tab_network),
     Backups(Icons.Rounded.Backup, R.string.tab_backups),
     Worlds(Icons.Rounded.Landscape, R.string.tab_worlds),
+    Automation(Icons.Rounded.Schedule, R.string.tab_automation),
     More(Icons.Rounded.MoreHoriz, R.string.tab_more),
     ;
 
     companion object {
         /** Tabs the user can put into the bottom bar (Console and More are always there). */
-        val pinnable = listOf(Players, Content, Files, Network, Backups, Worlds)
+        val pinnable = listOf(Players, Content, Files, Network, Backups, Worlds, Automation)
     }
 }
 
@@ -153,6 +155,7 @@ fun ServerDetailScreen(
 ) {
     val server by vm.server.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
+    val sleeping by vm.sleeping.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Console) }
     val pinned by vm.barTabs.collectAsStateWithLifecycle()
     // The bottom bar: Console, the user's choice (app-wide), More. Everything else lives under More.
@@ -188,9 +191,9 @@ fun ServerDetailScreen(
                     Column {
                         Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).background(stateColor(state, s.installState), CircleShape))
+                            Box(Modifier.size(8.dp).background(stateColor(state, s.installState, sleeping), CircleShape))
                             Spacer(Modifier.width(6.dp))
-                            Text(stateLabel(state, s.installState), style = MaterialTheme.typography.labelMedium, color = stateColor(state, s.installState))
+                            Text(stateLabel(state, s.installState, sleeping), style = MaterialTheme.typography.labelMedium, color = stateColor(state, s.installState, sleeping))
                         }
                     }
                 },
@@ -201,6 +204,8 @@ fun ServerDetailScreen(
                             IconButton(onClick = vm::restart, enabled = state == ServerState.Running) { Icon(Icons.Rounded.RestartAlt, stringResource(R.string.restart)) }
                             FilledTonalIconButton(onClick = vm::stop, enabled = state != ServerState.Stopping) { Icon(Icons.Rounded.Stop, stringResource(R.string.stop)) }
                         } else {
+                            // A sleeping server can be stopped for good or woken by hand.
+                            if (sleeping) IconButton(onClick = vm::stop) { Icon(Icons.Rounded.Stop, stringResource(R.string.stop)) }
                             FilledIconButton(onClick = vm::start) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.start)) }
                         }
                     }
@@ -236,6 +241,7 @@ fun ServerDetailScreen(
                 Tab.Network -> NetworkTab(vm, s, running)
                 Tab.Backups -> BackupsTab()
                 Tab.Worlds -> WorldsTab(s.proxy)
+                Tab.Automation -> AutomationTab(s)
                 Tab.More -> SettingsTab(vm, s, running, bar, onSettings, onProperties, onBack) { tab = it }
             }
         }
@@ -870,12 +876,6 @@ private fun SettingsTab(
             leadingContent = { Icon(Icons.Rounded.EditNote, null) },
             headlineContent = { Text("server.properties") },
             supportingContent = { Text(stringResource(R.string.settings_properties_help)) },
-        )
-        ListItem(
-            modifier = Modifier.toggleable(s.autoRestart, role = Role.Switch, onValueChange = vm::setAutoRestart),
-            leadingContent = { Icon(Icons.Rounded.RestartAlt, null) },
-            headlineContent = { Text(stringResource(R.string.auto_restart)) },
-            trailingContent = { Switch(checked = s.autoRestart, onCheckedChange = null) },
         )
         ListItem(
             modifier = Modifier.clickable { editBar = true },
