@@ -111,8 +111,8 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
 
     val live = player.online && ui.running
     val helper = live && ui.helper
-    // The save file can be changed while the server is stopped and the player has one.
-    val offline = !ui.running && state?.health != null
+    // The save file can be changed whenever the player is not on the server and has one.
+    val offline = !live && state?.health != null
     val s = state
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -143,7 +143,7 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                     }
                 }
                 Text(
-                    stringResource(when { helper && s?.live == true -> R.string.player_source_live; ui.running -> R.string.player_source_saved; offline -> R.string.player_source_offline; else -> R.string.player_source_none }),
+                    stringResource(when { helper && s?.live == true -> R.string.player_source_live; live -> R.string.player_source_saved; offline -> R.string.player_source_offline; else -> R.string.player_source_none }),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
                 )
 
@@ -242,7 +242,6 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                     OutlinedButton(onClick = { confirm = q to { act { vm.offlineReset(name) } } }) { Text(stringResource(R.string.player_reset), color = MaterialTheme.colorScheme.error) }
                     Text(stringResource(R.string.player_reset_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (ui.running && !player.online) Text(stringResource(R.string.player_offline_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 

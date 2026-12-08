@@ -497,4 +497,15 @@
     <string name="player_reset_hint">Der Spieler fängt wie neu an. Operator, Whitelist und Bann bleiben.</string>
     <string name="player_offline_hint">Mehr lässt sich ändern, wenn der Spieler online ist oder der Server aus ist.</string>
     <string name="player_confirm">Ja</string>
+    <string name="select_all">Alle auswählen</string>
+    <plurals name="servers_chosen"><item quantity="one">%d Server gewählt</item><item quantity="other">%d Server gewählt</item></plurals>
+    <plurals name="servers_delete_title"><item quantity="one">%d Server löschen?</item><item quantity="other">%d Server löschen?</item></plurals>
+    <string name="features_title">Funktionen</string>
+    <string name="features_help">Schalte ein, was dieser Server bieten soll. Die App installiert und richtet beim nächsten Start alles Nötige ein.</string>
+    <string name="features_none">Für diese Serverart gibt es noch keine Zusatzfunktionen.</string>
+    <string name="rename">Umbenennen</string>
+    <string name="working">Wird erledigt…</string>
+    <string name="map_off">Die Weltkarte ist aus. Schalte sie oben rechts im Menü unter „Funktionen“ ein.</string>
+    <string name="map_full">Vollbild</string>
+    <string name="map_full_exit">Vollbild verlassen</string>
 </resources>

@@ -6,6 +6,12 @@ import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,27 +61,28 @@ private fun MapView(port: Int, modifier: Modifier) {
     )
 }
 
-/** The world map tab: a switch that sets BlueMap up, and the map itself while the server runs. */
+/** The world map tab: the map itself while the server runs. It is switched on under Features. */
 @Composable
-internal fun MapTab(proxy: Boolean, running: Boolean, vm: WorldsViewModel = hiltViewModel()) {
+internal fun MapTab(proxy: Boolean, running: Boolean, full: Boolean, landscape: Boolean, onFull: () -> Unit, vm: WorldsViewModel = hiltViewModel()) {
     val on by vm.map.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
-    if (proxy || !vm.mapSupported) {
-        Text(stringResource(R.string.map_unsupported), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val hint = when {
+        proxy || !vm.mapSupported -> R.string.map_unsupported
+        !on -> R.string.map_off
+        ui.changed -> R.string.map_restart
+        !running -> R.string.pregen_start_first
+        else -> null
+    }
+    if (hint != null) {
+        Text(stringResource(hint), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = { vm.setMap(it) }).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.map_title), style = MaterialTheme.typography.titleSmall)
-                // The long explanation is only needed until the map is on.
-                Text(
-                    stringResource(when { !on -> R.string.map_help; ui.changed -> R.string.map_restart; !running -> R.string.pregen_start_first; else -> R.string.map_live }),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(checked = on, onCheckedChange = null)
+    // One box in both modes: the page stays loaded when the screen turns or goes full screen.
+    Box(Modifier.fillMaxSize()) {
+        MapView(vm.mapPort, Modifier.fillMaxSize())
+        // Turned sideways the map is full screen anyway; turning back leaves it.
+        if (!landscape) FilledTonalIconButton(onClick = onFull, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+            Icon(if (full) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, stringResource(if (full) R.string.map_full_exit else R.string.map_full))
         }
-        if (on && running && !ui.changed) MapView(vm.mapPort, Modifier.fillMaxSize())
     }
 }

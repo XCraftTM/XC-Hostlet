@@ -90,6 +90,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
@@ -149,12 +152,10 @@ internal enum class Tab(val icon: ImageVector, val label: Int) {
     Automation(Icons.Rounded.Schedule, R.string.tab_automation),
     Gameplay(Icons.Rounded.SportsEsports, R.string.tab_gameplay),
     Map(Icons.Rounded.Map, R.string.map_title),
-    More(Icons.Rounded.MoreHoriz, R.string.tab_more),
     ;
 
     companion object {
-        /** Tabs the user can put into the bottom bar (Console and More are always there). */
-        /** In the order they are listed under More: what players touch first, then the technical parts. */
+        /** Tabs the user can put into the bottom bar next to the console: what players touch first, then the technical parts. */
         val pinnable = listOf(Players, Content, Files, Worlds, Map, Gameplay, Network, Automation, Backups)
     }
 }
@@ -172,8 +173,15 @@ fun ServerDetailScreen(
     val sleeping by vm.sleeping.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Console) }
     val pinned by vm.barTabs.collectAsStateWithLifecycle()
-    // The bottom bar: Console, the user's choice (app-wide), More. Everything else lives under More.
-    val bar = listOf(Tab.Console) + pinned.mapNotNull { n -> Tab.pinnable.firstOrNull { it.name == n } } + Tab.More
+    val worlds: WorldsViewModel = hiltViewModel()
+    val mapOn by worlds.map.collectAsStateWithLifecycle()
+    // Areas of a feature that is switched off do not exist.
+    val areas = Tab.pinnable.filter { it != Tab.Map || mapOn }
+    // The bottom bar: Console and the user's choice (app-wide). The rest is in the menu at the top right.
+    val bar = listOf(Tab.Console) + pinned.mapNotNull { n -> areas.firstOrNull { it.name == n } }
+    val manage = remember { ManageState() }
+    var mapFull by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(mapOn) { if (!mapOn && tab == Tab.Map) tab = Tab.Console }
     var menu by remember { mutableStateOf(false) }
     val s = server ?: return
     val running = state == ServerState.Running || state == ServerState.Starting || state == ServerState.Stopping
@@ -183,12 +191,12 @@ fun ServerDetailScreen(
     val back = {
         when {
             tab == Tab.Files && files.up() -> Unit
-            tab !in bar -> tab = Tab.More
+            mapFull -> mapFull = false
             tab != Tab.Console -> tab = Tab.Console
             else -> onBack()
         }
     }
-    BackHandler(enabled = tab != Tab.Console) { tab = if (tab !in bar) Tab.More else Tab.Console }
+    BackHandler(enabled = tab != Tab.Console) { if (mapFull) mapFull = false else tab = Tab.Console }
 
     // A phone turned sideways on the console: nothing but the console. Tablets keep the layout.
     val config = androidx.compose.ui.platform.LocalConfiguration.current
@@ -197,10 +205,12 @@ fun ServerDetailScreen(
         FullscreenConsole(vm, state, s, running, ready)
         return
     }
+    // The map can have the whole screen: by its button, or by turning a phone sideways.
+    val full = tab == Tab.Map && (mapFull || phoneLandscape)
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (!full) TopAppBar(
                 title = {
                     Column {
                         Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
@@ -259,16 +269,13 @@ fun ServerDetailScreen(
                             text = { Text(stringResource(R.string.quick_sleep)) }, leadingIcon = { Icon(Icons.Rounded.Schedule, null) },
                             onClick = { menu = false; vm.sleepNow() },
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.server_settings)) }, leadingIcon = { Icon(Icons.Rounded.Tune, null) },
-                            onClick = { menu = false; onSettings(s.id) },
-                        )
+                        ManageItems(manage, vm, s, running, areas.filter { it !in bar }, onSettings, onProperties, onBack, { tab = it }) { menu = false }
                     }
                 },
             )
         },
         bottomBar = {
-            ScrollingBar(bar, selected = if (tab in bar) tab else Tab.More) { tab = it }
+            if (!full) ScrollingBar(bar, selected = tab) { tab = it }
         },
     ) { pad ->
         // consumeWindowInsets: the keyboard padding of the tabs must not add to the bottom bar's.
@@ -281,13 +288,13 @@ fun ServerDetailScreen(
                 Tab.Network -> NetworkTab(vm, s, running)
                 Tab.Backups -> BackupsTab()
                 Tab.Worlds -> WorldsTab(s.proxy)
-                Tab.Map -> MapTab(s.proxy, state == ServerState.Running)
+                Tab.Map -> MapTab(s.proxy, state == ServerState.Running, full, phoneLandscape, onFull = { mapFull = !mapFull })
                 Tab.Automation -> AutomationTab(s)
                 Tab.Gameplay -> GameplayTab(s.proxy)
-                Tab.More -> SettingsTab(vm, s, running, bar, onSettings, onProperties, onBack) { tab = it }
             }
         }
     }
+    ManageDialogs(manage, vm, worlds, s, running, bar, onBack)
 }
 
 // ------------------------------------------------------------------------------------- console
@@ -720,19 +727,21 @@ private fun NetworkTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
             }
         }
         ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { GatewayAddress(vm, s, running) } }
-        if (vm.bedrockSupported(s) || vm.voiceSupported(s)) {
-            ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { NetworkAddons(vm, s, running) } }
+        // Bedrock and voice chat are switched in the features sheet; their addresses belong here.
+        if ((s.bedrock && vm.bedrockSupported(s)) || (s.voiceChat && vm.voiceSupported(s))) {
+            ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { NetworkAddons(vm, s, running, switches = false) } }
         }
     }
 }
 
 /** Bedrock cross-play and voice chat: one switch each, the app does the rest at the next start. */
 @Composable
-private fun NetworkAddons(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean) {
+private fun NetworkAddons(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean, switches: Boolean = true) {
     val tunnels by vm.gatewayTunnels.collectAsStateWithLifecycle()
     val t = s.gatewayName?.let { tunnels[it] }
     @Composable
     fun toggle(title: Int, help: Int, on: Boolean, set: (Boolean) -> Unit) {
+        if (!switches) { Text(stringResource(title), style = MaterialTheme.typography.titleSmall); return }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = set)) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
@@ -741,7 +750,7 @@ private fun NetworkAddons(vm: ServerDetailViewModel, s: ServerEntity, running: B
             Switch(checked = on, onCheckedChange = null)
         }
     }
-    if (vm.bedrockSupported(s)) {
+    if (vm.bedrockSupported(s) && (switches || s.bedrock)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             toggle(R.string.bedrock_title, if (vm.bedrockBuiltIn(s)) R.string.bedrock_help_builtin else R.string.bedrock_help, s.bedrock, vm::setBedrock)
             if (s.bedrock) {
@@ -761,7 +770,7 @@ private fun NetworkAddons(vm: ServerDetailViewModel, s: ServerEntity, running: B
             }
         }
     }
-    if (vm.voiceSupported(s)) {
+    if (vm.voiceSupported(s) && (switches || s.voiceChat)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             toggle(R.string.voice_title, R.string.voice_help, s.voiceChat, vm::setVoiceChat)
             if (s.voiceChat) {
@@ -861,131 +870,152 @@ private fun gatewayError(code: String): String = when {
     else -> code
 }
 
-// ------------------------------------------------------------------------------------ settings
+// ------------------------------------------------------------------------------------- manage
 
+/** What the menu at the top right has open: its dialogs outlive the menu itself. */
+internal class ManageState {
+    var features by mutableStateOf(false)
+    var rename by mutableStateOf(false)
+    var editBar by mutableStateOf(false)
+    var pickVersion by mutableStateOf(false)
+    var confirmDelete by mutableStateOf(false)
+    var leftOver by mutableStateOf<List<String>?>(null)
+    var error by mutableStateOf<String?>(null)
+}
+
+/** The server's own entries of the menu at the top right: features, settings, managing, deleting. */
 @Composable
-private fun SettingsTab(
-    vm: ServerDetailViewModel, s: ServerEntity, running: Boolean, bar: List<Tab>,
-    onSettings: (Long) -> Unit, onProperties: (Long) -> Unit, onBack: () -> Unit, onMore: (Tab) -> Unit,
+private fun ManageItems(
+    m: ManageState, vm: ServerDetailViewModel, s: ServerEntity, running: Boolean, hidden: List<Tab>,
+    onSettings: (Long) -> Unit, onProperties: (Long) -> Unit, onBack: () -> Unit, onOpen: (Tab) -> Unit, close: () -> Unit,
 ) {
-    var confirmDelete by remember { mutableStateOf(false) }
-    var editBar by remember { mutableStateOf(false) }
     val ready = s.installState == InstallState.Ready
+    val working by vm.working.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val copySuffix = stringResource(R.string.copy_suffix)
+    val pumpkin = dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(s.software)
     @Composable
-    fun header(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 2.dp))
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // Everything that is not in the bottom bar.
-        if (Tab.pinnable.any { it !in bar }) header(R.string.more_areas)
-        Tab.pinnable.filter { it !in bar }.forEach { t ->
-            ListItem(
-                modifier = Modifier.clickable { onMore(t) },
-                leadingContent = { Icon(t.icon, null) },
-                headlineContent = { Text(stringResource(t.label)) },
-            )
-        }
-        header(R.string.more_settings)
-        ListItem(
-            modifier = Modifier.clickable { onSettings(s.id) },
-            leadingContent = { Icon(Icons.Rounded.Tune, null) },
-            headlineContent = { Text(stringResource(R.string.server_settings)) },
-            supportingContent = { Text(stringResource(R.string.settings_startup_help)) },
-        )
-        if (!s.proxy && !dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(s.software)) ListItem(
-            modifier = Modifier.clickable(enabled = ready) { onProperties(s.id) },
-            leadingContent = { Icon(Icons.Rounded.EditNote, null) },
-            headlineContent = { Text("server.properties") },
-            supportingContent = { Text(stringResource(R.string.settings_properties_help)) },
-        )
-        header(R.string.more_manage)
-        val working by vm.working.collectAsStateWithLifecycle()
-        val context = androidx.compose.ui.platform.LocalContext.current
-        var transferError by remember { mutableStateOf<String?>(null) }
-        val copySuffix = stringResource(R.string.copy_suffix)
-        ListItem(
-            modifier = Modifier.clickable(enabled = ready && !running && !working) {
-                vm.exportForSharing({ uri ->
-                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip")
-                        .putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    context.startActivity(android.content.Intent.createChooser(send, null))
-                }, { transferError = it })
-            },
-            leadingContent = { Icon(Icons.Rounded.Upload, null) },
-            headlineContent = { Text(stringResource(R.string.transfer_title)) },
-            supportingContent = { Text(stringResource(if (running) R.string.transfer_stop_first else R.string.transfer_help)) },
-        )
-        ListItem(
-            modifier = Modifier.clickable(enabled = ready && !running && !working) { vm.duplicate(copySuffix, { onBack() }, { transferError = it }) },
-            leadingContent = { Icon(Icons.Rounded.Folder, null) },
-            headlineContent = { Text(stringResource(R.string.duplicate_title)) },
-            supportingContent = { Text(stringResource(if (running) R.string.transfer_stop_first else R.string.duplicate_help)) },
-        )
-        var pickVersion by remember { mutableStateOf(false) }
-        var leftOver by remember { mutableStateOf<List<String>?>(null) }
-        if (!dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(s.software)) ListItem(
-            modifier = Modifier.clickable(enabled = ready && !running && !working) { vm.loadVersions(); pickVersion = true },
-            leadingContent = { Icon(Icons.Rounded.Download, null) },
-            headlineContent = { Text(stringResource(R.string.version_change)) },
-            supportingContent = { Text(if (running) stringResource(R.string.transfer_stop_first) else stringResource(R.string.version_change_help, s.version)) },
-        )
-        if (pickVersion) {
-            val versions by vm.versions.collectAsStateWithLifecycle()
-            AlertDialog(
-                onDismissRequest = { pickVersion = false },
-                title = { Text(stringResource(R.string.version_change)) },
-                text = {
-                    Column {
-                        Text(stringResource(R.string.version_change_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val list = versions
-                        if (list == null) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-                        else LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                            items(list, key = { it.id }) { v ->
-                                ListItem(
-                                    modifier = Modifier.clickable {
-                                        pickVersion = false
-                                        vm.changeVersion(v, { leftOver = it }, { transferError = it })
-                                    },
-                                    headlineContent = { Text(v.id) },
-                                    colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                                )
-                            }
+    fun item(label: String, icon: ImageVector, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) = DropdownMenuItem(
+        text = { Text(label, color = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified) },
+        leadingIcon = { Icon(icon, null, tint = if (danger) MaterialTheme.colorScheme.error else androidx.compose.material3.LocalContentColor.current) },
+        enabled = enabled, onClick = { close(); onClick() },
+    )
+    // Areas that are not in the bottom bar stay reachable here.
+    if (hidden.isNotEmpty()) {
+        HorizontalDivider()
+        hidden.forEach { t -> item(stringResource(t.label), t.icon) { onOpen(t) } }
+    }
+    HorizontalDivider()
+    if (!s.proxy) item(stringResource(R.string.features_title), Icons.Rounded.Extension) { m.features = true }
+    item(stringResource(R.string.server_settings), Icons.Rounded.Tune) { onSettings(s.id) }
+    if (!s.proxy && !pumpkin) item("server.properties", Icons.Rounded.EditNote, enabled = ready) { onProperties(s.id) }
+    item(stringResource(R.string.bar_edit), Icons.Rounded.Edit) { m.editBar = true }
+    HorizontalDivider()
+    item(stringResource(R.string.rename), Icons.Rounded.Edit) { m.rename = true }
+    // These copy or replace the server's files, which must not change meanwhile.
+    val idle = ready && !running && !working
+    item(stringResource(R.string.transfer_title), Icons.Rounded.Upload, enabled = idle) {
+        vm.exportForSharing({ uri ->
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip")
+                .putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(android.content.Intent.createChooser(send, null))
+        }, { m.error = it })
+    }
+    item(stringResource(R.string.duplicate_title), Icons.Rounded.Folder, enabled = idle) { vm.duplicate(copySuffix, { onBack() }, { m.error = it }) }
+    if (!pumpkin) item(stringResource(R.string.version_change), Icons.Rounded.Download, enabled = idle) { vm.loadVersions(); m.pickVersion = true }
+    item(stringResource(R.string.reinstall), Icons.Rounded.Download, enabled = !running && s.installState != InstallState.Installing) { vm.reinstall() }
+    if (running) Text(stringResource(R.string.transfer_stop_first), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 220.dp))
+    HorizontalDivider()
+    item(stringResource(R.string.delete), Icons.Rounded.Delete, enabled = s.installState != InstallState.Installing, danger = true) { m.confirmDelete = true }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ManageDialogs(m: ManageState, vm: ServerDetailViewModel, worlds: WorldsViewModel, s: ServerEntity, running: Boolean, bar: List<Tab>, onBack: () -> Unit) {
+    if (m.features) {
+        ModalBottomSheet(onDismissRequest = { m.features = false }) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(stringResource(R.string.features_title), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.features_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                NetworkAddons(vm, s, running)
+                if (worlds.mapSupported) {
+                    val on by worlds.map.collectAsStateWithLifecycle()
+                    val ui by worlds.ui.collectAsStateWithLifecycle()
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = { worlds.setMap(it) })) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.map_title), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.map_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (ui.changed && running) Text(stringResource(R.string.map_restart), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
+                        Switch(checked = on, onCheckedChange = null)
                     }
-                },
-                confirmButton = {},
-                dismissButton = { TextButton(onClick = { pickVersion = false }) { Text(stringResource(R.string.cancel)) } },
-            )
+                }
+                if (!vm.bedrockSupported(s) && !vm.voiceSupported(s) && !worlds.mapSupported) Text(stringResource(R.string.features_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        leftOver?.let { left ->
-            AlertDialog(
-                onDismissRequest = { leftOver = null },
-                title = { Text(stringResource(R.string.version_changed)) },
-                text = { Text(if (left.isEmpty()) stringResource(R.string.version_changed_all) else stringResource(R.string.version_changed_left, left.joinToString("\n"))) },
-                confirmButton = { TextButton(onClick = { leftOver = null }) { Text(stringResource(R.string.problem_dismiss)) } },
-            )
-        }
-        if (working) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-        transferError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
-        ListItem(
-            modifier = Modifier.clickable(enabled = !running && s.installState != InstallState.Installing) { vm.reinstall() },
-            leadingContent = { Icon(Icons.Rounded.Download, null) },
-            headlineContent = { Text(stringResource(R.string.reinstall)) },
-            supportingContent = { Text(stringResource(R.string.settings_reinstall_help, s.buildName)) },
-        )
-        header(R.string.more_danger)
-        ListItem(
-            modifier = Modifier.clickable(enabled = s.installState != InstallState.Installing) { confirmDelete = true },
-            leadingContent = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
-            headlineContent = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
+    }
+    if (m.rename) {
+        var name by remember { mutableStateOf(s.name) }
+        AlertDialog(
+            onDismissRequest = { m.rename = false },
+            title = { Text(stringResource(R.string.rename)) },
+            text = { OutlinedTextField(name, { name = it.take(40) }, singleLine = true) },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { vm.rename(name.trim()); m.rename = false }) { Text(stringResource(R.string.save)) } },
+            dismissButton = { TextButton(onClick = { m.rename = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    if (editBar) BarDialog(bar.filter { it in Tab.pinnable }, onSave = { vm.setBarTabs(it.map(Tab::name)); editBar = false }, onDismiss = { editBar = false })
-    if (confirmDelete) {
+    if (m.pickVersion) {
+        val versions by vm.versions.collectAsStateWithLifecycle()
         AlertDialog(
-            onDismissRequest = { confirmDelete = false },
+            onDismissRequest = { m.pickVersion = false },
+            title = { Text(stringResource(R.string.version_change)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.version_change_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val list = versions
+                    if (list == null) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                    else LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(list, key = { it.id }) { v ->
+                            ListItem(
+                                modifier = Modifier.clickable {
+                                    m.pickVersion = false
+                                    vm.changeVersion(v, { m.leftOver = it }, { m.error = it })
+                                },
+                                headlineContent = { Text(v.id) },
+                                colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { m.pickVersion = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    m.leftOver?.let { left ->
+        AlertDialog(
+            onDismissRequest = { m.leftOver = null },
+            title = { Text(stringResource(R.string.version_changed)) },
+            text = { Text(if (left.isEmpty()) stringResource(R.string.version_changed_all) else stringResource(R.string.version_changed_left, left.joinToString("\n"))) },
+            confirmButton = { TextButton(onClick = { m.leftOver = null }) { Text(stringResource(R.string.problem_dismiss)) } },
+        )
+    }
+    m.error?.let { e ->
+        AlertDialog(onDismissRequest = { m.error = null }, text = { Text(e) }, confirmButton = { TextButton(onClick = { m.error = null }) { Text(stringResource(R.string.problem_dismiss)) } })
+    }
+    // Exporting, copying and changing the version take a while.
+    val working by vm.working.collectAsStateWithLifecycle()
+    if (working) androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
+        Surface(shape = MaterialTheme.shapes.large) { Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text(stringResource(R.string.working)); LinearWavyProgressIndicator(Modifier.fillMaxWidth()) } }
+    }
+    if (m.editBar) BarDialog(bar.filter { it in Tab.pinnable }, onSave = { vm.setBarTabs(it.map(Tab::name)); m.editBar = false }, onDismiss = { m.editBar = false })
+    if (m.confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { m.confirmDelete = false },
             title = { Text(stringResource(R.string.delete_title, s.name)) },
             text = { Text(stringResource(R.string.delete_text)) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete(); onBack() }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = { TextButton(onClick = { m.confirmDelete = false; vm.delete(); onBack() }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { m.confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

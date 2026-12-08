@@ -155,6 +155,7 @@ class ServerDetailViewModel @Inject constructor(
 
     fun sleepNow() = manager.requestSleep(id)
 
+    fun rename(name: String) = viewModelScope.launch { dao.setName(id, name) }
     fun reinstall() = manager.install(id)
     fun delete() = manager.requestDelete(id)
 }

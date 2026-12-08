@@ -3,6 +3,13 @@ package dev.xcrafttm.hostlet.ui.servers
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -67,15 +74,39 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
     val types by vm.types.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+    // A long press on a server starts choosing: several can then be moved or deleted at once.
+    var chosen by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver(save = { it.toList() }, restore = { it.toSet() })) { androidx.compose.runtime.mutableStateOf(emptySet<Long>()) }
+    var confirmDelete by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val picked = chosen.filter { id -> items.any { it.server.id == id } }.toSet()
+    androidx.activity.compose.BackHandler(enabled = picked.isNotEmpty()) { chosen = emptySet() }
+    if (confirmDelete) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(androidx.compose.ui.res.pluralStringResource(R.plurals.servers_delete_title, picked.size, picked.size)) },
+            text = { Text(items.filter { it.server.id in picked }.joinToString("\n") { it.server.name } + "\n\n" + stringResource(R.string.delete_text)) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.delete(picked); chosen = emptySet(); confirmDelete = false }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = { androidx.compose.material3.TopAppBar(title = { Text(stringResource(R.string.servers_title)) }, scrollBehavior = scroll, actions = {
+        topBar = { if (picked.isNotEmpty()) androidx.compose.material3.TopAppBar(
+            title = { Text(androidx.compose.ui.res.pluralStringResource(R.plurals.servers_chosen, picked.size, picked.size)) },
+            navigationIcon = { androidx.compose.material3.IconButton(onClick = { chosen = emptySet() }) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) } },
+            actions = {
+                val ids = items.map { it.server.id }
+                androidx.compose.material3.IconButton(enabled = ids.firstOrNull() !in picked || !ids.take(picked.size).all { it in picked }, onClick = { vm.move(picked, -1) }) { Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.bar_up)) }
+                androidx.compose.material3.IconButton(enabled = !ids.takeLast(picked.size).all { it in picked }, onClick = { vm.move(picked, 1) }) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.bar_down)) }
+                androidx.compose.material3.IconButton(onClick = { chosen = if (picked.size == ids.size) emptySet() else ids.toSet() }) { Icon(Icons.Rounded.SelectAll, stringResource(R.string.select_all)) }
+                androidx.compose.material3.IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error) }
+            },
+        ) else androidx.compose.material3.TopAppBar(title = { Text(stringResource(R.string.servers_title)) }, scrollBehavior = scroll, actions = {
             androidx.compose.material3.IconButton(onClick = onConnector) { Icon(Icons.Rounded.Hub, stringResource(R.string.connector_title)) }
             androidx.compose.material3.IconButton(onClick = onAppSettings) { Icon(Icons.Rounded.Settings, stringResource(R.string.app_settings)) }
         }) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            if (picked.isEmpty()) ExtendedFloatingActionButton(
                 onClick = onCreate,
                 icon = { Icon(Icons.Rounded.Add, null) },
                 text = { Text(stringResource(R.string.new_server)) },
@@ -122,7 +153,11 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                 }
                 item(key = "setup") { BackgroundSetupCard() }
                 items(items, key = { it.server.id }) { item ->
-                    ServerCard(item, types[item.server.software], live[item.server.id], onOpen = { onOpen(item.server.id) }, onStart = { vm.start(item.server.id) }, onStop = { vm.stop(item.server.id) })
+                    val id = item.server.id
+                    ServerCard(
+                        item, types[id.let { item.server.software }], live[id], selected = id in picked, modifier = Modifier.animateItem(),
+                        onOpen = { if (picked.isEmpty()) onOpen(id) else chosen = if (id in picked) picked - id else picked + id },
+                        onLongPress = { chosen = if (id in picked) picked - id else picked + id }, onStart = { vm.start(item.server.id) }, onStop = { vm.stop(item.server.id) })
                 }
             }
         }
@@ -135,13 +170,19 @@ private fun ServerCard(
     item: ServerItem,
     type: dev.xcrafttm.hostlet.mcjars.SoftwareType?,
     live: ServerLive?,
+    selected: Boolean,
+    modifier: Modifier,
     onOpen: () -> Unit,
+    onLongPress: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
 ) {
     val s = item.server
-    ElevatedCard(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+    ElevatedCard(
+        modifier = modifier.fillMaxWidth().then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, androidx.compose.material3.CardDefaults.elevatedShape) else Modifier),
+        colors = if (selected) androidx.compose.material3.CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else androidx.compose.material3.CardDefaults.elevatedCardColors(),
+    ) {
+        Column(Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongPress).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SoftwareIcon(s.software, type, 48.dp)
                 Spacer(Modifier.width(16.dp))

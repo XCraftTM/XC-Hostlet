@@ -502,4 +502,15 @@
     <string name="player_reset_hint">They start over like a new player. Operator, whitelist and ban stay.</string>
     <string name="player_offline_hint">More can be changed while they are online, or while the server is stopped.</string>
     <string name="player_confirm">Yes</string>
+    <string name="select_all">Select all</string>
+    <plurals name="servers_chosen"><item quantity="one">%d server chosen</item><item quantity="other">%d servers chosen</item></plurals>
+    <plurals name="servers_delete_title"><item quantity="one">Delete %d server?</item><item quantity="other">Delete %d servers?</item></plurals>
+    <string name="features_title">Features</string>
+    <string name="features_help">Switch on what this server should offer. The app installs and sets up what is needed at the next start.</string>
+    <string name="features_none">This kind of server has no extra features yet.</string>
+    <string name="rename">Rename</string>
+    <string name="working">Working…</string>
+    <string name="map_off">The world map is switched off. Switch it on under Features in the menu at the top right.</string>
+    <string name="map_full">Full screen</string>
+    <string name="map_full_exit">Leave full screen</string>
 </resources>

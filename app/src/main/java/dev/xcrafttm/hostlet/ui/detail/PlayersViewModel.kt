@@ -136,7 +136,11 @@ class PlayersViewModel @Inject constructor(
     }.getOrNull()
 
     private fun properties() = dev.xcrafttm.hostlet.servers.ServerProperties.read(File(dir, "server.properties"))
-    private fun playerFile(uuid: String) = File(dir, "${properties()["level-name"]?.takeIf { it.isNotBlank() } ?: "world"}/playerdata/$uuid.dat")
+    /** The player's save file: `players/data` since Minecraft 26, `playerdata` before. */
+    private fun playerFile(uuid: String): File {
+        val world = File(dir, properties()["level-name"]?.takeIf { it.isNotBlank() } ?: "world")
+        return listOf(File(world, "players/data/$uuid.dat"), File(world, "playerdata/$uuid.dat")).let { c -> c.firstOrNull { it.isFile } ?: c.first() }
+    }
 
     /** The player's id: known from the server, else worked out (offline mode) or asked from Mojang. */
     private fun uuidOf(name: String): String? = liveUuids[name] ?: cachedUuid(name) ?: runCatching {
@@ -250,7 +254,8 @@ class PlayersViewModel @Inject constructor(
     fun editSave(name: String, edit: (MutableMap<String, Any?>) -> Unit) = viewModelScope.launch {
         report(runCatching {
             withContext(Dispatchers.IO) {
-                check(!manager.isRunning(id)) { "stop the server first" }
+                // A server only reads the file when the player joins, and writes it while they play.
+                check(_ui.value.players.none { it.name == name && it.online }) { "the player is online" }
                 val file = uuidOf(name)?.let(::playerFile)?.takeIf { it.isFile } ?: error("this player has no save file yet")
                 @Suppress("UNCHECKED_CAST")
                 val nbt = (dev.xcrafttm.hostlet.servers.Nbt.read(file) ?: error("the save file cannot be read")) as MutableMap<String, Any?>
@@ -282,7 +287,7 @@ class PlayersViewModel @Inject constructor(
 
     /** Deletes the player's save file: they start over (inventory, position, everything). */
     fun offlineReset(name: String) = viewModelScope.launch {
-        report(runCatching { withContext(Dispatchers.IO) { check(!manager.isRunning(id)) { "stop the server first" }; uuidOf(name)?.let(::playerFile)?.delete() } })
+        report(runCatching { withContext(Dispatchers.IO) { check(_ui.value.players.none { it.name == name && it.online }) { "the player is online" }; uuidOf(name)?.let(::playerFile)?.delete() } })
     }
 
     /** Adds [name] to or removes them from ops.json, whitelist.json or banned-players.json (server stopped). */

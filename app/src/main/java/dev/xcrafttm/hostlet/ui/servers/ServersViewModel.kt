@@ -98,5 +98,17 @@ class ServersViewModel @Inject constructor(
     fun dismissLastExit() = manager.dismissLastExit()
 
     fun start(id: Long) = manager.requestStart(id)
+    fun delete(ids: Set<Long>) = ids.forEach(manager::requestDelete)
+
+    /** Moves the chosen servers one place up ([delta] -1) or down (+1) in the list, keeping their order. */
+    fun move(ids: Set<Long>, delta: Int) = viewModelScope.launch {
+        val list = items.value.map { it.server.id }.toMutableList()
+        val range = if (delta < 0) list.indices else list.indices.reversed()
+        for (i in range) {
+            val j = i + delta
+            if (list[i] in ids && j in list.indices && list[j] !in ids) list[i] = list[j].also { list[j] = list[i] }
+        }
+        list.forEachIndexed { i, id -> dao.setPosition(id, i) }
+    }
     fun stop(id: Long) = manager.requestStop(id)
 }

@@ -53,6 +53,8 @@ data class ServerEntity(
     @ColumnInfo(defaultValue = "0") val sleepMinutes: Int = 0,
     /** Notify when a player joins. */
     @ColumnInfo(defaultValue = "0") val notifyJoins: Boolean = false,
+    /** Place in the server list (ties: older first). */
+    @ColumnInfo(defaultValue = "0") val position: Int = 0,
     val installState: InstallState = InstallState.Installing,
     val installError: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
@@ -63,7 +65,7 @@ data class ServerEntity(
 
 @Dao
 interface ServerDao {
-    @Query("SELECT * FROM servers ORDER BY createdAt")
+    @Query("SELECT * FROM servers ORDER BY position, createdAt")
     fun observeAll(): Flow<List<ServerEntity>>
 
     @Query("SELECT * FROM servers WHERE id = :id")
@@ -93,15 +95,21 @@ interface ServerDao {
     @Query("UPDATE servers SET proxyId = NULL WHERE proxyId = :proxyId")
     suspend fun clearProxy(proxyId: Long)
 
+    @Query("UPDATE servers SET position = :position WHERE id = :id")
+    suspend fun setPosition(id: Long, position: Int)
+
+    @Query("UPDATE servers SET name = :name WHERE id = :id")
+    suspend fun setName(id: Long, name: String)
+
     @Query("DELETE FROM servers WHERE id = :id")
     suspend fun delete(id: Long)
 }
 
 @Database(
     entities = [ServerEntity::class, ScheduleEntity::class],
-    version = 8,
+    version = 9,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
 )
 abstract class HostletDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
