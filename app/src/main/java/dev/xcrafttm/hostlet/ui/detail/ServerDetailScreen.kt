@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
@@ -143,12 +144,14 @@ internal enum class Tab(val icon: ImageVector, val label: Int) {
     Worlds(Icons.Rounded.Landscape, R.string.tab_worlds),
     Automation(Icons.Rounded.Schedule, R.string.tab_automation),
     Gameplay(Icons.Rounded.SportsEsports, R.string.tab_gameplay),
+    Map(Icons.Rounded.Map, R.string.map_title),
     More(Icons.Rounded.MoreHoriz, R.string.tab_more),
     ;
 
     companion object {
         /** Tabs the user can put into the bottom bar (Console and More are always there). */
-        val pinnable = listOf(Players, Content, Files, Network, Backups, Worlds, Automation, Gameplay)
+        /** In the order they are listed under More: what players touch first, then the technical parts. */
+        val pinnable = listOf(Players, Content, Files, Worlds, Map, Gameplay, Network, Automation, Backups)
     }
 }
 
@@ -158,7 +161,6 @@ fun ServerDetailScreen(
     onBack: () -> Unit,
     onSettings: (Long) -> Unit,
     onProperties: (Long) -> Unit,
-    onMap: (Int) -> Unit,
     vm: ServerDetailViewModel = hiltViewModel(),
 ) {
     val server by vm.server.collectAsStateWithLifecycle()
@@ -282,7 +284,8 @@ fun ServerDetailScreen(
                 Tab.Files -> FilesTab()
                 Tab.Network -> NetworkTab(vm, s, running)
                 Tab.Backups -> BackupsTab()
-                Tab.Worlds -> WorldsTab(s.proxy, onMap)
+                Tab.Worlds -> WorldsTab(s.proxy)
+                Tab.Map -> MapTab(s.proxy, state == ServerState.Running)
                 Tab.Automation -> AutomationTab(s)
                 Tab.Gameplay -> GameplayTab(s.proxy)
                 Tab.More -> SettingsTab(vm, s, running, bar, onSettings, onProperties, onBack) { tab = it }
@@ -872,8 +875,11 @@ private fun SettingsTab(
     var confirmDelete by remember { mutableStateOf(false) }
     var editBar by remember { mutableStateOf(false) }
     val ready = s.installState == InstallState.Ready
+    @Composable
+    fun header(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 2.dp))
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // Everything that is not in the bottom bar.
+        if (Tab.pinnable.any { it !in bar }) header(R.string.more_areas)
         Tab.pinnable.filter { it !in bar }.forEach { t ->
             ListItem(
                 modifier = Modifier.clickable { onMore(t) },
@@ -881,7 +887,7 @@ private fun SettingsTab(
                 headlineContent = { Text(stringResource(t.label)) },
             )
         }
-        HorizontalDivider()
+        header(R.string.more_settings)
         ListItem(
             modifier = Modifier.clickable { onSettings(s.id) },
             leadingContent = { Icon(Icons.Rounded.Tune, null) },
@@ -894,7 +900,7 @@ private fun SettingsTab(
             headlineContent = { Text("server.properties") },
             supportingContent = { Text(stringResource(R.string.settings_properties_help)) },
         )
-        HorizontalDivider()
+        header(R.string.more_manage)
         val working by vm.working.collectAsStateWithLifecycle()
         val context = androidx.compose.ui.platform.LocalContext.current
         var transferError by remember { mutableStateOf<String?>(null) }
@@ -969,6 +975,7 @@ private fun SettingsTab(
             headlineContent = { Text(stringResource(R.string.reinstall)) },
             supportingContent = { Text(stringResource(R.string.settings_reinstall_help, s.buildName)) },
         )
+        header(R.string.more_danger)
         ListItem(
             modifier = Modifier.clickable(enabled = s.installState != InstallState.Installing) { confirmDelete = true },
             leadingContent = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
@@ -1025,7 +1032,7 @@ internal fun BarDialog(current: List<Tab>, onSave: (List<Tab>) -> Unit, onDismis
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun WorldsTab(proxy: Boolean, onMap: (Int) -> Unit, vm: WorldsViewModel = hiltViewModel()) {
+private fun WorldsTab(proxy: Boolean, vm: WorldsViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var actions by remember { mutableStateOf<World?>(null) }
     var confirmDelete by remember { mutableStateOf<World?>(null) }
@@ -1061,21 +1068,6 @@ private fun WorldsTab(proxy: Boolean, onMap: (Int) -> Unit, vm: WorldsViewModel 
                     },
                     trailingContent = { IconButton(onClick = { actions = w }) { Icon(Icons.Rounded.MoreVert, w.name) } },
                 )
-                HorizontalDivider()
-            }
-            if (vm.mapSupported) item(key = "map") {
-                val on by vm.map.collectAsStateWithLifecycle()
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = { vm.setMap(it) }), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.map_title), style = MaterialTheme.typography.titleSmall)
-                            Text(stringResource(R.string.map_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = on, onCheckedChange = null)
-                    }
-                    if (on) Button(onClick = { onMap(vm.mapPort) }, enabled = vm.running) { Text(stringResource(R.string.map_open)) }
-                    if (on && !vm.running) Text(stringResource(R.string.pregen_start_first), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
                 HorizontalDivider()
             }
             item(key = "pregen") {

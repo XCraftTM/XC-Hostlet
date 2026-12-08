@@ -228,7 +228,13 @@ class Addons @Inject constructor(
         manage("map-jar-${server.id}", folder, MAP_FILES, map)
         if (map) {
             runCatching { modrinthLatest("bluemap", server, platform, folder, "bluemap") }
-            runCatching { configureMap(server, dir) }
+            runCatching {
+                // Before BlueMap's first start there is no config yet; written here, it never has
+                // to complain about the missing consent.
+                val core = File(mapConfigDir(server, dir), "core.conf")
+                if (!core.isFile) { core.parentFile?.mkdirs(); core.writeText(BLUEMAP_CORE) }
+                configureMap(server, dir)
+            }
         }
 
         // --- Voice chat
@@ -359,5 +365,29 @@ class Addons @Inject constructor(
         val GEYSER_FILES = Regex("^(geyser|floodgate)")
         val VOICE_FILES = Regex("voicechat")
         val MAP_FILES = Regex("bluemap")
+
+        /** BlueMap's `core.conf` as it writes it itself (5.x), with the download accepted and one render thread. */
+        const val BLUEMAP_CORE = """# Written by XC Hostlet when the world map was switched on in the app. Switching it on
+# accepts that BlueMap downloads the Minecraft client file it needs for textures and models
+# (from Mojang's servers), see https://bluemap.bluecolored.de/wiki/
+accept-download: true
+
+# The folder where BlueMap saves data-files it needs during runtime.
+data: "bluemap"
+
+# How many threads render the map. A phone has few cores to spare.
+render-thread-count: 1
+
+update-cooldown: 60
+full-update-interval: 1440
+region-file-check-interval: 5
+scan-for-mod-resources: true
+metrics: true
+
+log: {
+  file: "bluemap/logs/debug.log"
+  append: false
+}
+"""
     }
 }

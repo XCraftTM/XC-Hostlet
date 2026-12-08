@@ -449,4 +449,11 @@
     <string name="map_help">A 3D map of the world to look around in (BlueMap). Rendering it takes the phone a while and costs battery and storage.</string>
     <string name="map_open">Open the map</string>
     <string name="map_reload">Reload</string>
+    <string name="more_areas">Areas</string>
+    <string name="more_settings">Settings</string>
+    <string name="more_manage">Manage this server</string>
+    <string name="more_danger">Remove</string>
+    <string name="map_unsupported">The world map needs a Paper-like, Fabric, Forge or NeoForge server.</string>
+    <string name="map_restart">Restart the server to apply this.</string>
+    <string name="map_live">Drag to move, pinch to zoom. New areas appear as they are rendered.</string>
 </resources>

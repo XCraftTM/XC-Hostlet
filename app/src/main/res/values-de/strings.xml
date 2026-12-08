@@ -444,4 +444,11 @@
     <string name="map_help">Eine 3D-Karte der Welt zum Umsehen (BlueMap). Das Rendern dauert auf dem Handy eine Weile und kostet Akku und Speicherplatz.</string>
     <string name="map_open">Karte öffnen</string>
     <string name="map_reload">Neu laden</string>
+    <string name="more_areas">Bereiche</string>
+    <string name="more_settings">Einstellungen</string>
+    <string name="more_manage">Diesen Server verwalten</string>
+    <string name="more_danger">Entfernen</string>
+    <string name="map_unsupported">Die Weltkarte braucht einen Paper-artigen, Fabric-, Forge- oder NeoForge-Server.</string>
+    <string name="map_restart">Starte den Server neu, damit das wirkt.</string>
+    <string name="map_live">Ziehen zum Bewegen, mit zwei Fingern zoomen. Neue Gebiete erscheinen, sobald sie gerendert sind.</string>
 </resources>
