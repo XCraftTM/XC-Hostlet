@@ -21,6 +21,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** What a running server's card shows beyond its name: where to join, who is on, what it uses. */
+data class ServerLive(
+    /** Address for Java players and whether it is the public one (else the Wi-Fi one). */
+    val java: String?, val public: Boolean,
+    val bedrockHost: String?, val bedrockPort: Int?,
+    val players: Set<String>, val cpuPercent: Int?, val memoryMb: Int?, val startedAt: Long,
+)
+
 data class ServerItem(val server: ServerEntity, val state: ServerState, val install: InstallProgress?, val sleeping: Boolean = false)
 
 @HiltViewModel
@@ -29,6 +37,7 @@ class ServersViewModel @Inject constructor(
     private val manager: ServerManager,
     mcJars: McJarsClient,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    automation: dev.xcrafttm.hostlet.servers.Automation,
 ) : ViewModel() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -65,6 +74,25 @@ class ServersViewModel @Inject constructor(
         }
         viewModelScope.launch { runCatching { _types.value = mcJars.types().values.fold(emptyMap()) { a, m -> a + m } } }
     }
+
+    /** Live details of every running server, for the cards. */
+    val live: StateFlow<Map<Long, ServerLive>> = combine(items, manager.gateway.tunnels, automation.players, automation.history) { list, tunnels, players, history ->
+        val lan = manager.addons.lanAddresses().firstOrNull()
+        list.filter { it.state == ServerState.Running }.associate { item ->
+            val s = item.server
+            val t = s.gatewayName?.let { tunnels[it] }?.takeIf { it.connected }
+            val bedrock = s.bedrock && manager.addons.bedrockSupported(s)
+            val sample = history[s.id]?.lastOrNull()
+            s.id to ServerLive(
+                java = t?.address ?: lan?.let { if (s.port == 25565) it else "$it:${s.port}" },
+                public = t?.address != null,
+                bedrockHost = if (!bedrock) null else if (t?.bedrockPort != null) t.host else lan,
+                bedrockPort = if (!bedrock) null else t?.bedrockPort ?: manager.addons.bedrockPort(s),
+                players = players[s.id].orEmpty(), cpuPercent = sample?.cpuPercent?.toInt(), memoryMb = sample?.memoryMb,
+                startedAt = manager.process(s.id).startedAt,
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val lastExit = manager.lastExit
     fun dismissLastExit() = manager.dismissLastExit()

@@ -1,5 +1,11 @@
 package dev.xcrafttm.hostlet.ui.servers
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Share
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +64,7 @@ import dev.xcrafttm.hostlet.ui.common.stateLabel
 fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () -> Unit, onSystem: () -> Unit, vm: ServersViewModel = hiltViewModel()) {
     val items by vm.items.collectAsStateWithLifecycle()
     val types by vm.types.collectAsStateWithLifecycle()
+    val live by vm.live.collectAsStateWithLifecycle()
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -111,7 +118,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                 }
                 item(key = "setup") { BackgroundSetupCard() }
                 items(items, key = { it.server.id }) { item ->
-                    ServerCard(item, types[item.server.software], onOpen = { onOpen(item.server.id) }, onStart = { vm.start(item.server.id) }, onStop = { vm.stop(item.server.id) })
+                    ServerCard(item, types[item.server.software], live[item.server.id], onOpen = { onOpen(item.server.id) }, onStart = { vm.start(item.server.id) }, onStop = { vm.stop(item.server.id) })
                 }
             }
         }
@@ -123,6 +130,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
 private fun ServerCard(
     item: ServerItem,
     type: dev.xcrafttm.hostlet.mcjars.SoftwareType?,
+    live: ServerLive?,
     onOpen: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
@@ -157,11 +165,74 @@ private fun ServerCard(
                     }
                 }
             }
+            if (live != null) LiveDetails(s, live)
             item.install?.let { p ->
                 Spacer(Modifier.height(12.dp))
                 if (p.fraction != null) LinearWavyProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth())
                 else LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             }
+        }
+    }
+}
+
+/** A label like "JAVA" in front of an address; a tap copies the address. */
+@Composable
+private fun AddressRow(label: String, address: String, color: androidx.compose.ui.graphics.Color) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    Row(
+        Modifier.fillMaxWidth().clickable { scope.launch { clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("address", address))) } }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label, style = MaterialTheme.typography.labelSmall, color = color,
+            modifier = Modifier.width(74.dp).padding(end = 10.dp).border(1.dp, color.copy(alpha = 0.5f), androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+            textAlign = TextAlign.Center, maxLines = 1,
+        )
+        Text(address, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copied), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: String, modifier: Modifier) {
+    Column(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.medium).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** The part of a running server's card that answers "where do friends join, who is on, how is it doing". */
+@Composable
+private fun LiveDetails(s: dev.xcrafttm.hostlet.data.ServerEntity, live: ServerLive) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium).padding(horizontal = 12.dp, vertical = 4.dp)) {
+            live.java?.let { AddressRow(if (live.public) "JAVA" else stringResource(R.string.card_wifi), it, MaterialTheme.colorScheme.tertiary) }
+            if (live.bedrockHost != null && live.bedrockPort != null) {
+                AddressRow("BEDROCK", if (live.bedrockPort == 19132) live.bedrockHost else "${live.bedrockHost} · Port ${live.bedrockPort}", MaterialTheme.colorScheme.primary)
+            }
+            if (live.java == null) Text(stringResource(R.string.no_network), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (live.players.isEmpty()) stringResource(R.string.card_nobody) else stringResource(R.string.card_online, live.players.size, live.players.sorted().joinToString(", ")),
+                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (live.players.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            )
+            live.java?.let { address ->
+                val invite = stringResource(R.string.invite_text, s.name, address, s.version) +
+                    if (live.public && live.bedrockHost != null && live.bedrockPort != null) "\n" + stringResource(R.string.invite_bedrock, live.bedrockHost, live.bedrockPort) else ""
+                androidx.compose.material3.IconButton(onClick = {
+                    context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, invite), null))
+                }) { Icon(Icons.Rounded.Share, stringResource(R.string.invite_share)) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat("CPU", live.cpuPercent?.let { "$it %" } ?: "–", Modifier.weight(1f))
+            Stat("RAM", live.memoryMb?.let { dev.xcrafttm.hostlet.ui.common.formatMb(it) } ?: "–", Modifier.weight(1f))
+            val minutes = ((System.currentTimeMillis() - live.startedAt) / 60_000).coerceAtLeast(0)
+            Stat(stringResource(R.string.card_uptime), if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min", Modifier.weight(1f))
         }
     }
 }

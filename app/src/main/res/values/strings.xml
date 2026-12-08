@@ -397,4 +397,8 @@
     <string name="market_next_start">Applies the next time the server starts.</string>
     <string name="market_permissions">%1$s was not loaded: it asks for these permissions</string>
     <string name="market_allow">Allow and restart</string>
+    <string name="card_wifi">WI-FI</string>
+    <string name="card_nobody">Nobody online</string>
+    <string name="card_online">%1$d online: %2$s</string>
+    <string name="card_uptime">Uptime</string>
 </resources>

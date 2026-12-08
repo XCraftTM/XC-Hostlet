@@ -392,4 +392,8 @@
     <string name="market_next_start">Wirkt beim nächsten Start des Servers.</string>
     <string name="market_permissions">%1$s wurde nicht geladen: Es verlangt diese Berechtigungen</string>
     <string name="market_allow">Erlauben und neu starten</string>
+    <string name="card_wifi">WLAN</string>
+    <string name="card_nobody">Niemand online</string>
+    <string name="card_online">%1$d online: %2$s</string>
+    <string name="card_uptime">Laufzeit</string>
 </resources>
