@@ -296,3 +296,25 @@ Not taken over from Anvil-MC: AI crash analyzer (needs a paid service), PumpkinM
   `ops.json` / `whitelist.json` / `banned-players.json`.
 - NOT yet verified on a device: whether the JVM can create the unix socket in app data on Android,
   the page itself, Map tab, grouped More list, BlueMap pre-accepted config, Markdown pages, filter overlay.
+
+## Release preparation 2026-12-08
+
+- Server screen: More tab replaced by the top-right menu (features sheet, rename, transfer, duplicate with
+  progress/cancel, version change, delete; each explains itself and asks first). Server list: long press
+  selects servers to move or delete. Pull to refresh on server list, players, content.
+- Content: results in pages (numbers, arrows, horizontal swipe).
+- Features sheet: Bedrock, voice chat, other Minecraft versions (ViaVersion + ViaBackwards), world map.
+- World map: full screen, no reload on rotation, and viewable while the server is stopped
+  (`web/StaticWeb.kt` serves `bluemap/web`, `.gz` files with gzip encoding).
+- About page (settings): version, creator, privacy policy draft (`assets/about/privacy-*.md`), credits,
+  license texts (`assets/licenses`). Open: contact details of the responsible person.
+- Play policy: Java runtimes are packaged (`runtimes/fetch.sh` + pinned checksums, assets `java/`,
+  not in git; APK ~159 MB). Pumpkin is NOT packaged on the user's request (updates matter more):
+  `PumpkinBuilds` downloads official Android builds per version from GitHub and runs them through
+  `/system/bin/linker64` — verified on Android 17. This is downloaded native code: a Play policy risk
+  (Anvil-MC appears to do the same). GPL-3.0: Pumpkin runs as its own process.
+- Anvil-MC 2.3.1 (com.armmc.app) for comparison: JREs 17/21/25 in assets, FGS type specialUse
+  "Minecraft server hosting", frp tunnels, licenses folder, ads/billing/Firebase.
+- Not yet device-verified: runtime unpacked from the package (jre25 was removed on the phone for this
+  test; the next start of a Java 25 server unpacks it), About page, ViaVersion switch, offline map,
+  content pages, pull to refresh.

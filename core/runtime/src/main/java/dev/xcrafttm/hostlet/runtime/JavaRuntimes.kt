@@ -35,8 +35,9 @@ fun interface DownloadProgress {
 }
 
 /**
- * Downloads and manages Java runtimes built for Android (bionic). Runtimes are never bundled in
- * the APK: they are fetched on demand for the Java version a server needs.
+ * Manages Java runtimes built for Android (bionic). They come packaged with the app (assets
+ * `java/`, see runtimes/fetch.sh) and are unpacked for the Java version a server needs. A build
+ * of the app without them (e.g. for another processor) downloads them instead.
  */
 class JavaRuntimes(private val context: Context) {
     private val root = File(context.filesDir, "runtimes")
@@ -82,27 +83,40 @@ class JavaRuntimes(private val context: Context) {
 
     private fun install(major: Int, progress: DownloadProgress): JavaRuntime {
         root.mkdirs()
-        val archive = File(context.cacheDir, "jre$major.tar.xz")
-        download(downloadUrl(major), archive, progress)
         val tmp = File(root, "jre$major.tmp").apply { deleteRecursively() }
-        extractTarXz(archive, tmp)
-        archive.delete()
-        File(tmp, ".complete").writeText(downloadUrl(major))
+        val asset = "java/${archiveName(major)}"
+        val packaged = runCatching { context.assets.openFd(asset).use { it.length } }.getOrNull()
+        if (packaged != null) {
+            // Progress counts the packed bytes read, like a download would.
+            var done = 0L
+            val counting = object : java.io.FilterInputStream(context.assets.open(asset)) {
+                override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) { done += it; progress.onProgress(done, packaged) } }
+            }
+            counting.use { extractTarXz(it, tmp) }
+        } else {
+            val archive = File(context.cacheDir, "jre$major.tar.xz")
+            download(downloadUrl(major), archive, progress)
+            archive.inputStream().use { extractTarXz(it, tmp) }
+            archive.delete()
+        }
+        File(tmp, ".complete").writeText(if (packaged != null) "packaged $asset" else downloadUrl(major))
         val home = File(root, "jre$major").apply { deleteRecursively() }
         if (!tmp.renameTo(home)) throw IOException("cannot move runtime into place")
         return installed(major) ?: throw IOException("runtime $major has no libjli.so")
     }
 
-    private fun downloadUrl(major: Int): String {
+    private fun archiveName(major: Int): String {
         val arch = when (val abi = Build.SUPPORTED_ABIS.first()) {
             "arm64-v8a" -> "arm64"
             "x86_64" -> "x86_64"
             else -> throw IOException("unsupported ABI $abi")
         }
-        // Prebuilt OpenJDK for Android (GPLv2 with Classpath Exception).
-        return "https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/" +
-            "download_jre$major/jre$major-android-$arch.tar.xz"
+        return "jre$major-android-$arch.tar.xz"
     }
+
+    // Prebuilt OpenJDK for Android (GPLv2 with Classpath Exception).
+    private fun downloadUrl(major: Int): String =
+        "https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre$major/${archiveName(major)}"
 
     companion object {
         fun findLibJli(home: File): File? =
@@ -136,10 +150,12 @@ class JavaRuntimes(private val context: Context) {
         }
 
         /** Extracts a .tar.xz into [dest], refusing entries that would escape it. */
-        fun extractTarXz(archive: File, dest: File) {
+        fun extractTarXz(archive: File, dest: File) = archive.inputStream().use { extractTarXz(it, dest) }
+
+        fun extractTarXz(archive: java.io.InputStream, dest: File) {
             dest.mkdirs()
             val base = dest.canonicalFile
-            TarArchiveInputStream(XZInputStream(archive.inputStream().buffered())).use { tar ->
+            TarArchiveInputStream(XZInputStream(archive.buffered())).use { tar ->
                 while (true) {
                     val entry = tar.nextEntry ?: break
                     val out = File(dest, entry.name).canonicalFile

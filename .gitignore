@@ -9,3 +9,4 @@ captures/
 .signing/
 *.keystore
 *.jks
+app/src/main/assets/java/

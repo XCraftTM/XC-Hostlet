@@ -54,6 +54,8 @@ android {
 
     buildFeatures { compose = true }
 
+    // The packaged Java runtimes are compressed already; stored as they are they can be read in place.
+    androidResources { noCompress += "xz" }
     packaging {
         // The Java launcher must exist as a real file in the native library directory to be
         // executable, so native libraries are extracted at install time.
