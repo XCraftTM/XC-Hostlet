@@ -58,6 +58,7 @@ class ServerManager @Inject constructor(
     private val schedules: dev.xcrafttm.hostlet.data.ScheduleDao,
     private val modpacks: dev.xcrafttm.hostlet.content.Modpacks,
     val pumpkinBuilds: PumpkinBuilds,
+    val packaged: dev.xcrafttm.hostlet.runtime.PackagedRuntimes,
 ) {
     private val processes = HashMap<Long, ServerProcess>()
 
@@ -203,8 +204,13 @@ class ServerManager @Inject constructor(
     fun isRunning(id: Long) = process(id).state.value.let { it != ServerState.Stopped && it != ServerState.Crashed }
 
     /** Creates the server entry and installs it in the background. Returns its id. */
-    suspend fun create(server: ServerEntity, modpack: File? = null): Long {
+    suspend fun create(server: ServerEntity, modpack: File? = null, source: File? = null): Long {
         val id = dao.insert(server.copy(installState = InstallState.Installing))
+        // An app's project archive waits like a modpack does.
+        if (source != null) withContext(Dispatchers.IO) {
+            source.copyTo(File(server.copy(id = id).directory(context), Apps.PENDING_SOURCE).apply { parentFile?.mkdirs() }, overwrite = true)
+            source.delete()
+        }
         // The pack waits in the server's folder until the server itself is installed.
         if (modpack != null) withContext(Dispatchers.IO) {
             modpack.copyTo(File(server.copy(id = id).directory(context), PENDING_PACK).apply { parentFile?.mkdirs() }, overwrite = true)
@@ -231,6 +237,29 @@ class ServerManager @Inject constructor(
                 dao.setInstallState(id, InstallState.Ready, null)
                 _installs.update { it - id }
                 runCatching { pumpkinBuilds.prune(dao.all().filter { Pumpkin.isPumpkin(it.software) }.map { it.buildName }.toSet() + build.tag) }
+                return@launch
+            }
+            if (Apps.isApp(server.software)) {
+                val pkg = Apps.runtimePackage(server)
+                val runtime = packaged.ensure(pkg, Apps.extras(server.software), fresh = server.installState == InstallState.Ready || packaged.installed(pkg) == null) { done, total ->
+                    progress(id, InstallProgress(InstallProgress.Phase.Java, Apps.name(server.software), if (total > 0) done.toFloat() / total else null))
+                }
+                val dir = server.directory(context)
+                withContext(Dispatchers.IO) {
+                    dir.mkdirs()
+                    val source = File(dir, Apps.PENDING_SOURCE)
+                    if (source.isFile) {
+                        progress(id, InstallProgress(InstallProgress.Phase.Files, source.name))
+                        Apps.unpack(source, dir)
+                        source.delete()
+                    }
+                }
+                dao.get(id)?.let { s ->
+                    // The version is the runtime's without the packaging suffix ("24.23.0-1").
+                    dao.update(s.copy(version = runtime.version.substringAfter(':').substringBefore('-'), serverArgs = s.serverArgs.ifBlank { Apps.presets(s.software, dir).first().command }))
+                }
+                dao.setInstallState(id, InstallState.Ready, null)
+                _installs.update { it - id }
                 return@launch
             }
             progress(id, InstallProgress(InstallProgress.Phase.Files, "mcjars.app"))
@@ -330,6 +359,14 @@ class ServerManager @Inject constructor(
             context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putLong(HostletTile.LAST_SERVER, id).apply()
             _active.update { if (id in it) it else it + id }
             ServerService.start(context)
+            if (Apps.isApp(server.software)) {
+                val dir = server.directory(context)
+                val pkg = Apps.runtimePackage(server)
+                val runtime = packaged.installed(pkg) ?: packaged.ensure(pkg, Apps.extras(server.software))
+                val script = Apps.script(server, dir)
+                process.startCommand(listOf("/system/bin/sh", "-c", script), dir, Apps.environment(context, server, runtime, dir), server.serverArgs.ifBlank { script })
+                return
+            }
             if (Pumpkin.isPumpkin(server.software)) {
                 val dir = server.directory(context)
                 addons.preparePumpkin(server, dir, publicPorts(server))

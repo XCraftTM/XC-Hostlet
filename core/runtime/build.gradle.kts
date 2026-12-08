@@ -41,6 +41,8 @@ dependencies {
  */
 abstract class BuildLauncher : DefaultTask() {
     @get:InputFile abstract val source: RegularFileProperty
+    /** The preload library for programs from downloaded packages (native/exec). */
+    @get:InputFile abstract val execSource: RegularFileProperty
     @get:Internal abstract val ndkDir: DirectoryProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
     @get:Inject abstract val exec: ExecOperations
@@ -66,6 +68,13 @@ abstract class BuildLauncher : DefaultTask() {
                     "-o", out.absolutePath, source.get().asFile.absolutePath, "-ldl",
                 )
             }
+            exec.exec {
+                commandLine(
+                    clangDir.resolve("$triple-clang").absolutePath,
+                    "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared", "-s", "-Wl,-z,max-page-size=16384",
+                    "-o", outputDir.get().asFile.resolve("$abi/libhostletexec.so").absolutePath, execSource.get().asFile.absolutePath, "-ldl",
+                )
+            }
         }
     }
 }
@@ -74,6 +83,7 @@ val androidComponents = extensions.getByType<LibraryAndroidComponentsExtension>(
 
 val buildLauncher = tasks.register<BuildLauncher>("buildLauncher") {
     source.set(rootProject.layout.projectDirectory.file("native/launcher/hostlet_launch.c"))
+    execSource.set(rootProject.layout.projectDirectory.file("native/exec/hostlet_exec.c"))
     ndkDir.set(androidComponents.sdkComponents.ndkDirectory)
 }
 

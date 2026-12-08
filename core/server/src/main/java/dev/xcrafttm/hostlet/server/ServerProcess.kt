@@ -91,7 +91,20 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
         }
     }
 
-    private fun run(directory: File, done: Regex, builder: () -> ProcessBuilder) {
+    /**
+     * Starts a program that is no Minecraft server (an app): [command] with [environment] in
+     * [directory]. There is no line that tells such a program is up; it counts as running at once.
+     */
+    fun startCommand(command: List<String>, directory: File, environment: Map<String, String>, label: String) {
+        check(process == null) { "already running" }
+        _state.value = ServerState.Starting
+        append("> $label")
+        run(directory, null) {
+            ProcessBuilder(command).directory(directory).redirectErrorStream(true).apply { environment().putAll(environment) }
+        }
+    }
+
+    private fun run(directory: File, done: Regex?, builder: () -> ProcessBuilder) {
         val p = try {
             builder().start()
         } catch (e: Exception) {
@@ -101,6 +114,7 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
         }
         process = p
         startedAt = System.currentTimeMillis()
+        if (done == null) _state.value = ServerState.Running
         // The console is also kept on disk, so a crash can be read after the app restarts.
         val log = File(directory, "logs/hostlet-console.log").apply { parentFile?.mkdirs() }
         reader = scope.launch(Dispatchers.IO) {
@@ -110,7 +124,7 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
                 lines.forEach { line ->
                     append(line)
                     file.write(line); file.newLine(); file.flush()
-                    if (_state.value == ServerState.Starting && done.containsMatchIn(line)) {
+                    if (done != null && _state.value == ServerState.Starting && done.containsMatchIn(line)) {
                         _state.value = ServerState.Running
                     }
                 }
@@ -160,6 +174,7 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
         val exited = withTimeoutOrNull(graceMs) { runInterruptible(Dispatchers.IO) { p.waitFor() } } != null
         if (!exited) {
             append("> server did not stop in time, killing it")
+            pidOf(p)?.let { root -> descendants(root).forEach { android.os.Process.killProcess(it) } }
             p.destroyForcibly()
         }
         reader?.join()
@@ -169,7 +184,11 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
     private fun interrupt(p: Process) {
         append("> ^C")
         val pid = pidOf(p)
-        if (pid != null) android.os.Process.sendSignal(pid, SIGINT) else p.destroy()
+        if (pid != null) {
+            // Like Ctrl+C in a terminal: the program and what it started (npm starts node, ...).
+            descendants(pid).forEach { android.os.Process.sendSignal(it, SIGINT) }
+            android.os.Process.sendSignal(pid, SIGINT)
+        } else p.destroy()
     }
 
     /** Kills the process immediately (e.g. when the app is being torn down). */
@@ -178,6 +197,7 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
         // A kill the user asked for is a stop, not a crash (no auto-restart).
         _state.value = ServerState.Stopping
         append("> killed")
+        pidOf(p)?.let { root -> descendants(root).forEach { android.os.Process.killProcess(it) } }
         p.destroyForcibly()
     }
 
@@ -204,6 +224,24 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
                 ?: jars.firstOrNull { it.name.contains("server", true) && !it.name.startsWith("minecraft_server") }
                 ?: jars.singleOrNull())?.name
         }
+        /** Every process started by [root], directly or not (only the app's own processes are visible). */
+        fun descendants(root: Int): List<Int> {
+            val parents = HashMap<Int, Int>()
+            File("/proc").listFiles().orEmpty().forEach { dir ->
+                val pid = dir.name.toIntOrNull() ?: return@forEach
+                // "pid (name) state ppid ...": the name may contain spaces and brackets.
+                val stat = runCatching { File(dir, "stat").readText() }.getOrNull() ?: return@forEach
+                stat.substringAfterLast(')').trim().split(' ').getOrNull(1)?.toIntOrNull()?.let { parents[pid] = it }
+            }
+            val found = ArrayList<Int>()
+            var layer = listOf(root)
+            while (layer.isNotEmpty()) {
+                layer = parents.filter { it.value in layer && it.key !in found && it.key != root }.keys.toList()
+                found += layer
+            }
+            return found
+        }
+
         const val CTRL_C = "^C"
 
         /**

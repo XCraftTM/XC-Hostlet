@@ -55,6 +55,7 @@ object AppModule {
     @Provides @Singleton fun modpacks(@ApplicationContext c: Context, m: dev.xcrafttm.hostlet.content.Modrinth) = dev.xcrafttm.hostlet.content.Modpacks(c, m)
     @Provides @Singleton fun installer(http: HttpClient) = BuildInstaller(http)
     @Provides @Singleton fun runtimes(@ApplicationContext c: Context) = JavaRuntimes(c)
+    @Provides @Singleton fun packaged(@ApplicationContext c: Context) = dev.xcrafttm.hostlet.runtime.PackagedRuntimes(java.io.File(c.filesDir, "packages"), c.cacheDir)
     @Provides @Singleton fun launcher(@ApplicationContext c: Context) = JavaLauncher(c)
     @Provides @Singleton fun network(@ApplicationContext c: Context, l: JavaLauncher) = NetworkSetup(c, l)
     @Provides @Singleton fun compat(@ApplicationContext c: Context) = dev.xcrafttm.hostlet.runtime.AndroidCompat(c)
