@@ -401,4 +401,13 @@
     <string name="card_nobody">Nobody online</string>
     <string name="card_online">%1$d online: %2$s</string>
     <string name="card_uptime">Uptime</string>
+    <string name="start_modpack">Modpack</string>
+    <string name="start_import">Import</string>
+    <string name="kind_both">Mods + plugins</string>
+    <string name="kind_mods">Mods</string>
+    <string name="kind_plugins">Plugins</string>
+    <string name="build_change">Build</string>
+    <string name="extras_title">Extras</string>
+    <string name="extras_bedrock">Phone, console and Windows players can join</string>
+    <string name="extras_voice">Talk to nearby players (they need the mod too)</string>
 </resources>

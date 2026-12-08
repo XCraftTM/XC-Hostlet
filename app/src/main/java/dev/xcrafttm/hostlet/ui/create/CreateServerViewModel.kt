@@ -47,6 +47,9 @@ data class Settings(
     val serverArgs: String = "",
     val stopCommand: String = ServerProcess.DEFAULT_STOP,
     val eula: Boolean = false,
+    /** Extras the app sets up at the first start. */
+    val bedrock: Boolean = false,
+    val voiceChat: Boolean = false,
 )
 
 data class CreateUi(
@@ -68,6 +71,8 @@ data class CreateUi(
     val packError: String? = null,
     val pack: PickedPack? = null,
     val importError: String? = null,
+    /** Version whose builds are being fetched after a tap. */
+    val loadingVersion: String? = null,
     /** Software that comes with the app instead of from mcjars (Pumpkin). */
     val bundled: String? = null,
 ) {
@@ -174,7 +179,7 @@ class CreateServerViewModel @Inject constructor(
         _ui.update {
             it.copy(
                 bundled = dev.xcrafttm.hostlet.servers.Pumpkin.SOFTWARE, pack = null, software = dev.xcrafttm.hostlet.servers.Pumpkin.SOFTWARE, version = null, build = null, step = Step.Settings,
-                settings = it.settings.copy(name = "Pumpkin ${dev.xcrafttm.hostlet.servers.Pumpkin.MINECRAFT}", memoryMb = 512, port = port.toString(), preset = JvmFlagPreset.None),
+                settings = it.settings.copy(bedrock = true, name = "Pumpkin ${dev.xcrafttm.hostlet.servers.Pumpkin.MINECRAFT}", memoryMb = 512, port = port.toString(), preset = JvmFlagPreset.None),
             )
         }
     }
@@ -215,10 +220,21 @@ class CreateServerViewModel @Inject constructor(
         }
     }
 
-    fun pickVersion(v: Version) {
-        _ui.update { it.copy(version = v, step = Step.Build, builds = Load.Loading, build = null) }
-        loadBuilds()
+    /** The newest stable build is right for almost everyone: straight to the settings. */
+    fun pickVersion(v: Version) = viewModelScope.launch {
+        _ui.update { it.copy(version = v, builds = Load.Loading, build = null, loadingVersion = v.id) }
+        loadBuilds().join()
+        _ui.update { it.copy(loadingVersion = null) }
+        if (_ui.value.build != null) toSettings() else _ui.update { it.copy(step = Step.Build) }
     }
+
+    /** From the settings: pick another build than the newest. */
+    fun chooseBuild() = _ui.update { it.copy(step = Step.Build) }
+
+    /** Which extras the chosen software can have. */
+    val bedrockOffered: Boolean get() = _ui.value.software?.let { dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(it) || (dev.xcrafttm.hostlet.servers.Platform.of(it).geyser != null && bedrockLibrary) } ?: false
+    val voiceOffered: Boolean get() = _ui.value.software?.let { p -> dev.xcrafttm.hostlet.servers.Platform.of(p).let { it != dev.xcrafttm.hostlet.servers.Platform.Other && it != dev.xcrafttm.hostlet.servers.Platform.Velocity } } ?: false
+    private val bedrockLibrary = java.io.File(context.applicationInfo.nativeLibraryDir, "libdatachannel-java.so").isFile
 
     fun loadBuilds() = viewModelScope.launch {
         val s = _ui.value
@@ -260,7 +276,7 @@ class CreateServerViewModel @Inject constructor(
             Step.Software -> return false
             Step.Modpack, Step.Version -> Step.Software
             Step.Build -> Step.Version
-            Step.Settings -> if (_ui.value.bundled != null) Step.Software else if (_ui.value.pack != null) Step.Modpack else Step.Build
+            Step.Settings -> if (_ui.value.bundled != null) Step.Software else if (_ui.value.pack != null) Step.Modpack else Step.Version
         }
         _ui.update { it.copy(step = prev) }
         return true
@@ -275,7 +291,7 @@ class CreateServerViewModel @Inject constructor(
                 ServerEntity(
                     name = s.settings.name.trim(), software = s.bundled, version = dev.xcrafttm.hostlet.servers.Pumpkin.MINECRAFT,
                     buildName = dev.xcrafttm.hostlet.servers.Pumpkin.RELEASE, buildUuid = "", requiredJava = 0, memoryMb = s.settings.memoryMb,
-                    port = s.portValue!!, jvmPreset = JvmFlagPreset.None.name, proxy = false, eulaAccepted = s.settings.eula, bedrock = true,
+                    port = s.portValue!!, jvmPreset = JvmFlagPreset.None.name, proxy = false, eulaAccepted = s.settings.eula, bedrock = s.settings.bedrock,
                 ),
             )
             onCreated(id)
@@ -299,6 +315,8 @@ class CreateServerViewModel @Inject constructor(
                 stopCommand = s.settings.stopCommand.ifBlank { ServerProcess.DEFAULT_STOP },
                 proxy = s.proxy,
                 eulaAccepted = s.settings.eula,
+                bedrock = s.settings.bedrock && bedrockOffered,
+                voiceChat = s.settings.voiceChat && voiceOffered,
             ),
             s.pack?.file,
         )

@@ -65,11 +65,11 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
     val items by vm.items.collectAsStateWithLifecycle()
     val types by vm.types.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = { LargeFlexibleTopAppBar(title = { Text(stringResource(R.string.servers_title)) }, scrollBehavior = scroll, actions = { androidx.compose.material3.IconButton(onClick = onConnector) { Icon(Icons.Rounded.Hub, stringResource(R.string.connector_title)) } }) },
+        topBar = { androidx.compose.material3.TopAppBar(title = { Text(stringResource(R.string.servers_title)) }, scrollBehavior = scroll, actions = { androidx.compose.material3.IconButton(onClick = onConnector) { Icon(Icons.Rounded.Hub, stringResource(R.string.connector_title)) } }) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onCreate,

@@ -26,5 +26,15 @@ fun HostletTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () 
         dark -> Dark
         else -> Light
     }
-    MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive(), content = content)
+    // The whole interface a notch smaller than Material's defaults: more fits on a phone screen,
+    // which matters for an app with this much to show. Text still follows the system font size.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density * UI_SCALE, density.fontScale),
+    ) {
+        MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive(), content = content)
+    }
 }
+
+/** Size of everything relative to Material's defaults. */
+private const val UI_SCALE = 0.86f

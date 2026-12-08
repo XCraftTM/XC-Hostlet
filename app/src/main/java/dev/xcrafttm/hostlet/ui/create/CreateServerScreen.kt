@@ -128,9 +128,9 @@ fun CreateServerScreen(onClose: () -> Unit, onCreated: (Long) -> Unit, vm: Creat
             when (step) {
                 Step.Software -> SoftwareStep(ui, vm::pickSoftware, vm::loadTypes, vm::openModpacks, if (vm.pumpkinAvailable) ({ vm.pickPumpkin(); Unit }) else null) { uri -> vm.importServer(uri, onCreated) }
                 Step.Modpack -> ModpackStep(ui, vm::searchPacks, vm::pickPack)
-                Step.Version -> VersionStep(ui, vm::setSearch, vm::setSnapshots, vm::pickVersion, { vm.loadVersions() })
+                Step.Version -> VersionStep(ui, vm::setSearch, vm::setSnapshots, { vm.pickVersion(it) }, { vm.loadVersions() })
                 Step.Build -> BuildStep(ui, vm::pickBuild, { vm.loadBuilds() }, { vm.toSettings() })
-                Step.Settings -> SettingsStep(ui, vm.maxMemoryMb, vm.availableMb, vm.deviceMb, vm::updateSettings) { vm.create(onCreated) }
+                Step.Settings -> SettingsStep(ui, vm.maxMemoryMb, vm.availableMb, vm.deviceMb, vm.bedrockOffered, vm.voiceOffered, vm::chooseBuild, vm::updateSettings) { vm.create(onCreated) }
             }
         }
     }
@@ -196,63 +196,76 @@ private fun ModpackStep(ui: CreateUi, search: (String) -> Unit, pick: (dev.xcraf
 
 // ------------------------------------------------------------------------------------ software
 
+/** A small tile for the ways to start that are not a plain server software. */
+@Composable
+private fun StartTile(icon: @Composable () -> Unit, label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large, modifier = modifier) {
+        Column(Modifier.padding(vertical = 12.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            icon()
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit, modpacks: () -> Unit, pumpkin: (() -> Unit)?, import: (android.net.Uri) -> Unit) = Loaded(ui.types, retry) { categories ->
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let(import) }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(320.dp),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }, key = "modpack") {
-            ElevatedCard(onClick = modpacks, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(androidx.compose.material.icons.Icons.Rounded.Inventory2, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.modpack_title), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.modpack_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+    androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "start") {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val tint = MaterialTheme.colorScheme.primary
+                StartTile({ Icon(androidx.compose.material.icons.Icons.Rounded.Inventory2, null, Modifier.size(28.dp), tint = tint) }, stringResource(R.string.start_modpack), !ui.creating, Modifier.weight(1f), modpacks)
+                if (pumpkin != null) StartTile({ Text("🎃", style = MaterialTheme.typography.titleLarge) }, "Pumpkin", !ui.creating, Modifier.weight(1f), pumpkin)
+                StartTile({ if (ui.creating) LoadingIndicator(Modifier.size(28.dp)) else Icon(androidx.compose.material.icons.Icons.Rounded.Download, null, Modifier.size(28.dp), tint = tint) }, stringResource(R.string.start_import), !ui.creating, Modifier.weight(1f)) { picker.launch(arrayOf("application/zip", "application/octet-stream")) }
             }
-        }
-        if (pumpkin != null) item(span = { GridItemSpan(maxLineSpan) }, key = "pumpkin") {
-            ElevatedCard(onClick = pumpkin, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("🎃", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.size(44.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Pumpkin", style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.pumpkin_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-        item(span = { GridItemSpan(maxLineSpan) }, key = "import") {
-            ElevatedCard(onClick = { picker.launch(arrayOf("application/zip", "application/octet-stream")) }, enabled = !ui.creating, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(androidx.compose.material.icons.Icons.Rounded.Download, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.import_server_title), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.import_server_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        ui.importError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-                    }
-                    if (ui.creating) LoadingIndicator()
-                }
-            }
+            ui.importError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
         }
         categories.forEach { (category, types) ->
-            item(span = { GridItemSpan(maxLineSpan) }, key = "h-$category") {
-                Text(
-                    categoryLabel(category), style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp),
-                )
+            item(key = "c-$category") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(categoryLabel(category), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                    // One container per group, a row per software.
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large) {
+                        Column {
+                            types.entries.forEachIndexed { i, (id, type) ->
+                                if (i > 0) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                SoftwareRow(id, type, recommended = id == "PAPER") { pick(id) }
+                            }
+                        }
+                    }
+                }
             }
-            items(types.entries.toList(), key = { it.key }) { (id, type) -> SoftwareCard(id, type) { pick(id) } }
         }
+    }
+}
+
+@Composable
+private fun SoftwareRow(id: String, type: SoftwareType, recommended: Boolean, onClick: () -> Unit) {
+    val info = Software.info(id, type)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        SoftwareIcon(id, type, 34.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(type.name, style = MaterialTheme.typography.titleSmall)
+                if (recommended) Text(stringResource(R.string.category_recommended), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                if (type.deprecated || type.experimental) Text(stringResource(if (type.deprecated) R.string.deprecated else R.string.experimental), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            }
+            type.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Spacer(Modifier.width(8.dp))
+        // What it is for, in one word.
+        Tag(
+            when {
+                info.role == SoftwareRole.Proxy -> stringResource(R.string.role_proxy)
+                info.role == SoftwareRole.Limbo -> stringResource(R.string.role_limbo)
+                info.mods.isNotEmpty() && info.plugins.isNotEmpty() -> stringResource(R.string.kind_both)
+                info.mods.isNotEmpty() -> stringResource(R.string.kind_mods)
+                info.plugins.isNotEmpty() -> stringResource(R.string.kind_plugins)
+                else -> stringResource(R.string.vanilla_only)
+            },
+        )
     }
 }
 
@@ -266,50 +279,10 @@ private fun categoryLabel(category: String) = when (category) {
     else -> category.replaceFirstChar { it.uppercase() }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SoftwareCard(id: String, type: SoftwareType, onClick: () -> Unit) {
-    val info = Software.info(id, type)
-    ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SoftwareIcon(id, type, 44.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(type.name, style = MaterialTheme.typography.titleMedium)
-                    if (type.deprecated || type.experimental) {
-                        Text(
-                            stringResource(if (type.deprecated) R.string.deprecated else R.string.experimental),
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
-            type.description?.let {
-                Spacer(Modifier.height(8.dp))
-                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                when (info.role) {
-                    SoftwareRole.Proxy -> Tag(stringResource(R.string.role_proxy))
-                    SoftwareRole.Limbo -> Tag(stringResource(R.string.role_limbo))
-                    SoftwareRole.Server -> Unit
-                }
-                if (info.mods.isNotEmpty()) Tag(stringResource(R.string.mods, info.mods.joinToString()))
-                if (info.plugins.isNotEmpty()) Tag(stringResource(R.string.plugins, info.plugins.joinToString()))
-                if (info.role == SoftwareRole.Server && info.mods.isEmpty() && info.plugins.isEmpty()) Tag(stringResource(R.string.vanilla_only))
-                info.fork?.let { Tag(stringResource(R.string.fork_of, it)) }
-                info.tags.forEach { Tag(tagLabel(it)) }
-            }
-        }
-    }
-}
-
 @Composable
 private fun Tag(text: String) {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
-        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+        Text(text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
     }
 }
 
@@ -447,7 +420,7 @@ private fun BuildCard(b: Build, selected: Boolean, latest: Boolean, onClick: () 
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SettingsStep(ui: CreateUi, maxMemoryMb: Int, availableMb: Int, deviceMb: Int, update: ((Settings) -> Settings) -> Unit, create: () -> Unit) {
+private fun SettingsStep(ui: CreateUi, maxMemoryMb: Int, availableMb: Int, deviceMb: Int, bedrockOffered: Boolean, voiceOffered: Boolean, chooseBuild: () -> Unit, update: ((Settings) -> Settings) -> Unit, create: () -> Unit) {
     val s = ui.settings
     var advanced by remember { mutableStateOf(false) }
     Column(
@@ -459,8 +432,9 @@ private fun SettingsStep(ui: CreateUi, maxMemoryMb: Int, availableMb: Int, devic
             Spacer(Modifier.width(12.dp))
             Text(
                 stringResource(R.string.summary, ui.type?.name ?: ui.software ?: "", ui.version?.id ?: "", ui.build?.name ?: "", ui.build?.java ?: ui.version?.java ?: 0),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
             )
+            if (ui.pack == null && ui.bundled == null) TextButton(onClick = chooseBuild) { Text(stringResource(R.string.build_change)) }
         }
         OutlinedTextField(
             value = s.name, onValueChange = { v -> update { it.copy(name = v.take(64)) } }, singleLine = true,
@@ -483,7 +457,33 @@ private fun SettingsStep(ui: CreateUi, maxMemoryMb: Int, availableMb: Int, devic
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
         )
-        Column {
+        if (bedrockOffered || voiceOffered) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    Text(stringResource(R.string.extras_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+                    @Composable
+                    fun extra(title: Int, help: Int, on: Boolean, set: (Boolean) -> Unit) {
+                        Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = set).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+                                Text(stringResource(help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = on, onCheckedChange = null)
+                        }
+                    }
+                    if (bedrockOffered) extra(R.string.bedrock_title, R.string.extras_bedrock, s.bedrock) { v -> update { it.copy(bedrock = v) } }
+                    if (voiceOffered) extra(R.string.voice_title, R.string.extras_voice, s.voiceChat) { v -> update { it.copy(voiceChat = v) } }
+                }
+            }
+        }
+        TextButton(onClick = { advanced = !advanced }) {
+            Icon(if (advanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.advanced))
+        }
+        AnimatedVisibility(advanced) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (ui.bundled == null) Column {
             Text(stringResource(R.string.jvm_flags), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
@@ -503,13 +503,6 @@ private fun SettingsStep(ui: CreateUi, maxMemoryMb: Int, availableMb: Int, devic
                 }
             }
         }
-        TextButton(onClick = { advanced = !advanced }) {
-            Icon(if (advanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.advanced))
-        }
-        AnimatedVisibility(advanced) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = s.customFlags, onValueChange = { v -> update { it.copy(customFlags = v) } },
                     label = { Text(stringResource(R.string.custom_jvm_flags)) },
