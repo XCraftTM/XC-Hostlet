@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,6 +67,8 @@ fun AppSettingsScreen(onBack: () -> Unit, onSystem: () -> Unit, vm: AppSettingsV
     val bar by vm.prefs.barTabs.collectAsStateWithLifecycle()
     val activity = LocalContext.current as? android.app.Activity
     var editBar by remember { mutableStateOf(false) }
+    var about by remember { mutableStateOf(false) }
+    if (about) AboutScreen { about = false }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -116,6 +119,14 @@ fun AppSettingsScreen(onBack: () -> Unit, onSystem: () -> Unit, vm: AppSettingsV
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.system_title), style = MaterialTheme.typography.bodyLarge)
                         Text(stringResource(R.string.app_system_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Row(Modifier.fillMaxWidth().clickable { about = true }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Info, null, Modifier.padding(end = 14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.about_title), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.about_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
