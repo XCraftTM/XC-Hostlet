@@ -89,6 +89,7 @@ data class CreateUi(
 class CreateServerViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val mcJars: McJarsClient,
+    private val catalog: dev.xcrafttm.hostlet.servers.SoftwareCatalog,
     private val manager: ServerManager,
     system: dev.xcrafttm.hostlet.servers.SystemMonitor,
     private val modrinth: dev.xcrafttm.hostlet.content.Modrinth,
@@ -109,8 +110,9 @@ class CreateServerViewModel @Inject constructor(
     init { loadTypes() }
 
     fun loadTypes() = viewModelScope.launch {
-        _ui.update { it.copy(types = Load.Loading) }
-        _ui.update { it.copy(types = runCatching { mcJars.types() }.fold({ Load.Ready(it) }, { Load.Failed(it.message ?: "$it") })) }
+        // The list is on the phone after the first start; only then nothing has to load.
+        if (catalog.types.value.isEmpty()) _ui.update { it.copy(types = Load.Loading) }
+        _ui.update { it.copy(types = runCatching { catalog.load() }.fold({ Load.Ready(it) }, { Load.Failed(it.message ?: "$it") })) }
     }
 
     /** Creates a server from a file another phone (or a duplicate) exported. */

@@ -35,7 +35,7 @@ data class ServerItem(val server: ServerEntity, val state: ServerState, val inst
 class ServersViewModel @Inject constructor(
     private val dao: ServerDao,
     private val manager: ServerManager,
-    private val mcJars: McJarsClient,
+    private val catalog: dev.xcrafttm.hostlet.servers.SoftwareCatalog,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     automation: dev.xcrafttm.hostlet.servers.Automation,
 ) : ViewModel() {
@@ -43,7 +43,7 @@ class ServersViewModel @Inject constructor(
     private val reload = MutableStateFlow(0)
 
     /** Builds the list anew from the database and the running servers (pull to refresh). */
-    fun refresh() { reload.value++; viewModelScope.launch { runCatching { _types.value = mcJars.types().values.fold(emptyMap()) { a, m -> a + m } } } }
+    fun refresh() { reload.value++; viewModelScope.launch { runCatching { catalog.refresh() } } }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val items: StateFlow<List<ServerItem>> = reload.flatMapLatest { dao.observeAll() }.flatMapLatest { servers ->
@@ -77,7 +77,7 @@ class ServersViewModel @Inject constructor(
                 }
             }
         }
-        viewModelScope.launch { runCatching { _types.value = mcJars.types().values.fold(emptyMap()) { a, m -> a + m } } }
+        viewModelScope.launch { catalog.types.collect { byCategory -> _types.value = byCategory.values.fold(emptyMap()) { a, m -> a + m } } }
     }
 
     /** Live details of every running server, for the cards. */

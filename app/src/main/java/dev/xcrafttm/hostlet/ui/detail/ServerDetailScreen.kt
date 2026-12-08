@@ -321,7 +321,7 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 buildString {
-                    append("${type?.name ?: s.software} ${s.version}")
+                    append("${dev.xcrafttm.hostlet.servers.SoftwareCatalog.name(s.software, type)} ${s.version}")
                     if (u != null && running) {
                         append(" · ").append(stringResource(R.string.cpu_memory, u.first.cpuPercent.toInt(), "${formatMb(u.first.memoryMb)} / ${formatMb(s.memoryMb)}"))
                         append(" · ").append(formatUptime(System.currentTimeMillis() - u.second))

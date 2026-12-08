@@ -192,7 +192,7 @@ private fun ServerCard(
                 Column(Modifier.weight(1f)) {
                     Text(s.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${type?.name ?: s.software} ${s.version} · ${stringResource(R.string.port)} ${s.port}",
+                        "${dev.xcrafttm.hostlet.servers.SoftwareCatalog.name(s.software, type)} ${s.version} · ${stringResource(R.string.port)} ${s.port}",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(

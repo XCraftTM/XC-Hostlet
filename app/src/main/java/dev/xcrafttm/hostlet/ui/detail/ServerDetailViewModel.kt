@@ -29,6 +29,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ServerDetailViewModel @Inject constructor(
+    private val catalog: dev.xcrafttm.hostlet.servers.SoftwareCatalog,
     savedState: SavedStateHandle,
     private val dao: ServerDao,
     private val manager: ServerManager,
@@ -62,7 +63,7 @@ class ServerDetailViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val software = dao.get(id)?.software ?: return@launch
-            runCatching { _type.value = mcJars.types().values.firstNotNullOfOrNull { it[software] } }
+            catalog.types.collect { _type.value = catalog.type(software) }
         }
         viewModelScope.launch {
             val stats = ProcessStats()
