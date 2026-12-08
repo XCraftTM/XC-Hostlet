@@ -284,3 +284,15 @@ Gateway: shared Bedrock port 19132 routed by the HTTP Host header (needs a redep
 UI round 2026-12-08 (built and installed; **not looked at on a device**, the phone was locked): whole interface scaled (`UiPrefs.scale`, default 0.9, five steps), global settings screen (language DE/EN, size, bottom bar) behind a settings icon on the start page, per-app language (`LocaleManager` from Android 13, `attachBaseContext` below), compact setup wizard (software list, version goes straight to settings, extras block), running server card with addresses/players/stats, top bar Stop turns into Kill while stopping, quick actions menu, content tab opens on Discover with filters in a left drawer, new file editor (`EditorDialog.kt`: syntax highlighting, wrap toggle, cursor kept in view), players tab (`PlayersTab.kt`: search, filters, heads from mc-heads.net, sheet with saved state from `playerdata` via `Nbt.kt`), world map (BlueMap switch in the worlds tab, `MapScreen` WebView on 127.0.0.1; `Addons.configureMap` accepts the download and sets the port once BlueMap wrote its config).
 
 Not taken over from Anvil-MC: AI crash analyzer (needs a paid service), PumpkinMC, in-app world map, benchmark, home screen widget, game mode templates, TPS display, game rules (their names changed between Minecraft versions; needs testing against real servers).
+
+## Players round 2026-12-08
+
+- Player page (`ui/detail/PlayerPage.kt`, full-screen) replaces the bottom sheet: state tiles, about
+  (position, client, address, language, first/last seen), inventory/armor/ender chest, actions, moderation.
+- Helper plugin (`assets/helper/CalagopusMcManager.jar`, the Calagopus manager's) is copied into `plugins/`
+  of Bukkit-family servers (skipped when `CalagopusMcManager.jar.disabled` exists); `servers/Bridge.kt`
+  talks to its unix socket `.mcmanager.sock`. Without it the page falls back to console commands.
+- Server stopped: edits `<world>/playerdata/<uuid>.dat` via `Nbt.write` (keeps a `.bak`) and
+  `ops.json` / `whitelist.json` / `banned-players.json`.
+- NOT yet verified on a device: whether the JVM can create the unix socket in app data on Android,
+  the page itself, Map tab, grouped More list, BlueMap pre-accepted config, Markdown pages, filter overlay.
