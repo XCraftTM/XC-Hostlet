@@ -54,6 +54,7 @@ class JavaRuntimes(private val context: Context) {
         if (!File(home, ".complete").isFile) return null
         val jli = findLibJli(home) ?: return null
         linkJavaBinary(home)
+        patchSystemLookup(home)
         return JavaRuntime(major, home, jli)
     }
 
@@ -72,6 +73,18 @@ class JavaRuntimes(private val context: Context) {
         Files.deleteIfExists(javaBin)
         javaBin.parent.toFile().mkdirs()
         Files.createSymbolicLink(javaBin, Paths.get(launcher))
+    }
+
+    /**
+     * Replaces the runtime's `libsyslookup.so` (Java 21+) with the app's, which also has the
+     * functions Android's C library lacks (see native/syslookup). Checked at every start because
+     * the app's copy changes with app updates.
+     */
+    private fun patchSystemLookup(home: File) {
+        val own = File(context.applicationInfo.nativeLibraryDir, "libhostletsyslookup.so")
+        val target = home.walkTopDown().maxDepth(3).firstOrNull { it.isFile && it.name == "libsyslookup.so" } ?: return
+        if (!own.isFile || (target.length() == own.length() && target.readBytes().contentEquals(own.readBytes()))) return
+        runCatching { own.copyTo(target, overwrite = true) }
     }
 
     /** Installs runtime [major] if missing and returns it. */

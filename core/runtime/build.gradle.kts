@@ -43,6 +43,8 @@ abstract class BuildLauncher : DefaultTask() {
     @get:InputFile abstract val source: RegularFileProperty
     /** The preload library for programs from downloaded packages (native/exec). */
     @get:InputFile abstract val execSource: RegularFileProperty
+    /** The Java runtimes' libsyslookup.so with functions Android's C library lacks (native/syslookup). */
+    @get:InputFile abstract val lookupSource: RegularFileProperty
     @get:Internal abstract val ndkDir: DirectoryProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
     @get:Inject abstract val exec: ExecOperations
@@ -75,6 +77,15 @@ abstract class BuildLauncher : DefaultTask() {
                     "-o", outputDir.get().asFile.resolve("$abi/libhostletexec.so").absolutePath, execSource.get().asFile.absolutePath, "-ldl",
                 )
             }
+            exec.exec {
+                commandLine(
+                    clangDir.resolve("$triple-clang").absolutePath,
+                    "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared", "-s", "-Wl,-z,max-page-size=16384",
+                    // Like the original: it is the lookup's dependencies that are searched.
+                    "-Wl,--no-as-needed", "-lc", "-lm", "-ldl",
+                    "-o", outputDir.get().asFile.resolve("$abi/libhostletsyslookup.so").absolutePath, lookupSource.get().asFile.absolutePath,
+                )
+            }
         }
     }
 }
@@ -84,6 +95,7 @@ val androidComponents = extensions.getByType<LibraryAndroidComponentsExtension>(
 val buildLauncher = tasks.register<BuildLauncher>("buildLauncher") {
     source.set(rootProject.layout.projectDirectory.file("native/launcher/hostlet_launch.c"))
     execSource.set(rootProject.layout.projectDirectory.file("native/exec/hostlet_exec.c"))
+    lookupSource.set(rootProject.layout.projectDirectory.file("native/syslookup/syslookup.c"))
     ndkDir.set(androidComponents.sdkComponents.ndkDirectory)
 }
 
