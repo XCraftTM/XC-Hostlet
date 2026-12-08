@@ -158,6 +158,7 @@ fun ServerDetailScreen(
     onBack: () -> Unit,
     onSettings: (Long) -> Unit,
     onProperties: (Long) -> Unit,
+    onMap: (Int) -> Unit,
     vm: ServerDetailViewModel = hiltViewModel(),
 ) {
     val server by vm.server.collectAsStateWithLifecycle()
@@ -281,7 +282,7 @@ fun ServerDetailScreen(
                 Tab.Files -> FilesTab()
                 Tab.Network -> NetworkTab(vm, s, running)
                 Tab.Backups -> BackupsTab()
-                Tab.Worlds -> WorldsTab(s.proxy)
+                Tab.Worlds -> WorldsTab(s.proxy, onMap)
                 Tab.Automation -> AutomationTab(s)
                 Tab.Gameplay -> GameplayTab(s.proxy)
                 Tab.More -> SettingsTab(vm, s, running, bar, onSettings, onProperties, onBack) { tab = it }
@@ -1024,7 +1025,7 @@ internal fun BarDialog(current: List<Tab>, onSave: (List<Tab>) -> Unit, onDismis
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun WorldsTab(proxy: Boolean, vm: WorldsViewModel = hiltViewModel()) {
+private fun WorldsTab(proxy: Boolean, onMap: (Int) -> Unit, vm: WorldsViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var actions by remember { mutableStateOf<World?>(null) }
     var confirmDelete by remember { mutableStateOf<World?>(null) }
@@ -1060,6 +1061,21 @@ private fun WorldsTab(proxy: Boolean, vm: WorldsViewModel = hiltViewModel()) {
                     },
                     trailingContent = { IconButton(onClick = { actions = w }) { Icon(Icons.Rounded.MoreVert, w.name) } },
                 )
+                HorizontalDivider()
+            }
+            if (vm.mapSupported) item(key = "map") {
+                val on by vm.map.collectAsStateWithLifecycle()
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = { vm.setMap(it) }), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.map_title), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.map_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = on, onCheckedChange = null)
+                    }
+                    if (on) Button(onClick = { onMap(vm.mapPort) }, enabled = vm.running) { Text(stringResource(R.string.map_open)) }
+                    if (on && !vm.running) Text(stringResource(R.string.pregen_start_first), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 HorizontalDivider()
             }
             item(key = "pregen") {

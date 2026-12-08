@@ -440,4 +440,8 @@
     <string name="players_saved_state">Stand der letzten Speicherung.</string>
     <string name="players_text_hint">Nachricht oder Grund für Kick/Bann</string>
     <string name="players_message">Nachricht senden</string>
+    <string name="map_title">Weltkarte</string>
+    <string name="map_help">Eine 3D-Karte der Welt zum Umsehen (BlueMap). Das Rendern dauert auf dem Handy eine Weile und kostet Akku und Speicherplatz.</string>
+    <string name="map_open">Karte öffnen</string>
+    <string name="map_reload">Neu laden</string>
 </resources>

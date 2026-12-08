@@ -72,6 +72,18 @@ class WorldsViewModel @Inject constructor(
         refresh()
     }
 
+    private val _map = MutableStateFlow(false)
+    /** Whether the world map is switched on for this server. */
+    val map: StateFlow<Boolean> = _map
+    var mapSupported = false; private set
+    var mapPort = 8100; private set
+    init { viewModelScope.launch { dao.get(id)?.let { s -> mapSupported = manager.addons.mapSupported(s); mapPort = manager.addons.mapPort(s); _map.value = manager.addons.mapEnabled(s) } } }
+
+    fun setMap(on: Boolean) = viewModelScope.launch {
+        dao.get(id)?.let { manager.addons.setMapEnabled(it, on); _map.value = manager.addons.mapEnabled(it) }
+        _ui.update { it.copy(changed = true) }
+    }
+
     /**
      * Generates the world around the spawn ahead of time (with the Chunky add-on, which is
      * installed when missing), so players do not wait for new terrain later.

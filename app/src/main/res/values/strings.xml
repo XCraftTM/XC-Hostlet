@@ -445,4 +445,8 @@
     <string name="players_saved_state">As of when they were last saved.</string>
     <string name="players_text_hint">Message, or reason for a kick or ban</string>
     <string name="players_message">Send message</string>
+    <string name="map_title">World map</string>
+    <string name="map_help">A 3D map of the world to look around in (BlueMap). Rendering it takes the phone a while and costs battery and storage.</string>
+    <string name="map_open">Open the map</string>
+    <string name="map_reload">Reload</string>
 </resources>

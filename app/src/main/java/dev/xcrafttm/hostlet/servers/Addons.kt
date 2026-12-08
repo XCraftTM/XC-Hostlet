@@ -135,6 +135,56 @@ class Addons @Inject constructor(
     }
     fun voicePort(server: ServerEntity) = 24454 + (server.port - 25565).mod(1000)
 
+    // ----------------------------------------------------------------------------- world map
+
+    /** Whether a world map (BlueMap) can be offered for [server]. */
+    fun mapSupported(server: ServerEntity) = Platform.of(server.software).let { it == Platform.Bukkit || it == Platform.Fabric || it == Platform.Forge || it == Platform.NeoForge }
+
+    fun mapEnabled(server: ServerEntity) = prefs.getBoolean("map-${server.id}", false) && mapSupported(server)
+    fun setMapEnabled(server: ServerEntity, on: Boolean) = prefs.edit().putBoolean("map-${server.id}", on).apply()
+
+    /** The port the map's web page is served on (on this phone). */
+    fun mapPort(server: ServerEntity) = 8100 + (server.port - 25565).mod(1000)
+
+    private fun mapConfigDir(server: ServerEntity, dir: File) =
+        File(dir, if (Platform.of(server.software) == Platform.Bukkit) "plugins/BlueMap" else "config/bluemap")
+
+    /**
+     * BlueMap writes its config files on its first start and then waits until the host accepts
+     * that it downloads Minecraft's textures. Switching the map on in the app is that consent, so
+     * the files are adjusted as soon as they exist; returns true when something changed.
+     */
+    fun configureMap(server: ServerEntity, dir: File): Boolean {
+        val folder = mapConfigDir(server, dir)
+        var changed = false
+        fun patch(name: String, pattern: Regex, value: String) {
+            val file = File(folder, name)
+            if (!file.isFile) return
+            val text = file.readText()
+            val new = pattern.replace(text, value)
+            if (new != text) { file.writeText(new); changed = true }
+        }
+        patch("core.conf", Regex("""(?m)^(\s*)accept-download\s*:\s*false"""), "$1accept-download: true")
+        // A phone has few cores to spare for rendering.
+        patch("core.conf", Regex("""(?m)^(\s*)render-thread-count\s*:\s*-?\d+"""), "$1render-thread-count: 1")
+        patch("webserver.conf", Regex("""(?m)^(\s*)port\s*:\s*\d+"""), "$1port: ${mapPort(server)}")
+        return changed
+    }
+
+    /** After the first start with the map on: wait for BlueMap's config files, accept, and let it reload. */
+    suspend fun finishMap(server: ServerEntity, dir: File, send: suspend (String) -> Unit) {
+        if (!mapEnabled(server)) return
+        val core = File(mapConfigDir(server, dir), "core.conf")
+        repeat(40) {
+            if (core.isFile) {
+                kotlinx.coroutines.delay(2_000)
+                if (withContext(Dispatchers.IO) { configureMap(server, dir) }) send("bluemap reload")
+                return
+            }
+            kotlinx.coroutines.delay(3_000)
+        }
+    }
+
     /** What the gateway has to forward for [server]. */
     fun forwards(server: ServerEntity): Map<String, Int> = buildMap {
         if (server.bedrock && bedrockSupported(server)) put(Gateway.BEDROCK, bedrockPort(server))
@@ -171,6 +221,14 @@ class Addons @Inject constructor(
                 "-DgeyserStunDiscovery=false",
             )
             if (advertised.isNotEmpty()) flags += "-DgeyserAdvertiseAddresses=${advertised.joinToString(",")}"
+        }
+
+        // --- World map
+        val map = mapEnabled(server)
+        manage("map-jar-${server.id}", folder, MAP_FILES, map)
+        if (map) {
+            runCatching { modrinthLatest("bluemap", server, platform, folder, "bluemap") }
+            runCatching { configureMap(server, dir) }
         }
 
         // --- Voice chat
@@ -300,5 +358,6 @@ class Addons @Inject constructor(
         const val DAY = 24 * 60 * 60 * 1000L
         val GEYSER_FILES = Regex("^(geyser|floodgate)")
         val VOICE_FILES = Regex("voicechat")
+        val MAP_FILES = Regex("bluemap")
     }
 }

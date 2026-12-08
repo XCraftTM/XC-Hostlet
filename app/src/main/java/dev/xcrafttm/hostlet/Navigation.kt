@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import dev.xcrafttm.hostlet.ui.connector.ConnectorScreen
 import dev.xcrafttm.hostlet.ui.create.CreateServerScreen
 import dev.xcrafttm.hostlet.ui.detail.ServerDetailScreen
@@ -17,6 +18,7 @@ import kotlinx.serialization.Serializable
 @Serializable object ConnectorRoute
 @Serializable object SystemRoute
 @Serializable object AppSettingsRoute
+@Serializable data class MapRoute(val port: Int)
 @Serializable data class ServerRoute(val id: Long)
 @Serializable data class ServerSettingsRoute(val id: Long)
 @Serializable data class PropertiesRoute(val id: Long)
@@ -40,6 +42,7 @@ fun HostletNavHost() {
         }
         composable<SystemRoute> { dev.xcrafttm.hostlet.ui.system.SystemScreen(onBack = { nav.popBackStack() }) }
         composable<AppSettingsRoute> { dev.xcrafttm.hostlet.ui.settings.AppSettingsScreen(onBack = { nav.popBackStack() }, onSystem = { nav.navigate(SystemRoute) }) }
+        composable<MapRoute> { entry -> dev.xcrafttm.hostlet.ui.detail.MapScreen(entry.toRoute<MapRoute>().port, onBack = { nav.popBackStack() }) }
         composable<ConnectorRoute> { ConnectorScreen(onBack = { nav.popBackStack() }) }
         composable<CreateRoute> {
             CreateServerScreen(
@@ -52,6 +55,7 @@ fun HostletNavHost() {
                 onBack = { nav.popBackStack() },
                 onSettings = { nav.navigate(ServerSettingsRoute(it)) },
                 onProperties = { nav.navigate(PropertiesRoute(it)) },
+                onMap = { nav.navigate(MapRoute(it)) },
             )
         }
         composable<ServerSettingsRoute> { ServerSettingsScreen(onBack = { nav.popBackStack() }) }

@@ -342,6 +342,7 @@ class ServerManager @Inject constructor(
                 } else server.serverArgs,
             )
             process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime) + compat.jvmArgs(dir) + addons.prepare(server, dir, publicPorts(server))))
+            scope.launch { runCatching { addons.finishMap(server, dir) { command -> send(id, command) } } }
             if (Connector.isProxy(server)) {
                 // A proxy brings its servers along.
                 dao.all().filter { it.proxyId == id }.forEach { requestStart(it.id) }
