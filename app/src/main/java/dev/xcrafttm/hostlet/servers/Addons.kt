@@ -333,10 +333,24 @@ class Addons @Inject constructor(
         fetch("$base/downloads/$platform", target)
     }
 
+    private val notes = java.util.concurrent.ConcurrentHashMap<Long, MutableList<String>>()
+
+    /** What [prepare] has to tell the host about a server's add-ons (shown in the console); read once. */
+    fun takeNotes(id: Long): List<String> = notes.remove(id).orEmpty()
+
+    private fun note(server: ServerEntity, text: String) { notes.getOrPut(server.id) { java.util.Collections.synchronizedList(mutableListOf()) } += text }
+
     private suspend fun modrinthLatest(project: String, server: ServerEntity, platform: Platform, folder: File, namePart: String) {
         if (folder.listFiles().orEmpty().any { it.name.lowercase().contains(namePart) && it.name.endsWith(".jar") }) return
         val loaders = if (platform == Platform.Bukkit || platform == Platform.Velocity) Software.pluginLoaders(server.software) else Software.modLoaders(server.software)
-        val version = Modrinth.preferred(modrinth.versions(project, loaders, server.version), loaders) ?: return
+        var version = Modrinth.preferred(modrinth.versions(project, loaders, server.version), loaders)
+        if (version == null && !server.proxy) {
+            // A Minecraft version that is new: the add-on's newest build usually still works, and
+            // having it beats having nothing. The host is told, because it may not.
+            version = Modrinth.preferred(modrinth.versions(project, loaders, null), loaders)
+            if (version != null) note(server, "$project has no build for Minecraft ${server.version} yet: installed ${version.number} (for ${version.gameVersions.lastOrNull() ?: "an older version"}); it may not work until it is updated")
+        }
+        if (version == null) { note(server, "$project has no build for this server (${server.software.lowercase()} ${server.version}); it was not installed"); return }
         val file = version.files.firstOrNull { it.primary } ?: version.files.firstOrNull() ?: return
         modrinth.download(file, folder)
     }

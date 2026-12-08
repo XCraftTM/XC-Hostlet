@@ -417,7 +417,9 @@ class ServerManager @Inject constructor(
                     "${server.serverArgs} --port ${server.port}".trim()
                 } else server.serverArgs,
             )
-            process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime) + compat.jvmArgs(dir) + addons.prepare(server, dir, publicPorts(server))))
+            val addonArgs = addons.prepare(server, dir, publicPorts(server))
+            addons.takeNotes(id).forEach(process::note)
+            process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime) + compat.jvmArgs(dir) + addonArgs))
             scope.launch { runCatching { addons.finishMap(server, dir) { command -> send(id, command) } } }
             if (Connector.isProxy(server)) {
                 // A proxy brings its servers along.
