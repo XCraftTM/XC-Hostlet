@@ -22,7 +22,32 @@ class UiPrefs @Inject constructor(@ApplicationContext context: Context) {
         _barTabs.value = clean
     }
 
+    private val _scale = MutableStateFlow(prefs.getFloat("scale", DEFAULT_SCALE))
+    /** Size of the whole interface relative to Material's defaults. */
+    val scale: StateFlow<Float> = _scale
+
+    fun setScale(scale: Float) {
+        prefs.edit().putFloat("scale", scale).apply()
+        _scale.value = scale
+    }
+
+    private val _language = MutableStateFlow(prefs.getString("language", "") ?: "")
+    /** Language tag of the app ("de", "en"), or "" to follow the phone. */
+    val language: StateFlow<String> = _language
+
+    fun setLanguage(tag: String) {
+        prefs.edit().putString("language", tag).apply()
+        _language.value = tag
+    }
+
     companion object {
+        const val DEFAULT_SCALE = 0.9f
+        /** Selectable sizes, smallest first. */
+        val SCALES = listOf(0.82f, 0.86f, 0.9f, 0.95f, 1f)
+
+        /** The stored language without the injected instance (the activity needs it before Hilt is ready). */
+        fun language(context: Context): String = context.getSharedPreferences("ui", Context.MODE_PRIVATE).getString("language", "") ?: ""
+
         const val DEFAULT_BAR = "Players,Content,Files"
         const val MAX_BAR = 3
     }

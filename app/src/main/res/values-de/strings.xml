@@ -405,4 +405,16 @@
     <string name="extras_title">Extras</string>
     <string name="extras_bedrock">Handy-, Konsolen- und Windows-Spieler können beitreten</string>
     <string name="extras_voice">Mit Spielern in der Nähe sprechen (sie brauchen den Mod auch)</string>
+    <string name="app_settings">Einstellungen</string>
+    <string name="app_language">Sprache</string>
+    <string name="app_language_system">Wie das Handy</string>
+    <string name="app_size">Größe der Oberfläche</string>
+    <string name="app_size_help">Wie groß Text, Knöpfe und Abstände in der ganzen App sind.</string>
+    <string name="size_xs">XS</string>
+    <string name="size_s">S</string>
+    <string name="size_m">M</string>
+    <string name="size_l">L</string>
+    <string name="size_xl">XL</string>
+    <string name="app_more">Weiteres</string>
+    <string name="app_system_help">Auslastung des Handys, Speicherplatz und Web-Dashboard</string>
 </resources>

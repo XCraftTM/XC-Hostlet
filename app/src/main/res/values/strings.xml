@@ -410,4 +410,16 @@
     <string name="extras_title">Extras</string>
     <string name="extras_bedrock">Phone, console and Windows players can join</string>
     <string name="extras_voice">Talk to nearby players (they need the mod too)</string>
+    <string name="app_settings">Settings</string>
+    <string name="app_language">Language</string>
+    <string name="app_language_system">Like the phone</string>
+    <string name="app_size">Size of the interface</string>
+    <string name="app_size_help">How large text, buttons and spacing are in the whole app.</string>
+    <string name="size_xs">XS</string>
+    <string name="size_s">S</string>
+    <string name="size_m">M</string>
+    <string name="size_l">L</string>
+    <string name="size_xl">XL</string>
+    <string name="app_more">More</string>
+    <string name="app_system_help">Phone load, storage and the web dashboard</string>
 </resources>

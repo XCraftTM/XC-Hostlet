@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +62,7 @@ import dev.xcrafttm.hostlet.ui.common.stateLabel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () -> Unit, onSystem: () -> Unit, vm: ServersViewModel = hiltViewModel()) {
+fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () -> Unit, onSystem: () -> Unit, onAppSettings: () -> Unit, vm: ServersViewModel = hiltViewModel()) {
     val items by vm.items.collectAsStateWithLifecycle()
     val types by vm.types.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
@@ -69,7 +70,10 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = { androidx.compose.material3.TopAppBar(title = { Text(stringResource(R.string.servers_title)) }, scrollBehavior = scroll, actions = { androidx.compose.material3.IconButton(onClick = onConnector) { Icon(Icons.Rounded.Hub, stringResource(R.string.connector_title)) } }) },
+        topBar = { androidx.compose.material3.TopAppBar(title = { Text(stringResource(R.string.servers_title)) }, scrollBehavior = scroll, actions = {
+            androidx.compose.material3.IconButton(onClick = onConnector) { Icon(Icons.Rounded.Hub, stringResource(R.string.connector_title)) }
+            androidx.compose.material3.IconButton(onClick = onAppSettings) { Icon(Icons.Rounded.Settings, stringResource(R.string.app_settings)) }
+        }) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onCreate,

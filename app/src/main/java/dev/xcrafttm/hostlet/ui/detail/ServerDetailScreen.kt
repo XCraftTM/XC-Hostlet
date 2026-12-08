@@ -131,7 +131,7 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
-private enum class Tab(val icon: ImageVector, val label: Int) {
+internal enum class Tab(val icon: ImageVector, val label: Int) {
     Console(Icons.Rounded.Terminal, R.string.console),
     Players(Icons.Rounded.Group, R.string.tab_players),
     Content(Icons.Rounded.Extension, R.string.tab_content),
@@ -965,12 +965,6 @@ private fun SettingsTab(
             headlineContent = { Text("server.properties") },
             supportingContent = { Text(stringResource(R.string.settings_properties_help)) },
         )
-        ListItem(
-            modifier = Modifier.clickable { editBar = true },
-            leadingContent = { Icon(Icons.Rounded.MoreHoriz, null) },
-            headlineContent = { Text(stringResource(R.string.bar_edit)) },
-            supportingContent = { Text(stringResource(R.string.bar_edit_help)) },
-        )
         HorizontalDivider()
         val working by vm.working.collectAsStateWithLifecycle()
         val context = androidx.compose.ui.platform.LocalContext.current
@@ -1066,7 +1060,7 @@ private fun SettingsTab(
 
 /** Chooses and orders the tabs between Console and More (applies to every server). */
 @Composable
-private fun BarDialog(current: List<Tab>, onSave: (List<Tab>) -> Unit, onDismiss: () -> Unit) {
+internal fun BarDialog(current: List<Tab>, onSave: (List<Tab>) -> Unit, onDismiss: () -> Unit) {
     var chosen by remember { mutableStateOf(current) }
     AlertDialog(
         onDismissRequest = onDismiss,

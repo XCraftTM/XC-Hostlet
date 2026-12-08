@@ -19,7 +19,7 @@ private val Dark = darkColorScheme(primary = Color(0xFFA1D39A), secondary = Colo
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun HostletTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun HostletTheme(scale: Float = 0.9f, dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val context = LocalContext.current
     val colors = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -30,11 +30,9 @@ fun HostletTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () 
     // which matters for an app with this much to show. Text still follows the system font size.
     val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density * UI_SCALE, density.fontScale),
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density * scale, density.fontScale),
     ) {
         MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive(), content = content)
     }
 }
 
-/** Size of everything relative to Material's defaults. */
-private const val UI_SCALE = 0.86f

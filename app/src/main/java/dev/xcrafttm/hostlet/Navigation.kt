@@ -16,6 +16,7 @@ import kotlinx.serialization.Serializable
 @Serializable object CreateRoute
 @Serializable object ConnectorRoute
 @Serializable object SystemRoute
+@Serializable object AppSettingsRoute
 @Serializable data class ServerRoute(val id: Long)
 @Serializable data class ServerSettingsRoute(val id: Long)
 @Serializable data class PropertiesRoute(val id: Long)
@@ -35,9 +36,10 @@ fun HostletNavHost() {
         popExitTransition = { androidx.compose.animation.slideOutHorizontally(spec) { it / 6 } + androidx.compose.animation.fadeOut(fade) },
     ) {
         composable<ServersRoute> {
-            ServersScreen(onCreate = { nav.navigate(CreateRoute) }, onOpen = { nav.navigate(ServerRoute(it)) }, onConnector = { nav.navigate(ConnectorRoute) }, onSystem = { nav.navigate(SystemRoute) })
+            ServersScreen(onCreate = { nav.navigate(CreateRoute) }, onOpen = { nav.navigate(ServerRoute(it)) }, onConnector = { nav.navigate(ConnectorRoute) }, onSystem = { nav.navigate(SystemRoute) }, onAppSettings = { nav.navigate(AppSettingsRoute) })
         }
         composable<SystemRoute> { dev.xcrafttm.hostlet.ui.system.SystemScreen(onBack = { nav.popBackStack() }) }
+        composable<AppSettingsRoute> { dev.xcrafttm.hostlet.ui.settings.AppSettingsScreen(onBack = { nav.popBackStack() }, onSystem = { nav.navigate(SystemRoute) }) }
         composable<ConnectorRoute> { ConnectorScreen(onBack = { nav.popBackStack() }) }
         composable<CreateRoute> {
             CreateServerScreen(

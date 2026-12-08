@@ -15,6 +15,7 @@
     <application
         android:name=".HostletApp"
         android:allowBackup="false"
+        android:localeConfig="@xml/locales_config"
         android:pageSizeCompat="enabled"
         tools:targetApi="36"
         android:icon="@mipmap/ic_launcher"
