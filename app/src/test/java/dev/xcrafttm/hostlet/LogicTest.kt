@@ -171,4 +171,30 @@ class LogicTest {
         assertEquals("minecraft:the_nether", again["Dimension"])
         assertEquals("minecraft:stone", ((dev.xcrafttm.hostlet.servers.Nbt.read(java.io.File(file.path + ".bak"))!!["Inventory"] as List<*>)[0] as Map<*, *>)["id"])
     }
+
+    @Test
+    fun appStartCommands() {
+        val apps = dev.xcrafttm.hostlet.servers.Apps
+        val dir = java.nio.file.Files.createTempDirectory("app").toFile()
+        // An empty folder: the usual entry file.
+        assertEquals("node index.js", apps.presets(apps.NODE, dir).first().command)
+        assertEquals("python main.py", apps.presets(apps.PYTHON, dir).first().command)
+        assertNull(apps.installCommand(apps.NODE, dir))
+        java.io.File(dir, "package.json").writeText("""{"main":"src/bot.js","scripts":{"start":"node src/bot.js","dev":"nodemon src/bot.js"}}""")
+        java.io.File(dir, "src").mkdirs(); java.io.File(dir, "src/bot.js").writeText("")
+        val node = apps.presets(apps.NODE, dir).map { it.command }
+        assertEquals(listOf("npm run start", "node src/bot.js", "npm run dev"), node)
+        assertEquals("package.json", apps.installCommand(apps.NODE, dir)!!.second)
+        java.io.File(dir, "bot.py").writeText(""); java.io.File(dir, "requirements.txt").writeText("discord.py")
+        assertEquals("python bot.py", apps.presets(apps.PYTHON, dir).first().command)
+        assertEquals("pip install -r requirements.txt", apps.installCommand(apps.PYTHON, dir)!!.first)
+
+        assertEquals(mapOf("TOKEN" to "a=b", "PREFIX" to "!"), apps.parseEnv("# secret\nTOKEN=a=b\n\nPREFIX = \"!\"\nbroken"))
+        val server = dev.xcrafttm.hostlet.data.ServerEntity(name = "x", software = apps.PYTHON, version = "", buildName = "", buildUuid = "python", requiredJava = 0, memoryMb = 256, port = 3000, jvmPreset = "None", serverArgs = "python bot.py")
+        val script = apps.script(server, dir)
+        assertTrue(script.endsWith("exec python bot.py"))
+        assertTrue(script.contains("pip install -r requirements.txt && touch .hostlet-deps"))
+        // A command with shell syntax is not handed to exec.
+        assertTrue(apps.script(server.copy(serverArgs = "cd bot && python main.py", appInstall = false), dir) == "cd bot && python main.py")
+    }
 }

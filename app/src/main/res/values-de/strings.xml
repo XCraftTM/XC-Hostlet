@@ -609,4 +609,11 @@
     <string name="app_env">Umgebungsvariablen</string>
     <string name="app_env_help">Pro Zeile ein NAME=wert, z. B. dein Bot-Token. Eine .env-Datei im Projekt funktioniert ebenfalls.</string>
     <string name="app_env_error">Kein NAME=wert: %1$s</string>
+    <string name="tab_startup">Start</string>
+    <string name="app_update_runtime">Laufzeit aktualisieren</string>
+    <string name="app_update_runtime_confirm">Lädt das neueste %1$s erneut herunter und ersetzt das installierte. Deine Projektdateien und installierten Abhängigkeiten bleiben.</string>
+    <string name="app_script_runs">führt aus: %1$s</string>
+    <string name="app_install_again">Beim nächsten Start neu installieren</string>
+    <string name="app_restart_hint">Änderungen gelten ab dem nächsten Start.</string>
+    <string name="app_runtime_note">Wird von allen Apps dieser Art geteilt. „Laufzeit aktualisieren“ im Menü holt die neueste Version.</string>
 </resources>

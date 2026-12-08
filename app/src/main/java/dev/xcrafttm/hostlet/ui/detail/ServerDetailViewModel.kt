@@ -181,6 +181,19 @@ class ServerDetailViewModel @Inject constructor(
         manager.install(id)
     }
 
+    // ---- apps (Node.js, Python)
+    private val dir = java.io.File(context.filesDir, "servers/$id")
+    /** Start commands that fit the project's files as they are now. */
+    fun appPresets() = server.value?.let { dev.xcrafttm.hostlet.servers.Apps.presets(it.software, dir) }.orEmpty()
+    fun saveApp(command: String, env: String) = viewModelScope.launch { dao.get(id)?.let { dao.update(it.copy(serverArgs = command, appEnv = env)) } }
+    fun setAppInstall(on: Boolean) = viewModelScope.launch { dao.get(id)?.let { dao.update(it.copy(appInstall = on)) } }
+    /** The next start installs the dependencies again, whether or not their list changed. */
+    fun forgetDependencies() { java.io.File(dir, dev.xcrafttm.hostlet.servers.Apps.DEPS_MARK).delete() }
+    /** Switches to another runtime (e.g. Node.js LTS to Current) and installs it. */
+    fun setAppRuntime(pkg: String, label: String) = viewModelScope.launch {
+        dao.get(id)?.let { if (it.buildUuid != pkg) { dao.update(it.copy(buildUuid = pkg, buildName = label)); forgetDependencies(); manager.install(id) } }
+    }
+
     /** A backup from the menu; it shows up in the backups tab. */
     fun backupNow() = viewModelScope.launch {
         _working.value = true

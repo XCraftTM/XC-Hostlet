@@ -153,11 +153,15 @@ internal enum class Tab(val icon: ImageVector, val label: Int) {
     Automation(Icons.Rounded.Schedule, R.string.tab_automation),
     Gameplay(Icons.Rounded.SportsEsports, R.string.tab_gameplay),
     Map(Icons.Rounded.Map, R.string.map_title),
+    /** Apps only: start command, dependencies, environment, runtime. */
+    Startup(Icons.Rounded.Tune, R.string.tab_startup),
     ;
 
     companion object {
         /** Tabs the user can put into the bottom bar next to the console: what players touch first, then the technical parts. */
         val pinnable = listOf(Players, Content, Files, Worlds, Map, Gameplay, Network, Automation, Backups)
+        /** What an app (Node.js, Python) has instead: no players, worlds or plugins. */
+        val forApps = listOf(Startup, Files, Backups)
     }
 }
 
@@ -177,9 +181,10 @@ fun ServerDetailScreen(
     val worlds: WorldsViewModel = hiltViewModel()
     val mapOn by worlds.map.collectAsStateWithLifecycle()
     // Areas of a feature that is switched off do not exist.
-    val areas = Tab.pinnable.filter { it != Tab.Map || mapOn }
+    val isApp = server?.software?.let(dev.xcrafttm.hostlet.servers.Apps::isApp) == true
+    val areas = if (isApp) Tab.forApps else Tab.pinnable.filter { it != Tab.Map || mapOn }
     // The bottom bar: Console and the user's choice (app-wide). The rest is in the menu at the top right.
-    val bar = listOf(Tab.Console) + pinned.mapNotNull { n -> areas.firstOrNull { it.name == n } }
+    val bar = listOf(Tab.Console) + if (isApp) areas else pinned.mapNotNull { n -> areas.firstOrNull { it.name == n } }
     val manage = remember { ManageState() }
     var mapFull by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(mapOn) { if (!mapOn && tab == Tab.Map) tab = Tab.Console }
@@ -292,6 +297,7 @@ fun ServerDetailScreen(
                 Tab.Map -> MapTab(s.proxy, state == ServerState.Running, full, phoneLandscape, onFull = { mapFull = !mapFull })
                 Tab.Automation -> AutomationTab(s)
                 Tab.Gameplay -> GameplayTab(s.proxy)
+                Tab.Startup -> StartupTab(vm, s, running)
             }
         }
     }
@@ -910,10 +916,11 @@ private fun ManageItems(
         hidden.forEach { t -> item(stringResource(t.label), t.icon) { onOpen(t) } }
     }
     HorizontalDivider()
-    item(stringResource(R.string.features_title), Icons.Rounded.Extension) { m.features = true }
+    val app = dev.xcrafttm.hostlet.servers.Apps.isApp(s.software)
+    if (!app) item(stringResource(R.string.features_title), Icons.Rounded.Extension) { m.features = true }
     item(stringResource(R.string.server_settings), Icons.Rounded.Tune) { onSettings(s.id) }
-    if (!s.proxy && !pumpkin) item("server.properties", Icons.Rounded.EditNote, enabled = ready) { onProperties(s.id) }
-    item(stringResource(R.string.bar_edit), Icons.Rounded.Edit) { m.editBar = true }
+    if (!s.proxy && !pumpkin && !app) item("server.properties", Icons.Rounded.EditNote, enabled = ready) { onProperties(s.id) }
+    if (!app) item(stringResource(R.string.bar_edit), Icons.Rounded.Edit) { m.editBar = true }
     HorizontalDivider()
     item(stringResource(R.string.rename), Icons.Rounded.Edit) { m.rename = true }
     // These copy or replace the server's files, which must not change meanwhile.
@@ -931,9 +938,11 @@ private fun ManageItems(
     }
     val duplicateTitle = stringResource(R.string.duplicate_title); val duplicateText = stringResource(R.string.duplicate_confirm, s.name)
     item(duplicateTitle, Icons.Rounded.Folder, enabled = idle) { m.confirm = Triple(duplicateTitle, duplicateText) { vm.duplicate(copySuffix, { onBack() }, { m.error = it }) } }
-    if (!pumpkin) item(stringResource(R.string.version_change), Icons.Rounded.Download, enabled = idle) { vm.loadVersions(); m.pickVersion = true }
+    if (app) Unit
+    else if (!pumpkin) item(stringResource(R.string.version_change), Icons.Rounded.Download, enabled = idle) { vm.loadVersions(); m.pickVersion = true }
     else item(stringResource(R.string.pumpkin_version), Icons.Rounded.Download, enabled = idle) { vm.loadPumpkinBuilds(); m.pickPumpkin = true }
-    val reinstallTitle = stringResource(R.string.reinstall); val reinstallText = stringResource(R.string.reinstall_confirm, s.buildName)
+    val reinstallTitle = stringResource(if (app) R.string.app_update_runtime else R.string.reinstall)
+    val reinstallText = if (app) stringResource(R.string.app_update_runtime_confirm, dev.xcrafttm.hostlet.servers.Apps.name(s.software)) else stringResource(R.string.reinstall_confirm, s.buildName)
     item(reinstallTitle, Icons.Rounded.Download, enabled = !running && s.installState != InstallState.Installing) { m.confirm = Triple(reinstallTitle, reinstallText) { vm.reinstall() } }
     if (running) Text(stringResource(R.string.transfer_stop_first), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 220.dp))
     HorizontalDivider()
@@ -1272,5 +1281,74 @@ private fun WorldsTab(proxy: Boolean, vm: WorldsViewModel = hiltViewModel()) {
             confirmButton = { TextButton(enabled = name.isNotBlank() && ui.worlds.none { it.name == name }, onClick = { vm.activate(name); create = false }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { create = false }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+
+// -------------------------------------------------------------------------------------- startup
+
+/** An app's start: its command with suggestions, dependencies, environment and runtime. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun StartupTab(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean) {
+    val apps = dev.xcrafttm.hostlet.servers.Apps
+    val presets = remember(s.id, running) { vm.appPresets() }
+    var command by rememberSaveable(s.id) { mutableStateOf(s.serverArgs) }
+    var env by rememberSaveable(s.id) { mutableStateOf(s.appEnv) }
+    val envError = env.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.firstOrNull { it.indexOf('=') <= 0 || !apps.validEnvName(it.substringBefore('=').trim()) }
+    val changed = command.trim() != s.serverArgs || env.trim() != s.appEnv
+    val mono = androidx.compose.ui.text.font.FontFamily.Monospace
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.app_command), style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = command, onValueChange = { command = it.take(300) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(presets.firstOrNull()?.command.orEmpty(), fontFamily = mono) }, textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = mono),
+                )
+                // What fits the files that are there now: a tap fills the field.
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    presets.forEach { p -> androidx.compose.material3.FilterChip(selected = command.trim() == p.command, onClick = { command = p.command }, label = { Text(p.command, fontFamily = mono) }) }
+                }
+                presets.firstOrNull { it.command == command.trim() && it.note.isNotBlank() }?.let {
+                    Text(stringResource(R.string.app_script_runs, it.note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = mono)
+                }
+            }
+        }
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleable(s.appInstall, role = Role.Switch, onValueChange = { vm.setAppInstall(it) })) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.app_install), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(if (s.software.uppercase() == apps.NODE) R.string.app_install_node else R.string.app_install_python), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = s.appInstall, onCheckedChange = null)
+                }
+                TextButton(enabled = !running, onClick = { vm.forgetDependencies() }) { Text(stringResource(R.string.app_install_again)) }
+            }
+        }
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.app_env), style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = env, onValueChange = { env = it.take(4000) }, minLines = 3, maxLines = 10, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("TOKEN=…", fontFamily = mono) }, isError = envError != null,
+                    supportingText = { Text(envError?.let { stringResource(R.string.app_env_error, it.take(30)) } ?: stringResource(R.string.app_env_help)) },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = mono),
+                )
+            }
+        }
+        if (changed) Button(enabled = envError == null, onClick = { vm.saveApp(command.trim(), env.trim()) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.save)) }
+        if (running) Text(stringResource(R.string.app_restart_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val channels = apps.channels(s.software)
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${apps.name(s.software)} ${s.version}", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.app_runtime_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (channels.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    channels.forEach { c -> androidx.compose.material3.FilterChip(selected = apps.runtimePackage(s) == c.pkg, enabled = !running, onClick = { vm.setAppRuntime(c.pkg, c.label) }, label = { Text(c.label) }) }
+                }
+            }
+        }
     }
 }

@@ -614,4 +614,11 @@
     <string name="app_env">Environment variables</string>
     <string name="app_env_help">One NAME=value per line, e.g. your bot token. A .env file in the project works as well.</string>
     <string name="app_env_error">Not NAME=value: %1$s</string>
+    <string name="tab_startup">Start</string>
+    <string name="app_update_runtime">Update runtime</string>
+    <string name="app_update_runtime_confirm">Downloads the newest %1$s again and replaces the installed one. Your project files and installed dependencies stay.</string>
+    <string name="app_script_runs">runs: %1$s</string>
+    <string name="app_install_again">Install again at the next start</string>
+    <string name="app_restart_hint">Changes apply at the next start.</string>
+    <string name="app_runtime_note">Shared by all apps of this kind. \u201cUpdate runtime\u201d in the menu fetches the newest version.</string>
 </resources>
