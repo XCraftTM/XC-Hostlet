@@ -79,6 +79,21 @@ class WorldsViewModel @Inject constructor(
     var mapPort = 8100; private set
     init { viewModelScope.launch { dao.get(id)?.let { s -> mapSupported = manager.addons.mapSupported(s); mapPort = manager.addons.mapPort(s); _map.value = manager.addons.mapEnabled(s) } } }
 
+    private var offline: dev.xcrafttm.hostlet.web.StaticWeb? = null
+
+    /**
+     * The port of the map as it was last rendered, served by the app itself while the server is
+     * stopped; null when nothing has been rendered yet.
+     */
+    fun offlineMapPort(): Int? {
+        offline?.let { return it.port }
+        val web = java.io.File(root, "bluemap/web")
+        if (!java.io.File(web, "index.html").isFile) return null
+        return runCatching { dev.xcrafttm.hostlet.web.StaticWeb(web).also { offline = it }.port }.getOrNull()
+    }
+
+    override fun onCleared() { offline?.close() }
+
     fun setMap(on: Boolean) = viewModelScope.launch {
         dao.get(id)?.let { manager.addons.setMapEnabled(it, on); _map.value = manager.addons.mapEnabled(it) }
         _ui.update { it.copy(changed = true) }

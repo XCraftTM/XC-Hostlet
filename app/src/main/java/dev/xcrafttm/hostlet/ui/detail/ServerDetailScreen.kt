@@ -908,7 +908,7 @@ private fun ManageItems(
         hidden.forEach { t -> item(stringResource(t.label), t.icon) { onOpen(t) } }
     }
     HorizontalDivider()
-    if (!s.proxy) item(stringResource(R.string.features_title), Icons.Rounded.Extension) { m.features = true }
+    item(stringResource(R.string.features_title), Icons.Rounded.Extension) { m.features = true }
     item(stringResource(R.string.server_settings), Icons.Rounded.Tune) { onSettings(s.id) }
     if (!s.proxy && !pumpkin) item("server.properties", Icons.Rounded.EditNote, enabled = ready) { onProperties(s.id) }
     item(stringResource(R.string.bar_edit), Icons.Rounded.Edit) { m.editBar = true }
@@ -946,6 +946,17 @@ private fun ManageDialogs(m: ManageState, vm: ServerDetailViewModel, worlds: Wor
                 Text(stringResource(R.string.features_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.features_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 NetworkAddons(vm, s, running)
+                if (vm.viaSupported(s)) {
+                    val via by vm.via.collectAsStateWithLifecycle()
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleable(via, role = Role.Switch, onValueChange = { vm.setVia(it) })) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.via_title), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.via_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (via) Text(stringResource(R.string.addon_next_start), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = via, onCheckedChange = null)
+                    }
+                }
                 if (worlds.mapSupported) {
                     val on by worlds.map.collectAsStateWithLifecycle()
                     val ui by worlds.ui.collectAsStateWithLifecycle()
@@ -958,7 +969,7 @@ private fun ManageDialogs(m: ManageState, vm: ServerDetailViewModel, worlds: Wor
                         Switch(checked = on, onCheckedChange = null)
                     }
                 }
-                if (!vm.bedrockSupported(s) && !vm.voiceSupported(s) && !worlds.mapSupported) Text(stringResource(R.string.features_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!vm.bedrockSupported(s) && !vm.voiceSupported(s) && !worlds.mapSupported && !vm.viaSupported(s)) Text(stringResource(R.string.features_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

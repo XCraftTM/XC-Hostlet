@@ -6,7 +6,9 @@ import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.remember
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
@@ -66,20 +68,26 @@ private fun MapView(port: Int, modifier: Modifier) {
 internal fun MapTab(proxy: Boolean, running: Boolean, full: Boolean, landscape: Boolean, onFull: () -> Unit, vm: WorldsViewModel = hiltViewModel()) {
     val on by vm.map.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
+    // Running: BlueMap's own live page. Stopped: what it rendered so far, served by the app.
+    val live = running && !ui.changed
+    val port = if (live) vm.mapPort else remember(running) { vm.offlineMapPort() }
     val hint = when {
         proxy || !vm.mapSupported -> R.string.map_unsupported
         !on -> R.string.map_off
-        ui.changed -> R.string.map_restart
-        !running -> R.string.pregen_start_first
+        port == null -> if (ui.changed && running) R.string.map_restart else R.string.map_first_start
         else -> null
     }
-    if (hint != null) {
-        Text(stringResource(hint), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (hint != null || port == null) {
+        Text(stringResource(hint ?: R.string.map_first_start), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
     // One box in both modes: the page stays loaded when the screen turns or goes full screen.
     Box(Modifier.fillMaxSize()) {
-        MapView(vm.mapPort, Modifier.fillMaxSize())
+        androidx.compose.runtime.key(port) { MapView(port, Modifier.fillMaxSize()) }
+        if (!live) Text(
+            stringResource(R.string.map_offline), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f), MaterialTheme.shapes.small).padding(horizontal = 10.dp, vertical = 4.dp),
+        )
         // Turned sideways the map is full screen anyway; turning back leaves it.
         if (!landscape) FilledTonalIconButton(onClick = onFull, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
             Icon(if (full) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, stringResource(if (full) R.string.map_full_exit else R.string.map_full))

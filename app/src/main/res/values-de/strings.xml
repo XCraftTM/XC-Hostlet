@@ -515,4 +515,8 @@
     <string name="duplicate_speed">%1$s pro Sekunde · noch etwa %2$s</string>
     <string name="page_previous">Vorherige Seite</string>
     <string name="page_next">Nächste Seite</string>
+    <string name="map_first_start">Starte den Server einmal: Die Karte erscheint, sobald die ersten Gebiete gerendert sind. Danach lässt sie sich auch bei gestopptem Server ansehen.</string>
+    <string name="map_offline">Server aus · Stand des letzten Renderns</string>
+    <string name="via_title">Andere Minecraft-Versionen</string>
+    <string name="via_help">Spieler, deren Spiel neuer oder älter als der Server ist, können trotzdem beitreten. Richtet ViaVersion und ViaBackwards ein.</string>
 </resources>

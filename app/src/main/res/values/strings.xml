@@ -520,4 +520,8 @@
     <string name="duplicate_speed">%1$s per second · about %2$s left</string>
     <string name="page_previous">Previous page</string>
     <string name="page_next">Next page</string>
+    <string name="map_first_start">Start the server once: the map appears as soon as the first areas are rendered. After that it can be viewed while the server is stopped, too.</string>
+    <string name="map_offline">Server stopped · as last rendered</string>
+    <string name="via_title">Other Minecraft versions</string>
+    <string name="via_help">Players whose game is newer or older than the server can join anyway. Sets up ViaVersion and ViaBackwards.</string>
 </resources>

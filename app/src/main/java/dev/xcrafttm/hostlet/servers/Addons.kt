@@ -186,6 +186,11 @@ class Addons @Inject constructor(
     }
 
     /** What the gateway has to forward for [server]. */
+    /** Players with other Minecraft versions may join (ViaVersion + ViaBackwards): plugin servers and Velocity. */
+    fun viaSupported(server: ServerEntity) = Platform.of(server.software).let { it == Platform.Bukkit || it == Platform.Velocity }
+    fun viaEnabled(server: ServerEntity) = prefs.getBoolean("via-${server.id}", false) && viaSupported(server)
+    fun setViaEnabled(server: ServerEntity, on: Boolean) = prefs.edit().putBoolean("via-${server.id}", on).apply()
+
     fun forwards(server: ServerEntity): Map<String, Int> = buildMap {
         if (server.bedrock && bedrockSupported(server)) put(Gateway.BEDROCK, bedrockPort(server))
         if (server.voiceChat && voiceSupported(server)) put(Gateway.VOICE, voicePort(server))
@@ -244,6 +249,16 @@ class Addons @Inject constructor(
                 if (!core.isFile) { core.parentFile?.mkdirs(); core.writeText(BLUEMAP_CORE) }
                 configureMap(server, dir)
             }
+        }
+
+        // --- Other Minecraft versions
+        val via = viaEnabled(server)
+        manage("via-jar-${server.id}", folder, VIA_FILES, via)
+        if (via) {
+            folder.mkdirs()
+            // Newer clients need ViaVersion, older ones ViaBackwards on top of it. They need no setup.
+            runCatching { modrinthLatest("viaversion", server, platform, folder, "viaversion") }
+            runCatching { modrinthLatest("viabackwards", server, platform, folder, "viabackwards") }
         }
 
         // --- Voice chat
@@ -320,7 +335,7 @@ class Addons @Inject constructor(
 
     private suspend fun modrinthLatest(project: String, server: ServerEntity, platform: Platform, folder: File, namePart: String) {
         if (folder.listFiles().orEmpty().any { it.name.lowercase().contains(namePart) && it.name.endsWith(".jar") }) return
-        val loaders = if (platform == Platform.Bukkit) Software.pluginLoaders(server.software) else Software.modLoaders(server.software)
+        val loaders = if (platform == Platform.Bukkit || platform == Platform.Velocity) Software.pluginLoaders(server.software) else Software.modLoaders(server.software)
         val version = Modrinth.preferred(modrinth.versions(project, loaders, server.version), loaders) ?: return
         val file = version.files.firstOrNull { it.primary } ?: version.files.firstOrNull() ?: return
         modrinth.download(file, folder)
@@ -374,6 +389,7 @@ class Addons @Inject constructor(
         val GEYSER_FILES = Regex("^(geyser|floodgate)")
         val VOICE_FILES = Regex("voicechat")
         val MAP_FILES = Regex("bluemap")
+        val VIA_FILES = Regex("^via(version|backwards)")
 
         /** BlueMap's `core.conf` as it writes it itself (5.x), with the download accepted and one render thread. */
         const val BLUEMAP_CORE = """# Written by XC Hostlet when the world map was switched on in the app. Switching it on

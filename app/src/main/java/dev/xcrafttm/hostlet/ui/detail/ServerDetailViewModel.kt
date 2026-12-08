@@ -83,6 +83,12 @@ class ServerDetailViewModel @Inject constructor(
     fun voiceSupported(s: dev.xcrafttm.hostlet.data.ServerEntity) = manager.addons.voiceSupported(s)
     fun bedrockBuiltIn(s: dev.xcrafttm.hostlet.data.ServerEntity) = manager.addons.bedrockBuiltIn(s)
     fun bedrockPort(s: dev.xcrafttm.hostlet.data.ServerEntity) = manager.addons.bedrockPort(s)
+    fun viaSupported(s: dev.xcrafttm.hostlet.data.ServerEntity) = manager.addons.viaSupported(s)
+    private val _via = MutableStateFlow(false)
+    /** Whether players with other Minecraft versions may join (ViaVersion managed by the app). */
+    val via: StateFlow<Boolean> = _via
+    init { viewModelScope.launch { dao.get(id)?.let { _via.value = manager.addons.viaEnabled(it) } } }
+    fun setVia(on: Boolean) = viewModelScope.launch { dao.get(id)?.let { manager.addons.setViaEnabled(it, on); _via.value = manager.addons.viaEnabled(it) } }
     fun setBedrock(on: Boolean) = viewModelScope.launch { dao.get(id)?.let { dao.update(it.copy(bedrock = on)) } }
     fun setVoiceChat(on: Boolean) = viewModelScope.launch { dao.get(id)?.let { dao.update(it.copy(voiceChat = on)) } }
 
