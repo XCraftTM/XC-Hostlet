@@ -341,7 +341,12 @@ Concept:
 - **Catalog**: `SoftwareCatalog` keeps mcjars' software list in files and prefetches icons; the image
   loader's disk cache lives in files (not purgeable cache).
 
-NOT device-tested (phone unreachable when it was built): the whole apps path — in particular whether
-Node.js/Python start through the exec layer on Android 17 — the new wizard, the start tab, the catalog.
-Unit tests cover start command detection and env parsing; `PackagesTest` (HOSTLET_NET_TESTS=1) installs
-Python from the real repository on the build machine.
+Device-tested on the S25 Ultra (Android 17), 2026-12-08: Node.js app (npm install with a dependency,
+`node index.js` and `npm run start`, child processes, HTTPS, environment variable, ^C stop without
+leftover processes) and Python app (pip install -r requirements.txt incl. an Android wheel, HTTPS via
+requests, child process, ^C stop); wizard flows for Node.js, Python and Pumpkin; start tab.
+Found and fixed on the device: endless loop in the /proc/self/exe override (libc's readlink is
+readlinkat), npm is its own package, the packages' shell path (Android refuses realpath on links to
+system programs), absolute package links pointed into the temp folder (now relative, marker `.complete2`).
+Not yet tested: ZIP import in the wizard, game step values arriving in server.properties, features
+chosen in the wizard, Node.js "Current", packages that need native builds.
