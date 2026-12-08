@@ -392,17 +392,17 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
         }
         var history by remember { mutableStateOf(false) }
         OutlinedTextField(
-            value = cmd, onValueChange = { cmd = it }, enabled = running, singleLine = true,
-            placeholder = { Text(stringResource(R.string.command_hint)) },
+            value = cmd, onValueChange = { cmd = it }, enabled = (running || dev.xcrafttm.hostlet.servers.Apps.isApp(s.software)), singleLine = true,
+            placeholder = { Text(stringResource(if (!running && dev.xcrafttm.hostlet.servers.Apps.isApp(s.software)) R.string.command_hint_app else R.string.command_hint)) },
             leadingIcon = if (recent.isEmpty()) null else {
                 {
-                    IconButton(onClick = { history = true }, enabled = running) { Icon(Icons.Rounded.History, stringResource(R.string.console_history)) }
+                    IconButton(onClick = { history = true }, enabled = (running || dev.xcrafttm.hostlet.servers.Apps.isApp(s.software))) { Icon(Icons.Rounded.History, stringResource(R.string.console_history)) }
                     DropdownMenu(expanded = history, onDismissRequest = { history = false }) {
                         recent.take(12).forEach { c -> DropdownMenuItem(text = { Text(c, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Monospace) }, onClick = { history = false; put(c) }) }
                     }
                 }
             },
-            trailingIcon = { FilledIconButton(onClick = submit, enabled = running && cmd.text.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.send)) } },
+            trailingIcon = { FilledIconButton(onClick = submit, enabled = (running || dev.xcrafttm.hostlet.servers.Apps.isApp(s.software)) && cmd.text.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.send)) } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { submit() }),
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -469,7 +469,7 @@ private fun FullscreenConsole(vm: ServerDetailViewModel, state: ServerState, s: 
                 var cmd by remember { mutableStateOf("") }
                 val submit = { if (cmd.isNotBlank()) { vm.send(cmd.trim()); cmd = ""; sent++ } }
                 androidx.compose.foundation.text.BasicTextField(
-                    value = cmd, onValueChange = { cmd = it }, enabled = running, singleLine = true,
+                    value = cmd, onValueChange = { cmd = it }, enabled = (running || dev.xcrafttm.hostlet.servers.Apps.isApp(s.software)), singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = FontFamily.Monospace),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -478,12 +478,12 @@ private fun FullscreenConsole(vm: ServerDetailViewModel, state: ServerState, s: 
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).padding(horizontal = 14.dp),
                     decorationBox = { field ->
                         Box(contentAlignment = Alignment.CenterStart) {
-                            if (cmd.isEmpty()) Text(stringResource(R.string.command_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            if (cmd.isEmpty()) Text(stringResource(if (!running && dev.xcrafttm.hostlet.servers.Apps.isApp(s.software)) R.string.command_hint_app else R.string.command_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             field()
                         }
                     },
                 )
-                IconButton(onClick = submit, enabled = running && cmd.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.send)) }
+                IconButton(onClick = submit, enabled = (running || dev.xcrafttm.hostlet.servers.Apps.isApp(s.software)) && cmd.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.send)) }
                 if (ready) {
                     if (running) {
                         IconButton(onClick = vm::restart, enabled = state == ServerState.Running) { Icon(Icons.Rounded.RestartAlt, stringResource(R.string.restart)) }

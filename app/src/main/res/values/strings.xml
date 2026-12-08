@@ -625,4 +625,5 @@
     <string name="pumpkin_build_help">Release is the tested version. Nightly and Canary are built from the newest code: more features, but things may break. It can be changed later in the menu; \u201cReinstall\u201d fetches a newer nightly.</string>
     <string name="auto_update">Update automatically</string>
     <string name="auto_update_help">Before every start the newest build for this Minecraft version is fetched (fixes and patches). The Minecraft version itself stays.</string>
+    <string name="command_hint_app">Run a command, e.g. npm install …</string>
 </resources>

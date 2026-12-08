@@ -95,14 +95,21 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
      * Starts a program that is no Minecraft server (an app): [command] with [environment] in
      * [directory]. There is no line that tells such a program is up; it counts as running at once.
      */
-    fun startCommand(command: List<String>, directory: File, environment: Map<String, String>, label: String) {
+    fun startCommand(
+        command: List<String>, directory: File, environment: Map<String, String>, label: String,
+        /** A command run by hand (e.g. `npm install`): however it ends, that is not a crash. */
+        oneOff: Boolean = false,
+    ) {
         check(process == null) { "already running" }
+        this.oneOff = oneOff
         _state.value = ServerState.Starting
         append("> $label")
         run(directory, null) {
             ProcessBuilder(command).directory(directory).redirectErrorStream(true).apply { environment().putAll(environment) }
         }
     }
+
+    @Volatile private var oneOff = false
 
     private fun run(directory: File, done: Regex?, builder: () -> ProcessBuilder) {
         val p = try {
@@ -134,7 +141,9 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
             append("> process exited with code $code")
             process = null
             startedAt = 0L
-            _state.update { if (it == ServerState.Stopping) ServerState.Stopped else if (code == 0) ServerState.Stopped else ServerState.Crashed }
+            val byHand = oneOff
+            oneOff = false
+            _state.update { if (it == ServerState.Stopping || byHand) ServerState.Stopped else if (code == 0) ServerState.Stopped else ServerState.Crashed }
         }
     }
 

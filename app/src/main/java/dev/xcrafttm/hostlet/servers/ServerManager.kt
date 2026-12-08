@@ -466,7 +466,22 @@ class ServerManager @Inject constructor(
         start(id)
     }
 
-    suspend fun send(id: Long, command: String) = process(id).send(command)
+    suspend fun send(id: Long, command: String) {
+        if (isRunning(id)) return process(id).send(command)
+        // A stopped app's console is a command line: npm, pip, node, python with the app's environment.
+        val server = dao.get(id) ?: return
+        if (Apps.isApp(server.software) && server.installState == InstallState.Ready && command.trim() != ServerProcess.CTRL_C) runOnce(server, command.trim())
+    }
+
+    /** Runs one command in an app's folder, with its runtime and environment, and shows it in the console. */
+    private suspend fun runOnce(server: ServerEntity, command: String) {
+        val dir = server.directory(context)
+        val process = process(server.id)
+        runCatching {
+            val runtime = packaged.ensure(Apps.runtimePackage(server), Apps.extras(server.software), needs = Apps.needs(server.software))
+            process.startCommand(listOf("/system/bin/sh", "-c", command), dir, Apps.environment(context, server, runtime, dir), "$ $command", oneOff = true)
+        }.onFailure { process.note("could not run: ${it.message ?: it}") }
+    }
 
     /** Stops the server and deletes it with all its files. */
     suspend fun delete(id: Long) {

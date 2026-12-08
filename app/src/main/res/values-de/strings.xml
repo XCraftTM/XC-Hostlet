@@ -620,4 +620,5 @@
     <string name="pumpkin_build_help">Release ist die getestete Version. Nightly und Canary werden aus dem neuesten Code gebaut: mehr Funktionen, aber es kann etwas kaputt sein. Lässt sich später im Menü ändern; „Neu installieren“ holt eine neuere Nightly.</string>
     <string name="auto_update">Automatisch aktualisieren</string>
     <string name="auto_update_help">Vor jedem Start wird der neueste Build für diese Minecraft-Version geholt (Fehlerbehebungen und Patches). Die Minecraft-Version selbst bleibt.</string>
+    <string name="command_hint_app">Befehl ausführen, z. B. npm install …</string>
 </resources>
