@@ -146,4 +146,29 @@ class LogicTest {
         assertEquals(Platform.Fabric, Platform.of("FABRIC"))
         assertEquals(Platform.Other, Platform.of("VANILLA"))
     }
+
+    @Test
+    fun playerSavesSurviveAnEdit() {
+        val file = java.io.File.createTempFile("player", ".dat")
+        val data = mapOf<String, Any?>(
+            "Health" to 7.5f, "foodLevel" to 12, "playerGameType" to 0, "Dimension" to "minecraft:the_nether",
+            "Pos" to listOf(1.5, 64.0, -3.25), "UUID" to intArrayOf(1, 2, 3, 4), "OnGround" to 1.toByte(), "Score" to 9L,
+            "Inventory" to listOf(mapOf("Slot" to 0.toByte(), "id" to "minecraft:stone", "count" to 64)),
+            "EnderItems" to emptyList<Any?>(),
+        )
+        dev.xcrafttm.hostlet.servers.Nbt.write(file, data)
+        @Suppress("UNCHECKED_CAST")
+        val back = dev.xcrafttm.hostlet.servers.Nbt.read(file)!! as MutableMap<String, Any?>
+        assertEquals(7.5f, back["Health"]); assertEquals(12, back["foodLevel"]); assertEquals(9L, back["Score"])
+        assertEquals(listOf(1.5, 64.0, -3.25), back["Pos"])
+        assertTrue((back["UUID"] as IntArray).contentEquals(intArrayOf(1, 2, 3, 4)))
+        assertEquals(1.toByte(), back["OnGround"])
+        // The same edits the player page makes while the server is stopped.
+        back["playerGameType"] = 1; back["Health"] = 20f; back["Inventory"] = emptyList<Any?>()
+        dev.xcrafttm.hostlet.servers.Nbt.write(file, back)
+        val again = dev.xcrafttm.hostlet.servers.Nbt.read(file)!!
+        assertEquals(1, again["playerGameType"]); assertEquals(20f, again["Health"]); assertEquals(emptyList<Any?>(), again["Inventory"])
+        assertEquals("minecraft:the_nether", again["Dimension"])
+        assertEquals("minecraft:stone", ((dev.xcrafttm.hostlet.servers.Nbt.read(java.io.File(file.path + ".bak"))!!["Inventory"] as List<*>)[0] as Map<*, *>)["id"])
+    }
 }

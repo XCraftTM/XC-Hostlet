@@ -223,6 +223,15 @@ class Addons @Inject constructor(
             if (advertised.isNotEmpty()) flags += "-DgeyserAdvertiseAddresses=${advertised.joinToString(",")}"
         }
 
+        // --- Helper plugin: live player data and actions for the players tab (Paper-like servers)
+        if (platform == Platform.Bukkit) runCatching {
+            val jar = File(folder, Bridge.JAR)
+            val packaged = context.assets.open("helper/${Bridge.JAR}").use { it.readBytes() }
+            if (!File(folder, Bridge.JAR + ".disabled").exists() && (!jar.isFile || jar.length() != packaged.size.toLong())) { folder.mkdirs(); jar.writeBytes(packaged) }
+            // A socket left behind by a killed server would look like a running helper.
+            File(dir, Bridge.SOCKET).delete()
+        }
+
         // --- World map
         val map = mapEnabled(server)
         manage("map-jar-${server.id}", folder, MAP_FILES, map)

@@ -62,7 +62,7 @@ private enum class PlayerFilter(val label: Int) {
 
 /** A player's face from their skin (Java names only; others get a neutral tile). */
 @Composable
-private fun Head(name: String, online: Boolean, size: Int) {
+internal fun PlayerHead(name: String, online: Boolean, size: Int) {
     Box {
         val shape = RoundedCornerShape((size / 5).dp)
         Box(Modifier.size(size.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
@@ -72,7 +72,7 @@ private fun Head(name: String, online: Boolean, size: Int) {
 }
 
 @Composable
-private fun tags(p: Player): String = listOfNotNull(
+internal fun playerTags(p: Player): String = listOfNotNull(
     stringResource(if (p.online) R.string.players_online else R.string.players_offline),
     if (p.op) stringResource(R.string.players_op) else null,
     if (p.whitelisted) stringResource(R.string.players_whitelisted) else null,
@@ -122,16 +122,17 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
                     FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text("${stringResource(f.label)} $count") })
                 }
             }
+            if (ui.running && ui.tps != null) Text(stringResource(R.string.players_tps, ui.tps!!, ui.mspt ?: 0.0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             if (!ui.running) Text(stringResource(R.string.players_stopped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             if (shown.isEmpty()) Text(stringResource(R.string.players_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
                 items(shown, key = { it.name }) { p ->
                     Row(Modifier.fillMaxWidth().clickable { selected = p.name }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Head(p.name, p.online, 38)
+                        PlayerHead(p.name, p.online, 38)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(tags(p), style = MaterialTheme.typography.bodySmall, color = if (p.banned) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(playerTags(p), style = MaterialTheme.typography.bodySmall, color = if (p.banned) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -141,70 +142,7 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
         FloatingActionButton(onClick = { add = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Icon(Icons.Rounded.Add, stringResource(R.string.players_add)) }
     }
 
-    val player = ui.players.firstOrNull { it.name == selected }
-    if (player != null) {
-        var details by remember(player.name) { mutableStateOf<PlayersViewModel.Details?>(null) }
-        LaunchedEffect(player.name, player.online) { details = vm.details(player.name) }
-        var text by remember(player.name) { mutableStateOf("") }
-        ModalBottomSheet(onDismissRequest = { selected = null }) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Head(player.name, player.online, 56)
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(player.name, style = MaterialTheme.typography.titleLarge)
-                        Text(tags(player), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                details?.let { d ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        @Composable
-                        fun tile(label: String, value: String) = Column(
-                            Modifier.weight(1f).background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.medium).padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(value, style = MaterialTheme.typography.titleSmall)
-                        }
-                        d.health?.let { tile(stringResource(R.string.players_health), "%.0f / 20".format(it)) }
-                        d.food?.let { tile(stringResource(R.string.players_food), "$it / 20") }
-                        d.level?.let { tile(stringResource(R.string.players_level), "$it") }
-                        d.gamemode?.let { tile(stringResource(R.string.players_mode), stringResource(listOf(R.string.gamemode_survival, R.string.gamemode_creative, R.string.gamemode_adventure, R.string.gamemode_spectator).getOrElse(it) { R.string.gamemode_survival })) }
-                    }
-                    d.position?.let { (x, y, z) ->
-                        Text(
-                            stringResource(R.string.players_position, x, y, z, d.dimension ?: "overworld") + (d.items?.let { " · " + stringResource(R.string.players_items, it) } ?: ""),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (!player.online) Text(stringResource(R.string.players_saved_state), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                }
-                if (!ui.running) Text(stringResource(R.string.players_stopped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                val run = { c: String -> vm.command(c) }
-                if (player.online) {
-                    Text(stringResource(R.string.players_mode), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("survival" to R.string.gamemode_survival, "creative" to R.string.gamemode_creative, "adventure" to R.string.gamemode_adventure, "spectator" to R.string.gamemode_spectator).forEachIndexed { i, (mode, label) ->
-                            FilterChip(selected = details?.gamemode == i, enabled = ui.running, onClick = { run("gamemode $mode ${player.name}") }, label = { Text(stringResource(label)) })
-                        }
-                    }
-                    // One field serves the private message and the reason of a kick or ban.
-                    OutlinedTextField(value = text, onValueChange = { text = it.take(120) }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.players_text_hint)) })
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(enabled = ui.running && text.isNotBlank(), onClick = { run("tell ${player.name} ${text.trim()}"); text = "" }) { Text(stringResource(R.string.players_message)) }
-                        OutlinedButton(enabled = ui.running, onClick = { run("kick ${player.name} ${text.trim()}".trim()); selected = null }) { Text(stringResource(R.string.players_kick)) }
-                    }
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = ui.running, onClick = { run(if (player.op) "deop ${player.name}" else "op ${player.name}") }) { Text(stringResource(if (player.op) R.string.players_deop else R.string.players_make_op)) }
-                    OutlinedButton(enabled = ui.running, onClick = { run(if (player.whitelisted) "whitelist remove ${player.name}" else "whitelist add ${player.name}") }) { Text(stringResource(if (player.whitelisted) R.string.players_unwhitelist else R.string.players_whitelist)) }
-                    OutlinedButton(enabled = ui.running, onClick = { run(if (player.banned) "pardon ${player.name}" else "ban ${player.name} ${text.trim()}".trim()); selected = null }) {
-                        Text(stringResource(if (player.banned) R.string.players_pardon else R.string.players_ban), color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        }
-    }
+    ui.players.firstOrNull { it.name == selected }?.let { PlayerPage(it, ui, vm) { selected = null } }
     if (add) {
         var name by remember { mutableStateOf("") }
         AlertDialog(
@@ -212,14 +150,13 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
             title = { Text(stringResource(R.string.players_add)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!ui.running) Text(stringResource(R.string.players_stopped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     OutlinedTextField(name, { name = it.trim().take(17) }, singleLine = true, label = { Text(stringResource(R.string.players_name)) })
                 }
             },
             confirmButton = {
                 Row {
-                    TextButton(enabled = ui.running && PlayersViewModel.validName(name), onClick = { vm.command("whitelist add $name"); add = false }) { Text(stringResource(R.string.players_whitelist)) }
-                    TextButton(enabled = ui.running && PlayersViewModel.validName(name), onClick = { vm.command("op $name"); add = false }) { Text(stringResource(R.string.players_make_op)) }
+                    TextButton(enabled = PlayersViewModel.validName(name), onClick = { vm.setWhitelisted(name, true); add = false }) { Text(stringResource(R.string.players_whitelist)) }
+                    TextButton(enabled = PlayersViewModel.validName(name), onClick = { vm.setOp(name, true); add = false }) { Text(stringResource(R.string.players_make_op)) }
                 }
             },
             dismissButton = { TextButton(onClick = { add = false }) { Text(stringResource(R.string.cancel)) } },
