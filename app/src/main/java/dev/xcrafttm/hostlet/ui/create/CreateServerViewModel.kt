@@ -60,6 +60,8 @@ data class Settings(
     /** Give the server a public address right away. */
     val share: Boolean = false,
     val autoRestart: Boolean = true,
+    /** Fetch the newest build for the Minecraft version before every start. */
+    val autoUpdate: Boolean = false,
     /** Minutes without players until the server sleeps; 0 = never. */
     val sleepMinutes: Int = 0,
     val notifyJoins: Boolean = false,
@@ -500,6 +502,8 @@ class CreateServerViewModel @Inject constructor(
                 bedrock = s.settings.bedrock && bedrockOffered,
                 voiceChat = s.settings.voiceChat && voiceOffered,
                 autoRestart = s.settings.autoRestart,
+                // A modpack names the loader build it was made for; that one stays.
+                autoUpdate = s.settings.autoUpdate && s.pack == null,
                 sleepMinutes = if (s.proxy) 0 else s.settings.sleepMinutes,
                 notifyJoins = !s.proxy && s.settings.notifyJoins,
             ),

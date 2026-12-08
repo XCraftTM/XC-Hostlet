@@ -623,4 +623,6 @@
     <string name="app_runtime_note">Shared by all apps of this kind. \u201cUpdate runtime\u201d in the menu fetches the newest version.</string>
     <string name="pumpkin_build">Pumpkin version</string>
     <string name="pumpkin_build_help">Release is the tested version. Nightly and Canary are built from the newest code: more features, but things may break. It can be changed later in the menu; \u201cReinstall\u201d fetches a newer nightly.</string>
+    <string name="auto_update">Update automatically</string>
+    <string name="auto_update_help">Before every start the newest build for this Minecraft version is fetched (fixes and patches). The Minecraft version itself stays.</string>
 </resources>

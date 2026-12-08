@@ -350,3 +350,9 @@ readlinkat), npm is its own package, the packages' shell path (Android refuses r
 system programs), absolute package links pointed into the temp folder (now relative, marker `.complete2`).
 Not yet tested: ZIP import in the wizard, game step values arriving in server.properties, features
 chosen in the wizard, Node.js "Current", packages that need native builds.
+- Pumpkin: `nightly` / `canary` can be chosen in the wizard (tested: nightly downloads and starts).
+- Auto-updater (`ServerEntity.autoUpdate`, DB 11): before every start the newest non-experimental
+  mcjars build for the server's Minecraft version is installed (`ServerManager.updateBuild`); switch in
+  the server settings and the wizard; not for modpacks, Pumpkin, apps. Tested on the Paper test server
+  (it re-patched after the switch was turned on).
+- Node.js versions: the package repository only carries Node.js 24 (LTS) and 26 (Current), Python 3.14.

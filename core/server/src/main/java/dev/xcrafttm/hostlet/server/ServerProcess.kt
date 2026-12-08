@@ -201,6 +201,9 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
         p.destroyForcibly()
     }
 
+    /** A line of the app's own in the console (e.g. what it did before the start). */
+    fun note(line: String) = append("> $line")
+
     private fun append(line: String) {
         _console.update { (it + line).takeLast(MAX_LINES) }
         _lines.tryEmit(line)

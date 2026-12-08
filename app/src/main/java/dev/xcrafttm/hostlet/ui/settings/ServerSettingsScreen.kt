@@ -133,6 +133,10 @@ fun ServerSettingsScreen(onBack: () -> Unit, vm: ServerSettingsViewModel = hiltV
                 label = { Text(stringResource(R.string.stop_command)) }, modifier = Modifier.fillMaxWidth(),
             )
             SwitchRow(stringResource(R.string.auto_restart), null, f.autoRestart) { v -> vm.update { it.copy(autoRestart = v) } }
+            // Servers whose software comes from mcjars (not Pumpkin, not apps).
+            if (f.original?.let { !dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(it.software) && !dev.xcrafttm.hostlet.servers.Apps.isApp(it.software) } == true) {
+                SwitchRow(stringResource(R.string.auto_update), stringResource(R.string.auto_update_help), f.autoUpdate) { v -> vm.update { it.copy(autoUpdate = v) } }
+            }
             if (f.original?.proxy == false) {
                 SwitchRow(stringResource(R.string.eula_accept), stringResource(R.string.eula_help), f.eula) { v -> vm.update { it.copy(eula = v) } }
             }

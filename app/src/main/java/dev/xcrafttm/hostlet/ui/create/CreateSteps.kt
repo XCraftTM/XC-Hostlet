@@ -165,7 +165,10 @@ internal fun BasicsStep(ui: CreateUi, maxMemoryMb: Int, availableMb: Int, device
             ) { v -> update { it.copy(pumpkinBuild = v) } }
             Text(stringResource(R.string.pumpkin_build_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Group { Toggle(stringResource(R.string.auto_restart), stringResource(R.string.auto_restart_help), s.autoRestart) { v -> update { it.copy(autoRestart = v) } } }
+        Group {
+            Toggle(stringResource(R.string.auto_restart), stringResource(R.string.auto_restart_help), s.autoRestart) { v -> update { it.copy(autoRestart = v) } }
+            if (!ui.app && !ui.pumpkin && ui.pack == null) Toggle(stringResource(R.string.auto_update), stringResource(R.string.auto_update_help), s.autoUpdate) { v -> update { it.copy(autoUpdate = v) } }
+        }
         // Java servers only: how the program itself is started.
         if (!ui.app && !ui.pumpkin) {
             TextButton(onClick = { advanced = !advanced }) {

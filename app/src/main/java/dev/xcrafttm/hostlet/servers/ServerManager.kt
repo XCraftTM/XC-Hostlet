@@ -332,6 +332,34 @@ class ServerManager @Inject constructor(
         if (proxyId == null) withContext(Dispatchers.IO) { Connector.detachBackend(server.directory(context)) }
     }
 
+    /**
+     * The auto-updater: installs the newest build for the server's Minecraft version when there
+     * is one (like a panel egg that fetches the latest build at every start). The Minecraft
+     * version itself never changes this way. Without a connection, or when anything fails, the
+     * server starts with what it has.
+     */
+    private suspend fun updateBuild(server: ServerEntity, dir: File, process: ServerProcess): ServerEntity {
+        val builds = kotlinx.coroutines.withTimeoutOrNull(15_000) { runCatching { mcJars.builds(server.software, server.version) }.getOrNull() } ?: return server
+        val newest = builds.firstOrNull { !it.experimental } ?: builds.firstOrNull() ?: return server
+        if (newest.uuid == server.buildUuid) return server
+        // Only forward: the list is newest first, so a build below the current one is older.
+        val current = builds.indexOfFirst { it.uuid == server.buildUuid }
+        if (current >= 0 && current < builds.indexOf(newest)) return server
+        process.note("updating ${server.software.lowercase()} ${server.version}: build ${server.buildName} -> ${newest.name}")
+        return runCatching {
+            installer.install(newest, dir, object : BuildInstaller.Progress {
+                override fun onStep(message: String) = Unit
+                override fun onSteps(done: Int, total: Int) = Unit
+            })
+            val updated = (dao.get(server.id) ?: server).copy(buildName = newest.name, buildUuid = newest.uuid, requiredJava = newest.java ?: server.requiredJava)
+            dao.update(updated)
+            updated
+        }.getOrElse { e ->
+            process.note("update failed (${e.message ?: e}); starting build ${server.buildName}")
+            server
+        }
+    }
+
     /** Refuses to start when the running servers and this one would need more memory than the device can spare. */
     private suspend fun checkMemory(server: ServerEntity) {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
@@ -374,8 +402,9 @@ class ServerManager @Inject constructor(
                 process.startNative(binary, dir, emptyList(), Pumpkin.DONE, loader = Pumpkin.LOADER)
                 return
             }
-            val runtime = runtimes.ensure(runtimes.majorFor(server.requiredJava))
             val dir = server.directory(context)
+            val server = if (server.autoUpdate) updateBuild(server, dir, process) else server
+            val runtime = runtimes.ensure(runtimes.majorFor(server.requiredJava))
             withContext(Dispatchers.IO) { configure(server, dir) }
             val connected = connect(server, dir)
             val jar = ServerProcess.pickJar(dir) ?: error("no server jar in the server folder")

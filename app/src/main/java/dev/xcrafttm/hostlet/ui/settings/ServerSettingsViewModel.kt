@@ -31,6 +31,7 @@ data class SettingsForm(
     val serverArgs: String = "",
     val stopCommand: String = ServerProcess.DEFAULT_STOP,
     val autoRestart: Boolean = true,
+    val autoUpdate: Boolean = false,
     val eula: Boolean = false,
     val portTaken: Boolean = false,
     val saved: Boolean = false,
@@ -43,7 +44,7 @@ data class SettingsForm(
     fun apply(s: ServerEntity) = s.copy(
         name = name.trim(), memoryMb = memoryMb, port = portValue ?: s.port, jvmPreset = preset.name,
         customJvmFlags = customFlags.trim(), serverArgs = serverArgs.trim(),
-        stopCommand = stopCommand.ifBlank { ServerProcess.DEFAULT_STOP }, autoRestart = autoRestart,
+        stopCommand = stopCommand.ifBlank { ServerProcess.DEFAULT_STOP }, autoRestart = autoRestart, autoUpdate = autoUpdate,
         eulaAccepted = eula,
     )
 }
@@ -74,7 +75,7 @@ class ServerSettingsViewModel @Inject constructor(
                 original = s, name = s.name, memoryMb = s.memoryMb, port = s.port.toString(),
                 preset = runCatching { JvmFlagPreset.valueOf(s.jvmPreset) }.getOrDefault(JvmFlagPreset.Aikar),
                 customFlags = s.customJvmFlags, serverArgs = s.serverArgs, stopCommand = s.stopCommand,
-                autoRestart = s.autoRestart, eula = s.eulaAccepted,
+                autoRestart = s.autoRestart, autoUpdate = s.autoUpdate, eula = s.eulaAccepted,
             )
         }
     }

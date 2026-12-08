@@ -57,6 +57,8 @@ data class ServerEntity(
     @ColumnInfo(defaultValue = "") val appEnv: String = "",
     /** Apps: install the project's dependencies before the start when they changed. */
     @ColumnInfo(defaultValue = "1") val appInstall: Boolean = true,
+    /** Before every start, switch to the newest build for the server's Minecraft version. */
+    @ColumnInfo(defaultValue = "0") val autoUpdate: Boolean = false,
     /** Place in the server list (ties: older first). */
     @ColumnInfo(defaultValue = "0") val position: Int = 0,
     val installState: InstallState = InstallState.Installing,
@@ -111,9 +113,9 @@ interface ServerDao {
 
 @Database(
     entities = [ServerEntity::class, ScheduleEntity::class],
-    version = 10,
+    version = 11,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11)],
 )
 abstract class HostletDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
