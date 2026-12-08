@@ -26,7 +26,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class Step { Software, Modpack, Version, Build, Settings }
+/**
+ * The wizard's steps. Which of them a server passes depends on what is created, see [CreateUi.flow];
+ * [Build] is a side step for choosing another build than the newest.
+ */
+enum class Step { Software, Modpack, Version, Build, App, Basics, Game, Features, Review }
 
 /** A modpack picked in the wizard: its file is downloaded, the server software follows from it. */
 data class PickedPack(val title: String, val file: java.io.File)
@@ -50,6 +54,35 @@ data class Settings(
     /** Extras the app sets up at the first start. */
     val bedrock: Boolean = false,
     val voiceChat: Boolean = false,
+    /** Other Minecraft versions may join (ViaVersion). */
+    val via: Boolean = false,
+    val map: Boolean = false,
+    /** Give the server a public address right away. */
+    val share: Boolean = false,
+    val autoRestart: Boolean = true,
+    /** Minutes without players until the server sleeps; 0 = never. */
+    val sleepMinutes: Int = 0,
+    val notifyJoins: Boolean = false,
+    // --- the game (written to server.properties before the first start)
+    val gamemode: String = "survival",
+    val difficulty: String = "easy",
+    val maxPlayers: String = "10",
+    val motd: String = "",
+    val onlineMode: Boolean = true,
+    val whitelist: Boolean = false,
+    val pvp: Boolean = true,
+    val hardcore: Boolean = false,
+    val commandBlocks: Boolean = false,
+    val allowFlight: Boolean = false,
+    val seed: String = "",
+    val viewDistance: Int = 8,
+    // --- apps (Node.js, Python)
+    /** The runtime's package, e.g. `nodejs-lts`. */
+    val runtime: String = "",
+    val command: String = "",
+    val installDeps: Boolean = true,
+    /** `NAME=value` lines. */
+    val env: String = "",
 )
 
 data class CreateUi(
@@ -75,14 +108,43 @@ data class CreateUi(
     val loadingVersion: String? = null,
     /** Software that comes with the app instead of from mcjars (Pumpkin). */
     val bundled: String? = null,
+    /** An app's project files, unpacked from the archive the user chose, and the archive's name. */
+    val source: java.io.File? = null,
+    val sourceName: String? = null,
+    val sourceError: String? = null,
+    /** Start commands that fit the project's files. */
+    val presets: List<dev.xcrafttm.hostlet.servers.Apps.Preset> = emptyList(),
 ) {
+    val app: Boolean get() = software?.let(dev.xcrafttm.hostlet.servers.Apps::isApp) ?: false
+    val pumpkin: Boolean get() = bundled != null
+
+    /** The steps this server passes, in order. */
+    val flow: List<Step>
+        get() = when {
+            app -> listOf(Step.Software, Step.App, Step.Basics, Step.Review)
+            pumpkin -> listOf(Step.Software, Step.Basics, Step.Features, Step.Review)
+            pack != null -> listOf(Step.Software, Step.Modpack, Step.Basics, Step.Game, Step.Features, Step.Review)
+            proxy -> listOf(Step.Software, Step.Version, Step.Basics, Step.Features, Step.Review)
+            else -> listOf(Step.Software, Step.Version, Step.Basics, Step.Game, Step.Features, Step.Review)
+        }
+    val maxPlayersValue: Int? get() = settings.maxPlayers.toIntOrNull()?.takeIf { it in 1..1000 }
+    val envError: String? get() = settings.env.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+        .firstOrNull { it.indexOf('=') <= 0 || !dev.xcrafttm.hostlet.servers.Apps.validEnvName(it.substringBefore('=').trim()) }
     val type: SoftwareType? get() = (types as? Load.Ready)?.value?.values?.firstNotNullOfOrNull { it[software] }
     val proxy: Boolean get() = software?.let { Software.isProxy(it, type) } ?: false
     val portValue: Int? get() = settings.port.toIntOrNull()?.takeIf { it in 1024..65535 }
     val flagsError: String? get() = JvmArgs.validateCustom(JvmArgs.split(settings.customFlags))
     val canCreate: Boolean
-        get() = (build != null || bundled != null) && settings.name.isNotBlank() && portValue != null && flagsError == null &&
-            (proxy || settings.eula) && !creating
+        get() = (build != null || bundled != null || app) && settings.name.isNotBlank() && portValue != null && flagsError == null &&
+            (proxy || app || settings.eula) && (app || proxy || pumpkin || maxPlayersValue != null) && envError == null && !creating
+
+    /** Whether the step's own fields are filled in well enough to go on. */
+    fun stepValid(step: Step): Boolean = when (step) {
+        Step.Basics -> settings.name.isNotBlank() && portValue != null && flagsError == null
+        Step.Game -> maxPlayersValue != null
+        Step.App -> envError == null && settings.runtime.isNotEmpty()
+        else -> true
+    }
 }
 
 @HiltViewModel
@@ -91,6 +153,7 @@ class CreateServerViewModel @Inject constructor(
     private val mcJars: McJarsClient,
     private val catalog: dev.xcrafttm.hostlet.servers.SoftwareCatalog,
     private val manager: ServerManager,
+    private val dao: dev.xcrafttm.hostlet.data.ServerDao,
     system: dev.xcrafttm.hostlet.servers.SystemMonitor,
     private val modrinth: dev.xcrafttm.hostlet.content.Modrinth,
     private val modpacks: dev.xcrafttm.hostlet.content.Modpacks,
@@ -180,16 +243,80 @@ class CreateServerViewModel @Inject constructor(
         val port = manager.freePort(25565)
         _ui.update {
             it.copy(
-                bundled = dev.xcrafttm.hostlet.servers.Pumpkin.SOFTWARE, pack = null, software = dev.xcrafttm.hostlet.servers.Pumpkin.SOFTWARE, version = null, build = null, step = Step.Settings,
+                bundled = dev.xcrafttm.hostlet.servers.Pumpkin.SOFTWARE, pack = null, software = dev.xcrafttm.hostlet.servers.Pumpkin.SOFTWARE, version = null, build = null, step = Step.Basics,
                 settings = it.settings.copy(bedrock = true, name = "Pumpkin ${dev.xcrafttm.hostlet.servers.Pumpkin.MINECRAFT}", memoryMb = 512, port = port.toString(), preset = JvmFlagPreset.None),
             )
         }
     }
 
+    /** An app (Node.js, Python): first what runs and how, then the name. */
+    fun pickApp(software: String) = viewModelScope.launch {
+        val port = manager.freePort(3000)
+        val apps = dev.xcrafttm.hostlet.servers.Apps
+        _ui.value.source?.deleteRecursively()
+        _ui.update {
+            it.copy(
+                bundled = null, pack = null, software = software, version = null, build = null, step = Step.App,
+                source = null, sourceName = null, sourceError = null, presets = apps.presets(software, java.io.File("/nonexistent")),
+                settings = it.settings.copy(
+                    name = "${apps.name(software)} App", memoryMb = minOf(512, maxMemoryMb), port = port.toString(), preset = JvmFlagPreset.None,
+                    runtime = apps.channels(software).first().pkg, command = "", installDeps = true, env = "",
+                ),
+            )
+        }
+    }
+
+    /** Unpacks the chosen project archive so its start commands can be suggested. */
+    fun pickSource(uri: android.net.Uri) = viewModelScope.launch {
+        val software = _ui.value.software ?: return@launch
+        val apps = dev.xcrafttm.hostlet.servers.Apps
+        val result = runCatching {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val name = appContext.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "project.zip"
+                val zip = java.io.File(appContext.cacheDir, "app-source.zip")
+                appContext.contentResolver.openInputStream(uri)!!.use { input -> zip.outputStream().use { input.copyTo(it) } }
+                val dir = java.io.File(appContext.cacheDir, "app-source-${System.nanoTime()}").apply { mkdirs() }
+                try { apps.unpack(zip, dir) } catch (e: Exception) { dir.deleteRecursively(); throw e } finally { zip.delete() }
+                name to dir
+            }
+        }
+        _ui.value.source?.deleteRecursively()
+        _ui.update {
+            result.fold({ (name, dir) ->
+                val presets = apps.presets(software, dir)
+                // A project that brings a .env.example and no .env: its variables as a start.
+                val example = listOf(".env.example", ".env.sample", "example.env").map { f -> java.io.File(dir, f) }.firstOrNull { f -> f.isFile && !java.io.File(dir, ".env").exists() }
+                it.copy(
+                    source = dir, sourceName = name, sourceError = null, presets = presets,
+                    settings = it.settings.copy(
+                        command = presets.first().command, name = name.substringBeforeLast('.').removeSuffix("-main").removeSuffix("-master").take(40).ifBlank { it.settings.name },
+                        env = it.settings.env.ifBlank { example?.readText()?.lineSequence()?.filter { l -> l.contains('=') && !l.trim().startsWith("#") }?.joinToString("\n").orEmpty() },
+                    ),
+                )
+            }, { e -> it.copy(source = null, sourceName = null, sourceError = e.message ?: "$e") })
+        }
+    }
+
+    fun clearSource() {
+        _ui.value.source?.deleteRecursively()
+        _ui.update { it.copy(source = null, sourceName = null, sourceError = null, presets = dev.xcrafttm.hostlet.servers.Apps.presets(it.software.orEmpty(), java.io.File("/nonexistent"))) }
+    }
+
+    override fun onCleared() { _ui.value.source?.deleteRecursively() }
+
+    /** From the review: back to a step to change something. */
+    fun goTo(step: Step) = _ui.update { if (step in it.flow) it.copy(step = step) else it }
+
+    /** The step after the current one. */
+    fun next() = _ui.update { ui -> ui.flow.getOrNull(ui.flow.indexOf(ui.step) + 1)?.let { ui.copy(step = it) } ?: ui }
+
+    val viaOffered: Boolean get() = _ui.value.software?.let { p -> dev.xcrafttm.hostlet.servers.Platform.of(p).let { it == dev.xcrafttm.hostlet.servers.Platform.Bukkit || it == dev.xcrafttm.hostlet.servers.Platform.Velocity } } ?: false
+    val mapOffered: Boolean get() = _ui.value.software?.let { p -> dev.xcrafttm.hostlet.servers.Platform.of(p).let { it == dev.xcrafttm.hostlet.servers.Platform.Bukkit || it == dev.xcrafttm.hostlet.servers.Platform.Fabric || it == dev.xcrafttm.hostlet.servers.Platform.Forge || it == dev.xcrafttm.hostlet.servers.Platform.NeoForge } } ?: false
+
     fun pickSoftware(id: String) {
         _ui.update {
             it.copy(
-                pack = null, bundled = null,
+                pack = null, bundled = null, source = null, sourceName = null,
                 software = id, step = Step.Version, search = "", version = null, build = null,
                 settings = it.settings.copy(preset = if (Software.isProxy(id, it.type(id))) JvmFlagPreset.Velocity else JvmFlagPreset.Aikar),
             )
@@ -260,7 +387,7 @@ class CreateServerViewModel @Inject constructor(
         val port = manager.freePort(defaultPort)
         _ui.update {
             it.copy(
-                step = Step.Settings,
+                step = Step.Basics,
                 settings = it.settings.copy(
                     name = it.settings.name.ifBlank { "${it.type?.name ?: it.software} ${it.version?.id}" },
                     memoryMb = if (it.proxy) minOf(512, maxMemoryMb) else minOf(2048, maxMemoryMb),
@@ -274,28 +401,79 @@ class CreateServerViewModel @Inject constructor(
 
     /** Goes one step back; false when already at the first step. */
     fun back(): Boolean {
-        val prev = when (_ui.value.step) {
+        val ui = _ui.value
+        val prev = when (ui.step) {
             Step.Software -> return false
-            Step.Modpack, Step.Version -> Step.Software
             Step.Build -> Step.Version
-            Step.Settings -> if (_ui.value.bundled != null) Step.Software else if (_ui.value.pack != null) Step.Modpack else Step.Version
+            else -> ui.flow.getOrNull(ui.flow.indexOf(ui.step) - 1) ?: Step.Software
         }
         _ui.update { it.copy(step = prev) }
         return true
+    }
+
+    /** What the game step chose, as server.properties entries. */
+    private fun properties(s: Settings) = buildMap {
+        put("gamemode", s.gamemode); put("difficulty", s.difficulty); put("max-players", s.maxPlayers)
+        if (s.motd.isNotBlank()) put("motd", s.motd.trim())
+        put("online-mode", s.onlineMode.toString())
+        put("white-list", s.whitelist.toString()); put("enforce-whitelist", s.whitelist.toString())
+        put("pvp", s.pvp.toString()); put("hardcore", s.hardcore.toString())
+        put("enable-command-block", s.commandBlocks.toString()); put("allow-flight", s.allowFlight.toString())
+        if (s.seed.isNotBlank()) put("level-seed", s.seed.trim())
+        put("view-distance", s.viewDistance.toString()); put("simulation-distance", minOf(s.viewDistance, 8).toString())
+    }
+
+    /** Switches that live outside the server's entry, set once the server has its id. */
+    private suspend fun afterCreate(id: Long, s: CreateUi) {
+        val server = dao.get(id) ?: return
+        if (s.settings.via && viaOffered) manager.addons.setViaEnabled(server, true)
+        if (s.settings.map && mapOffered) manager.addons.setMapEnabled(server, true)
+        if (s.settings.share) {
+            val name = dev.xcrafttm.hostlet.tunnel.Gateway.cleanName(server.name).let { if (dev.xcrafttm.hostlet.tunnel.Gateway.validName(it)) it else "server-$id" }
+            dao.setGatewayName(id, name)
+        }
+        if (!s.app && !s.proxy && !s.pumpkin) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val file = java.io.File(server.directory(appContext), "server.properties").apply { parentFile?.mkdirs() }
+            runCatching { dev.xcrafttm.hostlet.servers.ServerProperties.update(file, properties(s.settings)) }
+        }
     }
 
     fun create(onCreated: (Long) -> Unit) = viewModelScope.launch {
         val s = _ui.value
         if (!s.canCreate) return@launch
         _ui.update { it.copy(creating = true) }
+        if (s.app) {
+            val apps = dev.xcrafttm.hostlet.servers.Apps
+            val software = s.software!!
+            val channel = apps.channels(software).firstOrNull { it.pkg == s.settings.runtime } ?: apps.channels(software).first()
+            val id = manager.create(
+                ServerEntity(
+                    name = s.settings.name.trim(), software = software, version = "", buildName = channel.label, buildUuid = channel.pkg,
+                    requiredJava = 0, memoryMb = s.settings.memoryMb, port = s.portValue!!, jvmPreset = JvmFlagPreset.None.name,
+                    serverArgs = s.settings.command.trim(), proxy = false, eulaAccepted = true, autoRestart = s.settings.autoRestart,
+                    appEnv = s.settings.env.trim(), appInstall = s.settings.installDeps,
+                ),
+            )
+            // The project's files go straight into the app's folder; installing only adds the runtime.
+            s.source?.let { from ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { from.copyRecursively(java.io.File(appContext.filesDir, "servers/$id").apply { mkdirs() }, overwrite = true) }
+                    from.deleteRecursively()
+                }
+            }
+            onCreated(id)
+            return@launch
+        }
         if (s.bundled != null) {
             val id = manager.create(
                 ServerEntity(
                     name = s.settings.name.trim(), software = s.bundled, version = dev.xcrafttm.hostlet.servers.Pumpkin.MINECRAFT,
                     buildName = "", buildUuid = "", requiredJava = 0, memoryMb = s.settings.memoryMb,
                     port = s.portValue!!, jvmPreset = JvmFlagPreset.None.name, proxy = false, eulaAccepted = s.settings.eula, bedrock = s.settings.bedrock,
+                    autoRestart = s.settings.autoRestart, sleepMinutes = s.settings.sleepMinutes, notifyJoins = s.settings.notifyJoins,
                 ),
             )
+            afterCreate(id, s)
             onCreated(id)
             return@launch
         }
@@ -319,9 +497,13 @@ class CreateServerViewModel @Inject constructor(
                 eulaAccepted = s.settings.eula,
                 bedrock = s.settings.bedrock && bedrockOffered,
                 voiceChat = s.settings.voiceChat && voiceOffered,
+                autoRestart = s.settings.autoRestart,
+                sleepMinutes = if (s.proxy) 0 else s.settings.sleepMinutes,
+                notifyJoins = !s.proxy && s.settings.notifyJoins,
             ),
             s.pack?.file,
         )
+        afterCreate(id, s)
         onCreated(id)
     }
 }
