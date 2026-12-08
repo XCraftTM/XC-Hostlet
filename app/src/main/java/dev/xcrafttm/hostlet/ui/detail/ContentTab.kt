@@ -1,5 +1,9 @@
 package dev.xcrafttm.hostlet.ui.detail
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.foundation.clickable
@@ -101,13 +105,11 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
         Text(stringResource(R.string.content_none), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
-    val drawer = androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
+    var filtersOpen by remember { mutableStateOf(false) }
     val drawerScope = androidx.compose.runtime.rememberCoroutineScope()
-    val openFilters: () -> Unit = { drawerScope.launch { drawer.open() } }
-    androidx.compose.material3.ModalNavigationDrawer(
-        drawerState = drawer, gesturesEnabled = drawer.isOpen,
-        drawerContent = { androidx.compose.material3.ModalDrawerSheet(Modifier.fillMaxWidth(0.82f)) { FilterDrawer(ui, vm) { drawerScope.launch { drawer.close() } } } },
-    ) {
+    val openFilters: () -> Unit = { filtersOpen = true }
+    val closeFilters: () -> Unit = { filtersOpen = false }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (ui.kinds.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
@@ -214,6 +216,20 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
             confirmButton = { TextButton(onClick = { selected = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+        // The filters slide in from the left; the dimmed rest only closes them and passes no tap on.
+        androidx.compose.animation.AnimatedVisibility(filtersOpen, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)).pointerInput(Unit) { detectTapGestures { closeFilters() } })
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            filtersOpen,
+            enter = androidx.compose.animation.slideInHorizontally { -it }, exit = androidx.compose.animation.slideOutHorizontally { -it },
+        ) {
+            androidx.compose.material3.Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow, shape = androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
+                modifier = Modifier.fillMaxHeight().fillMaxWidth(0.82f).pointerInput(Unit) { detectTapGestures { } },
+            ) { FilterDrawer(ui, vm, closeFilters) }
+        }
+        androidx.activity.compose.BackHandler(enabled = filtersOpen) { closeFilters() }
     }
 }
 
@@ -259,17 +275,6 @@ private fun sortLabel(sort: String) = stringResource(
     },
 )
 
-/** Markdown/HTML of a project page as readable plain text. */
-private fun plain(body: String): String = body
-    .replace(Regex("<br\\s*/?>|</p>|</h\\d>|</li>"), "\n")
-    .replace(Regex("<[^>]+>"), "")
-    .replace(Regex("!\\[[^\\]]*]\\([^)]*\\)"), "")
-    .replace(Regex("\\[([^\\]]+)]\\([^)]*\\)"), "$1")
-    .replace(Regex("(?m)^#{1,6}\\s*"), "")
-    .replace(Regex("[*_`]{1,3}"), "")
-    .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ")
-    .replace(Regex("\n{3,}"), "\n\n").trim()
-
 /** Full-screen page of a project: description, and its fitting versions with change notes. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -311,7 +316,7 @@ private fun ProjectPageDialog(page: ProjectPage, ui: ContentUi, vm: ContentViewM
                     ToggleButton(checked = tab == 1, onCheckedChange = { tab = 1 }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.content_description)) }
                 }
                 if (tab == 1) {
-                    Text(plain(p.body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp))
+                    dev.xcrafttm.hostlet.ui.common.Markdown(p.body, Modifier.verticalScroll(rememberScrollState()).padding(16.dp))
                 } else {
                     if (page.versions.isEmpty() && !page.loading) Text(stringResource(R.string.content_no_version), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -325,10 +330,10 @@ private fun ProjectPageDialog(page: ProjectPage, ui: ContentUi, vm: ContentViewM
                                             listOfNotNull(v.published.take(10), v.type.takeIf { it != "release" }, v.gameVersions.takeLast(3).joinToString()).joinToString(" · "),
                                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
-                                        if (expanded == v.id) Text(
-                                            plain(v.changelog.orEmpty()).ifBlank { stringResource(R.string.no_changes) },
-                                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp),
-                                        )
+                                        if (expanded == v.id) {
+                                            if (v.changelog.isNullOrBlank()) Text(stringResource(R.string.no_changes), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                                            else dev.xcrafttm.hostlet.ui.common.Markdown(v.changelog, Modifier.padding(top = 6.dp))
+                                        }
                                     }
                                 },
                                 trailingContent = {

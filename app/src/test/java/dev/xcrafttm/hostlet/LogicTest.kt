@@ -116,6 +116,19 @@ class LogicTest {
     }
 
     @Test
+    fun markdownBlocksAreRecognized() {
+        val md = "# Title\n\nSome **bold** text\nwith a second line.\n\n<center><img src=\"https://x/y.png\" width=\"300\"></center>\n\n- one\n- two\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n```\ncode\n```\n[![badge](https://b/i.png)](https://link)"
+        val blocks = dev.xcrafttm.hostlet.ui.common.MarkdownParser.parse(md)
+        assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Heading(1, "Title"), blocks[0])
+        assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Paragraph("Some **bold** text with a second line."), blocks[1])
+        assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Image("https://x/y.png"), blocks[2])
+        assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Item(0, "•", "one"), blocks[3])
+        assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Table(listOf("A", "B"), listOf(listOf("1", "2"))), blocks[5])
+        assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Code("code"), blocks[6])
+        assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Image("https://b/i.png"), blocks[7])
+    }
+
+    @Test
     fun platformsFollowTheSoftware() {
         assertEquals(Platform.Bukkit, Platform.of("LEAF"))
         assertEquals(Platform.Velocity, Platform.of("VELOCITY"))

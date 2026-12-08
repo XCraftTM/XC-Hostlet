@@ -43,10 +43,20 @@ fun MapScreen(port: Int, onBack: () -> Unit) {
             modifier = Modifier.padding(pad).fillMaxSize(),
             factory = { context ->
                 WebView(context).apply {
+                    // Without a fixed size the page is laid out in "wrap content" mode, where its
+                    // height: 100% map collapses to nothing and stays white.
+                    layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                     // The page is the map viewer of the user's own server; it needs scripts and WebGL.
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     webViewClient = WebViewClient()
+                    // The viewer's own messages (missing WebGL, failed requests) end up in the app's log.
+                    webChromeClient = object : android.webkit.WebChromeClient() {
+                        override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                            if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) android.util.Log.w("HostletMap", "${m.message()} (${m.sourceId()}:${m.lineNumber()})")
+                            return true
+                        }
+                    }
                     loadUrl("http://127.0.0.1:$port/")
                     view = this
                 }
