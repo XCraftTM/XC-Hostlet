@@ -117,6 +117,8 @@ object Apps {
                 put("PIP_CACHE_DIR", File(cache, "pip").absolutePath)
                 put("PIP_DISABLE_PIP_VERSION_CHECK", "1")
                 put("PIP_BREAK_SYSTEM_PACKAGES", "1")
+                // The packaged pip comes without its own certificate list; the runtime's is used.
+                put("PIP_CERT", File(runtime.prefix, "etc/tls/cert.pem").absolutePath)
                 // There is no C compiler on the phone: libraries that can do without their fast parts do so.
                 listOf("AIOHTTP", "MULTIDICT", "YARL", "FROZENLIST", "PROPCACHE").forEach { put("${it}_NO_EXTENSIONS", "1") }
             }

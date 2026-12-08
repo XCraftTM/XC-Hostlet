@@ -101,6 +101,57 @@ FOPEN_LIKE(fopen64)
     }
 STAT_LIKE(stat)
 STAT_LIKE(lstat)
+/* Programs built for large files call the "64" names; on 64-bit Android they are the same calls. */
+int stat64(const char *path, struct stat64 *st) {
+    static int (*real)(const char *, struct stat64 *);
+    if (real == NULL) real = (int (*)(const char *, struct stat64 *))dlsym(RTLD_NEXT, "stat64");
+    char buf[PATH_MAX];
+    return real(remap(path, buf, sizeof buf), st);
+}
+
+int lstat64(const char *path, struct stat64 *st) {
+    static int (*real)(const char *, struct stat64 *);
+    if (real == NULL) real = (int (*)(const char *, struct stat64 *))dlsym(RTLD_NEXT, "lstat64");
+    char buf[PATH_MAX];
+    return real(remap(path, buf, sizeof buf), st);
+}
+
+int fstatat64(int dir, const char *path, struct stat64 *st, int flags) {
+    static int (*real)(int, const char *, struct stat64 *, int);
+    if (real == NULL) real = (int (*)(int, const char *, struct stat64 *, int))dlsym(RTLD_NEXT, "fstatat64");
+    char buf[PATH_MAX];
+    return real(dir, remap(path, buf, sizeof buf), st, flags);
+}
+
+int statx(int dir, const char *path, int flags, unsigned int mask, struct statx *st) {
+    static int (*real)(int, const char *, int, unsigned int, struct statx *);
+    if (real == NULL) real = (int (*)(int, const char *, int, unsigned int, struct statx *))dlsym(RTLD_NEXT, "statx");
+    char buf[PATH_MAX];
+    if (real == NULL) return (int)syscall(SYS_statx, dir, remap(path, buf, sizeof buf), flags, mask, st);
+    return real(dir, remap(path, buf, sizeof buf), flags, mask, st);
+}
+
+/* What open() without a mode becomes in programs built with extra checks. */
+int __open_2(const char *path, int flags) {
+    static int (*real)(const char *, int);
+    if (real == NULL) real = (int (*)(const char *, int))dlsym(RTLD_NEXT, "__open_2");
+    char buf[PATH_MAX];
+    return real(remap(path, buf, sizeof buf), flags);
+}
+
+int __openat_2(int dir, const char *path, int flags) {
+    static int (*real)(int, const char *, int);
+    if (real == NULL) real = (int (*)(int, const char *, int))dlsym(RTLD_NEXT, "__openat_2");
+    char buf[PATH_MAX];
+    return real(dir, remap(path, buf, sizeof buf), flags);
+}
+
+char *realpath(const char *path, char *resolved) {
+    static char *(*real)(const char *, char *);
+    if (real == NULL) real = (char *(*)(const char *, char *))dlsym(RTLD_NEXT, "realpath");
+    char buf[PATH_MAX];
+    return real(remap(path, buf, sizeof buf), resolved);
+}
 
 int fstatat(int dir, const char *path, struct stat *st, int flags) {
     static int (*real)(int, const char *, struct stat *, int);

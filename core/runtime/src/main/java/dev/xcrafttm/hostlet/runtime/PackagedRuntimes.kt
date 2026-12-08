@@ -41,7 +41,7 @@ class PackagedRuntimes(private val root: File, private val cache: File) {
     private fun dir(name: String) = File(root, name)
 
     fun installed(name: String): PackagedRuntime? {
-        val marker = File(dir(name), ".complete")
+        val marker = File(dir(name), MARKER)
         if (!marker.isFile) return null
         return PackagedRuntime(name, marker.readText().trim(), File(dir(name), "usr"))
     }
@@ -127,7 +127,7 @@ class PackagedRuntimes(private val root: File, private val cache: File) {
         // The packages expect a shell of their own (Node.js starts commands with "<prefix>/bin/sh"): the system's.
         val shell = File(prefix, "bin/sh")
         if (!Files.exists(shell.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) { shell.parentFile?.mkdirs(); Files.createSymbolicLink(shell.toPath(), Paths.get("/system/bin/sh")) }
-        File(tmp, ".complete").writeText(all.getValue(name).version)
+        File(tmp, MARKER).writeText(all.getValue(name).version)
         val target = dir(name).apply { deleteRecursively() }
         if (!tmp.renameTo(target)) throw IOException("cannot move the runtime into place")
         return installed(name) ?: throw IOException("the runtime $name is incomplete")
@@ -171,8 +171,11 @@ class PackagedRuntimes(private val root: File, private val cache: File) {
                 entry.isDirectory -> out.mkdirs()
                 entry.isSymbolicLink -> {
                     out.parentFile?.mkdirs()
-                    // Links that name the original install folder point into ours.
-                    val target = if (entry.linkName.startsWith(PACKAGED)) base.path + entry.linkName.removePrefix(PACKAGED) else entry.linkName
+                    // Links that name the original install folder point into ours. They are made
+                    // relative: the folder is renamed once everything is unpacked.
+                    val target = if (entry.linkName.startsWith(PACKAGED)) {
+                        out.parentFile!!.toPath().relativize(File(base, entry.linkName.removePrefix(PACKAGED).trimStart('/')).toPath()).toString()
+                    } else entry.linkName
                     Files.deleteIfExists(out.toPath())
                     Files.createSymbolicLink(out.toPath(), Paths.get(target))
                 }
@@ -215,6 +218,8 @@ class PackagedRuntimes(private val root: File, private val cache: File) {
     companion object {
         const val REPOSITORY = "https://packages.termux.dev/apt/termux-main"
         const val ARCH = "aarch64"
+        /** Says a runtime is complete. Its name changes when runtimes unpacked by older versions must be replaced. */
+        private const val MARKER = ".complete2"
         /** Where the packages believe they are installed. */
         const val PACKAGED = "/data/data/com.termux/files/usr"
     }
