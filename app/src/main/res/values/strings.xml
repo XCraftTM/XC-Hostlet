@@ -206,7 +206,7 @@
     <string name="tab_worlds">Worlds</string>
     <string name="bar_edit">Customize the bottom bar</string>
     <string name="bar_edit_help">Which tabs sit between Console and More (for all servers)</string>
-    <string name="bar_edit_rule">Up to %1$d tabs. The rest stays under More.</string>
+    <string name="bar_edit_rule">The bar scrolls sideways when it holds more than five. What is not in it stays under More.</string>
     <string name="bar_up">Move up</string>
     <string name="bar_down">Move down</string>
     <string name="worlds_proxy">Proxies have no worlds.</string>

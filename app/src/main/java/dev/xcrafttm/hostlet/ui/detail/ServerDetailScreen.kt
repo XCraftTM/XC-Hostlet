@@ -86,6 +86,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
@@ -264,15 +268,7 @@ fun ServerDetailScreen(
             )
         },
         bottomBar = {
-            NavigationBar {
-                bar.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t || (t == Tab.More && tab !in bar), onClick = { tab = t },
-                        icon = { Icon(t.icon, null) },
-                        label = { Text(stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    )
-                }
-            }
+            ScrollingBar(bar, selected = if (tab in bar) tab else Tab.More) { tab = it }
         },
     ) { pad ->
         // consumeWindowInsets: the keyboard padding of the tabs must not add to the bottom bar's.
@@ -994,6 +990,48 @@ private fun SettingsTab(
     }
 }
 
+/**
+ * The bottom bar. Up to five tabs share the width; with more the bar scrolls sideways and the
+ * last visible tab is cut in half, so it is obvious that there is more.
+ */
+@Composable
+private fun ScrollingBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            val width = if (tabs.size <= 5) maxWidth / tabs.size else maxWidth / 5.5f
+            val scroll = rememberScrollState()
+            val step = with(LocalDensity.current) { width.roundToPx() }
+            val view = with(LocalDensity.current) { maxWidth.roundToPx() }
+            // The chosen tab is brought into view (it may have been opened from the More list).
+            LaunchedEffect(selected, tabs) {
+                val i = tabs.indexOf(selected)
+                if (i >= 0) {
+                    val start = i * step
+                    if (start < scroll.value) scroll.animateScrollTo(start) else if (start + step > scroll.value + view) scroll.animateScrollTo(start + step - view)
+                }
+            }
+            Row(Modifier.horizontalScroll(scroll)) {
+                tabs.forEach { t ->
+                    val on = t == selected
+                    Column(
+                        Modifier.width(width).clickable(interactionSource = null, indication = null) { onSelect(t) }.padding(top = 8.dp, bottom = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).padding(horizontal = 16.dp, vertical = 4.dp),
+                        ) { Icon(t.icon, null, Modifier.size(22.dp), tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
+                        Text(
+                            stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
+                            color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Chooses and orders the tabs between Console and More (applies to every server). */
 @Composable
 internal fun BarDialog(current: List<Tab>, onSave: (List<Tab>) -> Unit, onDismiss: () -> Unit) {
@@ -1003,13 +1041,12 @@ internal fun BarDialog(current: List<Tab>, onSave: (List<Tab>) -> Unit, onDismis
         title = { Text(stringResource(R.string.bar_edit)) },
         text = {
             Column {
-                Text(stringResource(R.string.bar_edit_rule, dev.xcrafttm.hostlet.ui.common.UiPrefs.MAX_BAR), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.bar_edit_rule), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 (chosen + Tab.pinnable.filter { it !in chosen }).forEach { t ->
                     val index = chosen.indexOf(t)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = index >= 0,
-                            enabled = index >= 0 || chosen.size < dev.xcrafttm.hostlet.ui.common.UiPrefs.MAX_BAR,
                             onCheckedChange = { on -> chosen = if (on) chosen + t else chosen - t },
                         )
                         Icon(t.icon, null, Modifier.size(20.dp))

@@ -12,13 +12,13 @@ import javax.inject.Singleton
 class UiPrefs @Inject constructor(@ApplicationContext context: Context) {
     private val prefs = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
 
-    private val _barTabs = MutableStateFlow((prefs.getString("bar", null) ?: DEFAULT_BAR).split(',').filter { it.isNotBlank() })
+    private val _barTabs = MutableStateFlow((prefs.getString("bar2", null) ?: DEFAULT_BAR).split(',').filter { it.isNotBlank() })
     /** Names of the tabs between Console and More in the server screen's bottom bar. */
     val barTabs: StateFlow<List<String>> = _barTabs
 
     fun setBarTabs(tabs: List<String>) {
         val clean = tabs.distinct().take(MAX_BAR)
-        prefs.edit().putString("bar", clean.joinToString(",")).apply()
+        prefs.edit().putString("bar2", clean.joinToString(",")).apply()
         _barTabs.value = clean
     }
 
@@ -48,7 +48,7 @@ class UiPrefs @Inject constructor(@ApplicationContext context: Context) {
         /** The stored language without the injected instance (the activity needs it before Hilt is ready). */
         fun language(context: Context): String = context.getSharedPreferences("ui", Context.MODE_PRIVATE).getString("language", "") ?: ""
 
-        const val DEFAULT_BAR = "Players,Content,Files"
-        const val MAX_BAR = 3
+        const val DEFAULT_BAR = "Players,Content,Files,Worlds,Map,Gameplay,Network,Automation,Backups"
+        const val MAX_BAR = 9
     }
 }

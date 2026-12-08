@@ -201,7 +201,7 @@
     <string name="tab_worlds">Welten</string>
     <string name="bar_edit">Untere Leiste anpassen</string>
     <string name="bar_edit_help">Welche Tabs zwischen Konsole und Mehr stehen (für alle Server)</string>
-    <string name="bar_edit_rule">Bis zu %1$d Tabs. Der Rest bleibt unter „Mehr“.</string>
+    <string name="bar_edit_rule">Bei mehr als fünf lässt sich die Leiste seitlich scrollen. Was nicht darin ist, bleibt unter „Mehr“.</string>
     <string name="bar_up">Nach oben</string>
     <string name="bar_down">Nach unten</string>
     <string name="worlds_proxy">Proxies haben keine Welten.</string>
