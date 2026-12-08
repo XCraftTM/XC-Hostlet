@@ -626,4 +626,6 @@
     <string name="auto_update">Update automatically</string>
     <string name="auto_update_help">Before every start the newest build for this Minecraft version is fetched (fixes and patches). The Minecraft version itself stays.</string>
     <string name="command_hint_app">Run a command, e.g. npm install …</string>
+    <plurals name="content_version_filter"><item quantity="one">%1$d project has a version for Minecraft %2$s.</item><item quantity="other">%1$d projects have a version for Minecraft %2$s.</item></plurals>
+    <string name="content_all_versions">Show projects for all versions</string>
 </resources>

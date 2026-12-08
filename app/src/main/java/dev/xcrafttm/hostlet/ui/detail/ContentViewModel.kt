@@ -52,6 +52,10 @@ data class ContentUi(
     /** The page of results shown (from 0) and how many pages there are. */
     val hitPage: Int = 0,
     val hitPages: Int = 1,
+    /** How many projects the search found in all. */
+    val hitTotal: Int = 0,
+    /** The server's Minecraft version (what "matching version" filters by). */
+    val gameVersion: String = "",
     val searching: Boolean = false,
     /** Project ids being installed/updated right now. */
     val busy: Set<String> = emptySet(),
@@ -209,6 +213,7 @@ class ContentViewModel @Inject constructor(
             _ui.update {
                 it.copy(
                     searching = false, hits = result.getOrNull()?.first.orEmpty(), hitPage = page,
+                    hitTotal = result.getOrNull()?.second ?: 0, gameVersion = gameVersion.orEmpty(),
                     // Modrinth does not page beyond a fixed number of results.
                     hitPages = ((result.getOrNull()?.second ?: 0).coerceAtMost(10_000 - per) + per - 1).div(per).coerceAtLeast(1),
                     message = result.exceptionOrNull()?.message,

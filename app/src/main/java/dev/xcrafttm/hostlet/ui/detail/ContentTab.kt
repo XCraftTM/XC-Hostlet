@@ -216,6 +216,16 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
                     )
                     HorizontalDivider()
                 }
+                // Few results because only projects for the server's version are shown: say so, and offer all.
+                if (ui.matchVersion && !ui.searching && ui.hitPage == ui.hitPages - 1 && ui.gameVersion.isNotEmpty()) item(key = "version-filter") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            androidx.compose.ui.res.pluralStringResource(R.plurals.content_version_filter, ui.hitTotal, ui.hitTotal, ui.gameVersion),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        androidx.compose.material3.TextButton(onClick = { vm.setMatchVersion(false) }) { Text(stringResource(R.string.content_all_versions)) }
+                    }
+                }
             }
             }
             if (ui.hitPages > 1) Pager(ui.hitPage, ui.hitPages, vm::goToPage)
