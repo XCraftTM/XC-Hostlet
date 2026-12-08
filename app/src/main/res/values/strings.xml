@@ -426,4 +426,10 @@
     <string name="quick_copy_address">Copy the address</string>
     <string name="quick_backup">Back up now</string>
     <string name="quick_sleep">Put to sleep</string>
+    <string name="content_filters">Filters</string>
+    <string name="content_filters_reset">Reset</string>
+    <string name="content_filters_done">Done</string>
+    <string name="content_sort_title">Sort by</string>
+    <string name="content_version_title">Version</string>
+    <string name="content_categories_title">Categories</string>
 </resources>

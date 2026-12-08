@@ -44,7 +44,7 @@ data class InstalledItem(
 data class ContentUi(
     val kinds: List<ContentKind> = emptyList(),
     val kind: ContentKind? = null,
-    val discover: Boolean = false,
+    val discover: Boolean = true,
     val installed: List<InstalledItem> = emptyList(),
     val loading: Boolean = false,
     val query: String = "",
@@ -102,6 +102,7 @@ class ContentViewModel @Inject constructor(
             }
             _ui.update { it.copy(kinds = kinds, kind = kinds.firstOrNull()) }
             refresh()
+            if (_ui.value.discover && kinds.isNotEmpty()) search()
             runCatching { modrinth.categories() }.onSuccess { c -> _ui.update { it.copy(categories = c) } }
                 .onFailure { android.util.Log.w("Hostlet", "categories", it) }
         }
@@ -128,6 +129,7 @@ class ContentViewModel @Inject constructor(
     fun setSort(sort: String) { _ui.update { it.copy(sort = sort) }; search() }
     fun toggleCategory(c: String) { _ui.update { it.copy(selectedCategories = if (c in it.selectedCategories) it.selectedCategories - c else it.selectedCategories + c) }; search() }
     fun setMatchVersion(on: Boolean) { _ui.update { it.copy(matchVersion = on) }; search() }
+    fun resetFilters() { _ui.update { it.copy(sort = "downloads", selectedCategories = emptySet(), matchVersion = true) }; search() }
 
     fun openProject(projectId: String) {
         val kind = _ui.value.kind ?: return

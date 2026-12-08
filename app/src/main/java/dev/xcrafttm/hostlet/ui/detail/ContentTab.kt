@@ -1,5 +1,7 @@
 package dev.xcrafttm.hostlet.ui.detail
 
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.foundation.clickable
 import android.content.Intent
 import android.net.Uri
@@ -99,14 +101,21 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
         Text(stringResource(R.string.content_none), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
+    val drawer = androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
+    val drawerScope = androidx.compose.runtime.rememberCoroutineScope()
+    val openFilters: () -> Unit = { drawerScope.launch { drawer.open() } }
+    androidx.compose.material3.ModalNavigationDrawer(
+        drawerState = drawer, gesturesEnabled = drawer.isOpen,
+        drawerContent = { androidx.compose.material3.ModalDrawerSheet(Modifier.fillMaxWidth(0.82f)) { FilterDrawer(ui, vm) { drawerScope.launch { drawer.close() } } } },
+    ) {
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (ui.kinds.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                 ui.kinds.forEach { k -> ToggleButton(checked = kind == k, onCheckedChange = { vm.setKind(k) }, modifier = Modifier.weight(1f)) { Text(kindLabel(k), maxLines = 1) } }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                ToggleButton(checked = !ui.discover, onCheckedChange = { vm.setDiscover(false) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.content_installed, ui.installed.size)) }
                 ToggleButton(checked = ui.discover, onCheckedChange = { vm.setDiscover(true) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.content_discover)) }
+                ToggleButton(checked = !ui.discover, onCheckedChange = { vm.setDiscover(false) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.content_installed, ui.installed.size)) }
             }
             if (ui.changed && running) Text(stringResource(R.string.content_restart), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
             ui.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
@@ -147,26 +156,17 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
                 }
             }
         } else {
-            OutlinedTextField(
-                value = ui.query, onValueChange = vm::setQuery, singleLine = true,
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                placeholder = { Text(stringResource(R.string.content_search, kindLabel(kind))) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-            // Sort, version filter and categories in one scrolling row.
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                var sortMenu by remember { mutableStateOf(false) }
-                Box {
-                    AssistChip(onClick = { sortMenu = true }, label = { Text(stringResource(R.string.content_sort, sortLabel(ui.sort))) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, null, Modifier.size(18.dp)) })
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                        listOf("relevance", "downloads", "follows", "newest", "updated").forEach { s ->
-                            DropdownMenuItem(text = { Text(sortLabel(s)) }, onClick = { vm.setSort(s); sortMenu = false })
-                        }
-                    }
-                }
-                FilterChip(selected = ui.matchVersion, onClick = { vm.setMatchVersion(!ui.matchVersion) }, label = { Text(stringResource(R.string.content_match_version)) })
-                ui.categories.forEach { c ->
-                    FilterChip(selected = c in ui.selectedCategories, onClick = { vm.toggleCategory(c) }, label = { Text(c.replaceFirstChar { it.uppercase() }) })
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = ui.query, onValueChange = vm::setQuery, singleLine = true,
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    placeholder = { Text(stringResource(R.string.content_search, kindLabel(kind))) },
+                    modifier = Modifier.weight(1f),
+                )
+                // Everything that narrows or orders the list lives in the drawer.
+                val active = ui.selectedCategories.size + (if (!ui.matchVersion) 1 else 0) + (if (ui.sort != "downloads") 1 else 0)
+                androidx.compose.material3.BadgedBox(badge = { if (active > 0) androidx.compose.material3.Badge { Text("$active") } }, modifier = Modifier.padding(start = 6.dp)) {
+                    androidx.compose.material3.FilledTonalIconButton(onClick = openFilters) { Icon(Icons.Rounded.Tune, stringResource(R.string.content_filters)) }
                 }
             }
             if (ui.searching) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
@@ -213,6 +213,38 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
             },
             confirmButton = { TextButton(onClick = { selected = null }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+    }
+}
+
+/** Sorting and filters of the search, in a drawer from the left. */
+@Composable
+private fun FilterDrawer(ui: ContentUi, vm: ContentViewModel, close: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.content_filters), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = vm::resetFilters) { Text(stringResource(R.string.content_filters_reset)) }
+            TextButton(onClick = close) { Text(stringResource(R.string.content_filters_done)) }
+        }
+        Text(stringResource(R.string.content_sort_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+        listOf("downloads", "relevance", "follows", "newest", "updated").forEach { s ->
+            Row(Modifier.fillMaxWidth().clickable { vm.setSort(s) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.RadioButton(selected = ui.sort == s, onClick = null)
+                Text(sortLabel(s), Modifier.padding(start = 10.dp))
+            }
+        }
+        Text(stringResource(R.string.content_version_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp))
+        Row(Modifier.fillMaxWidth().clickable { vm.setMatchVersion(!ui.matchVersion) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.content_match_version), Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = ui.matchVersion, onCheckedChange = null)
+        }
+        if (ui.categories.isNotEmpty()) Text(stringResource(R.string.content_categories_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp))
+        ui.categories.forEach { c ->
+            Row(Modifier.fillMaxWidth().clickable { vm.toggleCategory(c) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Checkbox(checked = c in ui.selectedCategories, onCheckedChange = null)
+                Text(c.replace('-', ' ').replaceFirstChar { it.uppercase() }, Modifier.padding(start = 10.dp))
+            }
+        }
     }
 }
 
