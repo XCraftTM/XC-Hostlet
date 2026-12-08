@@ -76,6 +76,8 @@ data class Settings(
     val allowFlight: Boolean = false,
     val seed: String = "",
     val viewDistance: Int = 8,
+    /** Pumpkin: "" for the newest release, or the tag of a development build (`nightly`, `canary`). */
+    val pumpkinBuild: String = "",
     // --- apps (Node.js, Python)
     /** The runtime's package, e.g. `nodejs-lts`. */
     val runtime: String = "",
@@ -468,7 +470,7 @@ class CreateServerViewModel @Inject constructor(
             val id = manager.create(
                 ServerEntity(
                     name = s.settings.name.trim(), software = s.bundled, version = dev.xcrafttm.hostlet.servers.Pumpkin.MINECRAFT,
-                    buildName = "", buildUuid = "", requiredJava = 0, memoryMb = s.settings.memoryMb,
+                    buildName = s.settings.pumpkinBuild, buildUuid = "", requiredJava = 0, memoryMb = s.settings.memoryMb,
                     port = s.portValue!!, jvmPreset = JvmFlagPreset.None.name, proxy = false, eulaAccepted = s.settings.eula, bedrock = s.settings.bedrock,
                     autoRestart = s.settings.autoRestart, sleepMinutes = s.settings.sleepMinutes, notifyJoins = s.settings.notifyJoins,
                 ),

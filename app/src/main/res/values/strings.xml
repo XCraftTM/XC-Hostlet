@@ -621,4 +621,6 @@
     <string name="app_install_again">Install again at the next start</string>
     <string name="app_restart_hint">Changes apply at the next start.</string>
     <string name="app_runtime_note">Shared by all apps of this kind. \u201cUpdate runtime\u201d in the menu fetches the newest version.</string>
+    <string name="pumpkin_build">Pumpkin version</string>
+    <string name="pumpkin_build_help">Release is the tested version. Nightly and Canary are built from the newest code: more features, but things may break. It can be changed later in the menu; \u201cReinstall\u201d fetches a newer nightly.</string>
 </resources>

@@ -30,7 +30,7 @@ class PumpkinBuilds @Inject constructor(
     @ApplicationContext private val context: Context,
     private val http: HttpClient,
 ) {
-    @Serializable private data class Asset(val name: String, @SerialName("browser_download_url") val url: String, val size: Long = 0)
+    @Serializable private data class Asset(val name: String, @SerialName("browser_download_url") val url: String, val size: Long = 0, @SerialName("updated_at") val updated: String = "")
     @Serializable private data class Release(@SerialName("tag_name") val tag: String, val prerelease: Boolean = false, @SerialName("published_at") val published: String = "", val assets: List<Asset> = emptyList())
 
     /** One build that can be installed. */
@@ -46,7 +46,8 @@ class PumpkinBuilds @Inject constructor(
         cached?.takeIf { !refresh }?.let { return it }
         val list = http.get("https://api.github.com/repos/Pumpkin-MC/Pumpkin/releases?per_page=30").body<List<Release>>().mapNotNull { r ->
             val asset = r.assets.firstOrNull { it.name == ASSET } ?: return@mapNotNull null
-            Build(r.tag, !r.prerelease, r.published.take(10), asset.size, asset.url, r.assets.firstOrNull { it.name == "checksums.sha256" }?.url)
+            // Development builds keep their tag and replace the file: its date is the build's.
+            Build(r.tag, !r.prerelease, asset.updated.ifBlank { r.published }.take(10), asset.size, asset.url, r.assets.firstOrNull { it.name == "checksums.sha256" }?.url)
         }.sortedWith(compareByDescending<Build> { it.stable }.thenByDescending { it.published })
         cached = list
         return list

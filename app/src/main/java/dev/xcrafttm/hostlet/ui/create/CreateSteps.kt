@@ -114,7 +114,7 @@ private fun Header(ui: CreateUi, action: (@Composable () -> Unit)? = null) {
         Text(
             when {
                 ui.app -> listOf(name, Apps.channels(ui.software ?: "").firstOrNull { it.pkg == ui.settings.runtime }?.label.orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
-                ui.pumpkin -> stringResource(R.string.summary_pumpkin, name)
+                ui.pumpkin -> if (ui.settings.pumpkinBuild.isEmpty()) stringResource(R.string.summary_pumpkin, name) else "$name · ${ui.settings.pumpkinBuild}"
                 ui.pack != null -> "${ui.pack.title} · $name ${ui.version?.id.orEmpty()}"
                 else -> stringResource(R.string.summary, name, ui.version?.id ?: "", ui.build?.name ?: "", ui.build?.java ?: ui.version?.java ?: 0)
             },
@@ -158,6 +158,13 @@ internal fun BasicsStep(ui: CreateUi, maxMemoryMb: Int, availableMb: Int, device
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
         )
+        if (ui.pumpkin) Group {
+            Choice(
+                stringResource(R.string.pumpkin_build),
+                listOf("" to stringResource(R.string.pumpkin_stable), "nightly" to "Nightly", "canary" to "Canary"), s.pumpkinBuild,
+            ) { v -> update { it.copy(pumpkinBuild = v) } }
+            Text(stringResource(R.string.pumpkin_build_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Group { Toggle(stringResource(R.string.auto_restart), stringResource(R.string.auto_restart_help), s.autoRestart) { v -> update { it.copy(autoRestart = v) } } }
         // Java servers only: how the program itself is started.
         if (!ui.app && !ui.pumpkin) {
