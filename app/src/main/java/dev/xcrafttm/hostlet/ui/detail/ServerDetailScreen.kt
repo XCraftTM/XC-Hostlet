@@ -62,6 +62,8 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
@@ -205,20 +207,54 @@ fun ServerDetailScreen(
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
                     if (ready) {
-                        if (running) {
+                        if (state == ServerState.Stopping) {
+                            // Stop was pressed and the server takes its time: the same place now ends it by force.
+                            FilledTonalIconButton(onClick = vm::kill, colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)) {
+                                Icon(Icons.Rounded.Close, stringResource(R.string.kill))
+                            }
+                        } else if (running) {
                             IconButton(onClick = vm::restart, enabled = state == ServerState.Running) { Icon(Icons.Rounded.RestartAlt, stringResource(R.string.restart)) }
-                            FilledTonalIconButton(onClick = vm::stop, enabled = state != ServerState.Stopping) { Icon(Icons.Rounded.Stop, stringResource(R.string.stop)) }
+                            FilledTonalIconButton(onClick = vm::stop) { Icon(Icons.Rounded.Stop, stringResource(R.string.stop)) }
                         } else {
                             // A sleeping server can be stopped for good or woken by hand.
                             if (sleeping) IconButton(onClick = vm::stop) { Icon(Icons.Rounded.Stop, stringResource(R.string.stop)) }
                             FilledIconButton(onClick = vm::start) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.start)) }
                         }
                     }
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, null) }
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val clipboard = LocalClipboard.current
+                    val scope = rememberCoroutineScope()
+                    val tunnels by vm.gatewayTunnels.collectAsStateWithLifecycle()
+                    // Where players join right now: the public address, else the one in the Wi-Fi.
+                    val address = s.gatewayName?.let { tunnels[it] }?.takeIf { it.connected }?.address
+                        ?: remember(running) { vm.lanAddresses() }.firstOrNull()?.let { if (s.port == 25565) it else "$it:${s.port}" }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.quick_actions)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (address != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.quick_copy_address)) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                                onClick = { menu = false; scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("address", address))) } },
+                            )
+                            val invite = stringResource(R.string.invite_text, s.name, address, s.version)
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.invite_share)) }, leadingIcon = { Icon(Icons.Rounded.Share, null) },
+                                onClick = {
+                                    menu = false
+                                    context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, invite), null))
+                                },
+                            )
+                        }
+                        if (ready) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.quick_backup)) }, leadingIcon = { Icon(Icons.Rounded.Backup, null) },
+                            onClick = { menu = false; vm.backupNow() },
+                        )
+                        if (state == ServerState.Running && !s.proxy) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.quick_sleep)) }, leadingIcon = { Icon(Icons.Rounded.Schedule, null) },
+                            onClick = { menu = false; vm.sleepNow() },
+                        )
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.kill)) }, leadingIcon = { Icon(Icons.Rounded.Stop, null) },
-                            enabled = running, onClick = { menu = false; vm.kill() },
+                            text = { Text(stringResource(R.string.server_settings)) }, leadingIcon = { Icon(Icons.Rounded.Tune, null) },
+                            onClick = { menu = false; onSettings(s.id) },
                         )
                     }
                 },

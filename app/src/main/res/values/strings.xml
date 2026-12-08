@@ -422,4 +422,8 @@
     <string name="size_xl">XL</string>
     <string name="app_more">More</string>
     <string name="app_system_help">Phone load, storage and the web dashboard</string>
+    <string name="quick_actions">Quick actions</string>
+    <string name="quick_copy_address">Copy the address</string>
+    <string name="quick_backup">Back up now</string>
+    <string name="quick_sleep">Put to sleep</string>
 </resources>

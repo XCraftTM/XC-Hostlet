@@ -38,6 +38,7 @@ class ServerDetailViewModel @Inject constructor(
     automation: dev.xcrafttm.hostlet.servers.Automation,
     private val transfer: dev.xcrafttm.hostlet.servers.Transfer,
     private val upgrader: dev.xcrafttm.hostlet.servers.Upgrader,
+    private val backups: dev.xcrafttm.hostlet.servers.Backups,
 ) : ViewModel() {
     val barTabs = uiPrefs.barTabs
     fun setBarTabs(tabs: List<String>) = uiPrefs.setBarTabs(tabs)
@@ -144,6 +145,15 @@ class ServerDetailViewModel @Inject constructor(
         runCatching { upgrader.change(id, version) }.fold(done) { failed(it.message ?: "$it") }
         _working.value = false
     }
+
+    /** A backup from the menu; it shows up in the backups tab. */
+    fun backupNow() = viewModelScope.launch {
+        _working.value = true
+        runCatching { backups.create(id) }
+        _working.value = false
+    }
+
+    fun sleepNow() = manager.requestSleep(id)
 
     fun reinstall() = manager.install(id)
     fun delete() = manager.requestDelete(id)

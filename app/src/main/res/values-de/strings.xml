@@ -417,4 +417,8 @@
     <string name="size_xl">XL</string>
     <string name="app_more">Weiteres</string>
     <string name="app_system_help">Auslastung des Handys, Speicherplatz und Web-Dashboard</string>
+    <string name="quick_actions">Schnellaktionen</string>
+    <string name="quick_copy_address">Adresse kopieren</string>
+    <string name="quick_backup">Jetzt sichern</string>
+    <string name="quick_sleep">Schlafen legen</string>
 </resources>
