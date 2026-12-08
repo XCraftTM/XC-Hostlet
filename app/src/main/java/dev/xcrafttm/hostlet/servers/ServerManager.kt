@@ -241,7 +241,7 @@ class ServerManager @Inject constructor(
             }
             if (Apps.isApp(server.software)) {
                 val pkg = Apps.runtimePackage(server)
-                val runtime = packaged.ensure(pkg, Apps.extras(server.software), fresh = server.installState == InstallState.Ready || packaged.installed(pkg) == null) { done, total ->
+                val runtime = packaged.ensure(pkg, Apps.extras(server.software), fresh = server.installState == InstallState.Ready, needs = Apps.needs(server.software)) { done, total ->
                     progress(id, InstallProgress(InstallProgress.Phase.Java, Apps.name(server.software), if (total > 0) done.toFloat() / total else null))
                 }
                 val dir = server.directory(context)
@@ -362,7 +362,7 @@ class ServerManager @Inject constructor(
             if (Apps.isApp(server.software)) {
                 val dir = server.directory(context)
                 val pkg = Apps.runtimePackage(server)
-                val runtime = packaged.installed(pkg) ?: packaged.ensure(pkg, Apps.extras(server.software))
+                val runtime = packaged.ensure(pkg, Apps.extras(server.software), needs = Apps.needs(server.software))
                 val script = Apps.script(server, dir)
                 process.startCommand(listOf("/system/bin/sh", "-c", script), dir, Apps.environment(context, server, runtime, dir), server.serverArgs.ifBlank { script })
                 return

@@ -38,7 +38,10 @@ object Apps {
     }
 
     /** Packages a runtime needs besides its own. */
-    fun extras(software: String) = if (software.uppercase() == PYTHON) listOf("python-pip") else emptyList()
+    fun extras(software: String) = if (software.uppercase() == PYTHON) listOf("python-pip") else listOf("npm")
+
+    /** What a complete runtime has; one installed without it (an older app version) is installed again. */
+    fun needs(software: String) = if (software.uppercase() == PYTHON) listOf("bin/pip", "bin/sh") else listOf("bin/npm", "bin/sh")
 
     fun runtimePackage(server: ServerEntity) = server.buildUuid.ifBlank { channels(server.software).first().pkg }
 

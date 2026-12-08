@@ -1298,7 +1298,8 @@ private fun StartupTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
     val envError = env.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.firstOrNull { it.indexOf('=') <= 0 || !apps.validEnvName(it.substringBefore('=').trim()) }
     val changed = command.trim() != s.serverArgs || env.trim() != s.appEnv
     val mono = androidx.compose.ui.text.font.FontFamily.Monospace
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ElevatedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.app_command), style = MaterialTheme.typography.titleSmall)
@@ -1338,7 +1339,6 @@ private fun StartupTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
                 )
             }
         }
-        if (changed) Button(enabled = envError == null, onClick = { vm.saveApp(command.trim(), env.trim()) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.save)) }
         if (running) Text(stringResource(R.string.app_restart_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val channels = apps.channels(s.software)
         ElevatedCard(Modifier.fillMaxWidth()) {
@@ -1350,5 +1350,8 @@ private fun StartupTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
                 }
             }
         }
+    }
+    // Always in reach, also with the keyboard open: unsaved changes are easy to miss otherwise.
+    if (changed) Button(enabled = envError == null, onClick = { vm.saveApp(command.trim(), env.trim()) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Text(stringResource(R.string.save)) }
     }
 }

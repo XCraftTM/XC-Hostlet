@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #define PACKAGED "/data/data/com.termux/files/usr"
@@ -139,8 +140,9 @@ static ssize_t self_exe(const char *path, char *out, size_t size) {
     const char *exe = getenv("HOSTLET_EXE");
     if (exe == NULL) return -1;
     char now[PATH_MAX];
-    load_readlink();
-    ssize_t n = real_readlink(path, now, sizeof now - 1);
+    /* The system call itself: libc's readlink() is readlinkat(), which is interposed here too and
+     * would come straight back. */
+    ssize_t n = syscall(SYS_readlinkat, AT_FDCWD, path, now, sizeof now - 1);
     if (n <= 0) return -1;
     now[n] = '\0';
     if (strstr(now, "/linker64") == NULL) return -1;
@@ -305,6 +307,11 @@ static int run(const char *file, char *const argv[], char *const envp[], int dep
     char mapped[PATH_MAX];
     const char *path = remap(file, mapped, sizeof mapped);
     if (path == NULL || depth > 4 || is_system(path)) return real_execve(path, argv, envp);
+
+    /* A shell anywhere else ("/bin/sh", the packages' own path) is the system's shell. Its path is
+     * not resolved first: Android refuses to resolve links that lead to system programs. */
+    const char *name = base_name(path);
+    if (strcmp(name, "sh") == 0 || strcmp(name, "bash") == 0 || strcmp(name, "dash") == 0) return real_execve(SHELL, argv, envp);
 
     char header[512];
     static int (*real_open)(const char *, int, ...);

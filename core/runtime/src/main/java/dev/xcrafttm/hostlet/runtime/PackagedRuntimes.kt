@@ -32,7 +32,8 @@ data class PackagedRuntime(val name: String, val version: String, val prefix: Fi
  * with an app); they are started through the system's program loader, see native/exec.
  */
 class PackagedRuntimes(private val root: File, private val cache: File) {
-    private data class Package(val name: String, val version: String, val depends: List<String>, val file: String, val sha256: String, val size: Long)
+    /** [depends]: each entry lists the packages of which one is enough ("nodejs | nodejs-lts"). */
+    private data class Package(val name: String, val version: String, val depends: List<List<String>>, val file: String, val sha256: String, val size: Long)
 
     private val lock = Mutex()
     private var index: Map<String, Package>? = null
@@ -52,9 +53,14 @@ class PackagedRuntimes(private val root: File, private val cache: File) {
      * Installs the runtime [name] (a package name such as `nodejs-lts` or `python`) with [extra]
      * packages unless it is there; [fresh] replaces it with what the repository offers now.
      */
-    suspend fun ensure(name: String, extra: List<String> = emptyList(), fresh: Boolean = false, progress: DownloadProgress = DownloadProgress { _, _ -> }): PackagedRuntime =
+    suspend fun ensure(
+        name: String, extra: List<String> = emptyList(), fresh: Boolean = false,
+        /** Files (below the prefix) an installed runtime must have, or it is installed again. */
+        needs: List<String> = emptyList(),
+        progress: DownloadProgress = DownloadProgress { _, _ -> },
+    ): PackagedRuntime =
         lock.withLock {
-            installed(name)?.takeIf { !fresh } ?: withContext(Dispatchers.IO) { install(name, extra, progress) }
+            installed(name)?.takeIf { r -> !fresh && needs.all { File(r.prefix, it).exists() } } ?: withContext(Dispatchers.IO) { install(name, extra, progress) }
         }
 
     private fun index(refresh: Boolean = false): Map<String, Package> {
@@ -67,8 +73,9 @@ class PackagedRuntimes(private val root: File, private val cache: File) {
             val name = fields["Package"]
             if (name != null) {
                 val depends = (fields["Depends"].orEmpty() + "," + fields["Pre-Depends"].orEmpty()).split(',')
-                    // "libfoo (>= 1.2) | libbar": the first choice, without the version.
-                    .mapNotNull { it.substringBefore('|').trim().substringBefore(' ').substringBefore(':').takeIf(String::isNotEmpty) }
+                    // "libfoo (>= 1.2) | libbar": the choices, without versions.
+                    .map { choice -> choice.split('|').mapNotNull { it.trim().substringBefore(' ').substringBefore(':').takeIf(String::isNotEmpty) } }
+                    .filter { it.isNotEmpty() }
                 map[name] = Package(name, fields["Version"].orEmpty(), depends, fields["Filename"].orEmpty(), fields["SHA256"].orEmpty(), fields["Size"]?.toLongOrNull() ?: 0)
             }
             fields.clear()
@@ -98,7 +105,9 @@ class PackagedRuntimes(private val root: File, private val cache: File) {
             if (p in wanted) continue
             val pkg = all[p] ?: throw IOException("package $p is not in the repository")
             wanted += p
-            todo += pkg.depends.filter { it in all }
+            // Of several choices: one that is being installed anyway, else the first that exists.
+            val roots = setOf(name) + extra
+            todo += pkg.depends.mapNotNull { choices -> choices.firstOrNull { it in wanted || it in roots } ?: choices.firstOrNull { it in all } }
         }
         val packages = wanted.map { all.getValue(it) }
         val total = packages.sumOf { it.size }
@@ -115,6 +124,9 @@ class PackagedRuntimes(private val root: File, private val cache: File) {
             before += pkg.size
         }
         File(prefix, "tmp").mkdirs()
+        // The packages expect a shell of their own (Node.js starts commands with "<prefix>/bin/sh"): the system's.
+        val shell = File(prefix, "bin/sh")
+        if (!Files.exists(shell.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) { shell.parentFile?.mkdirs(); Files.createSymbolicLink(shell.toPath(), Paths.get("/system/bin/sh")) }
         File(tmp, ".complete").writeText(all.getValue(name).version)
         val target = dir(name).apply { deleteRecursively() }
         if (!tmp.renameTo(target)) throw IOException("cannot move the runtime into place")
