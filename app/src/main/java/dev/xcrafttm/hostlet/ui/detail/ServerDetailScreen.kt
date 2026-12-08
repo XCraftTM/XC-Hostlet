@@ -615,37 +615,7 @@ private fun FilesTab(vm: FilesViewModel = hiltViewModel()) {
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    ui.open?.let { Editor(it, vm) }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Editor(file: OpenFile, vm: FilesViewModel) {
-    var confirmClose by remember { mutableStateOf(false) }
-    val close = { if (file.changed) confirmClose = true else vm.close() }
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(file.path.substringAfterLast('/'), maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Monospace) },
-                    navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
-                    actions = { IconButton(onClick = vm::save, enabled = file.changed) { Icon(Icons.Rounded.Save, stringResource(R.string.save)) } },
-                )
-            },
-        ) { pad ->
-            OutlinedTextField(
-                value = file.text, onValueChange = vm::edit,
-                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                modifier = Modifier.padding(pad).fillMaxSize().imePadding().padding(8.dp),
-            )
-        }
-    }
-    if (confirmClose) AlertDialog(
-        onDismissRequest = { confirmClose = false },
-        title = { Text(stringResource(R.string.files_discard_title)) },
-        confirmButton = { TextButton(onClick = { confirmClose = false; vm.close() }) { Text(stringResource(R.string.files_discard)) } },
-        dismissButton = { TextButton(onClick = { confirmClose = false }) { Text(stringResource(R.string.cancel)) } },
-    )
+    ui.open?.let { EditorDialog(it, vm) }
 }
 
 // ------------------------------------------------------------------------------------- players

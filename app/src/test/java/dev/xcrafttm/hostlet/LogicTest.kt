@@ -99,6 +99,23 @@ class LogicTest {
     }
 
     @Test
+    fun syntaxHighlightingKeepsTheTextAndColoursIt() {
+        val c = dev.xcrafttm.hostlet.ui.detail.SyntaxColors(
+            androidx.compose.ui.graphics.Color.Gray, androidx.compose.ui.graphics.Color.Blue, androidx.compose.ui.graphics.Color.Green,
+            androidx.compose.ui.graphics.Color.Magenta, androidx.compose.ui.graphics.Color.Red,
+        )
+        val yaml = "# comment\nsettings:\n  name: \"a # b\"\n  port: 25565\n"
+        val out = dev.xcrafttm.hostlet.ui.detail.Syntax.highlight(yaml, "config.yml", c)
+        assertEquals(yaml, out.text)
+        val coloured = out.spanStyles.map { yaml.substring(it.start, it.end) to it.item.color }
+        assertTrue(coloured.contains("# comment" to c.comment))
+        assertTrue(coloured.contains("\"a # b\"" to c.string))
+        assertTrue(coloured.contains("port" to c.key))
+        assertTrue(coloured.contains("25565" to c.literal))
+        assertEquals("plain", dev.xcrafttm.hostlet.ui.detail.Syntax.highlight("plain", "notes.txt", c).text)
+    }
+
+    @Test
     fun platformsFollowTheSoftware() {
         assertEquals(Platform.Bukkit, Platform.of("LEAF"))
         assertEquals(Platform.Velocity, Platform.of("VELOCITY"))

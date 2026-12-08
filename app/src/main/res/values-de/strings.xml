@@ -427,4 +427,5 @@
     <string name="content_sort_title">Sortieren nach</string>
     <string name="content_version_title">Version</string>
     <string name="content_categories_title">Kategorien</string>
+    <string name="editor_wrap">Lange Zeilen umbrechen</string>
 </resources>
