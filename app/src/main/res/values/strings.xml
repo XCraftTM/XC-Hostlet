@@ -433,4 +433,16 @@
     <string name="content_version_title">Version</string>
     <string name="content_categories_title">Categories</string>
     <string name="editor_wrap">Wrap long lines</string>
+    <string name="players_filter_all">All</string>
+    <string name="players_filter_ops">Operators</string>
+    <string name="players_search">Search players…</string>
+    <string name="players_health">Health</string>
+    <string name="players_food">Food</string>
+    <string name="players_level">Level</string>
+    <string name="players_mode">Game mode</string>
+    <string name="players_position">At %1$d, %2$d, %3$d in %4$s</string>
+    <string name="players_items">%1$d item stacks</string>
+    <string name="players_saved_state">As of when they were last saved.</string>
+    <string name="players_text_hint">Message, or reason for a kick or ban</string>
+    <string name="players_message">Send message</string>
 </resources>

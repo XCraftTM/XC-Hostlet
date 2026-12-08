@@ -93,6 +93,28 @@ class PlayersViewModel @Inject constructor(
         return online
     }
 
+    /** What a player's save file says: how they are doing and where they were last. */
+    data class Details(val health: Float?, val food: Int?, val level: Int?, val gamemode: Int?, val position: Triple<Int, Int, Int>?, val dimension: String?, val items: Int?, val lastSeen: Long?)
+
+    private fun uuidOf(name: String): String? = runCatching {
+        Json.parseToJsonElement(File(dir, "usercache.json").readText()).jsonArray
+            .firstOrNull { it.jsonObject["name"]?.jsonPrimitive?.content.equals(name, ignoreCase = true) }?.jsonObject?.get("uuid")?.jsonPrimitive?.content
+    }.getOrNull()
+
+    /** Reads `<world>/playerdata/<uuid>.dat`; null when the player never joined or the server keeps no such file. */
+    suspend fun details(name: String): Details? = withContext(Dispatchers.IO) {
+        val uuid = uuidOf(name) ?: return@withContext null
+        val world = dev.xcrafttm.hostlet.servers.ServerProperties.read(File(dir, "server.properties"))["level-name"]?.takeIf { it.isNotBlank() } ?: "world"
+        val file = File(dir, "$world/playerdata/$uuid.dat").takeIf { it.isFile } ?: return@withContext null
+        val nbt = dev.xcrafttm.hostlet.servers.Nbt.read(file) ?: return@withContext null
+        val pos = (nbt["Pos"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.takeIf { it.size == 3 }
+        Details(
+            health = (nbt["Health"] as? Number)?.toFloat(), food = (nbt["foodLevel"] as? Number)?.toInt(), level = (nbt["XpLevel"] as? Number)?.toInt(),
+            gamemode = (nbt["playerGameType"] as? Number)?.toInt(), position = pos?.let { Triple(it[0], it[1], it[2]) },
+            dimension = (nbt["Dimension"] as? String)?.substringAfter(':'), items = (nbt["Inventory"] as? List<*>)?.size, lastSeen = file.lastModified(),
+        )
+    }
+
     fun command(command: String) {
         manager.requestSend(id, command)
         viewModelScope.launch { delay(800); refresh() }

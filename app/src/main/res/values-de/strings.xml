@@ -428,4 +428,16 @@
     <string name="content_version_title">Version</string>
     <string name="content_categories_title">Kategorien</string>
     <string name="editor_wrap">Lange Zeilen umbrechen</string>
+    <string name="players_filter_all">Alle</string>
+    <string name="players_filter_ops">Operatoren</string>
+    <string name="players_search">Spieler suchen…</string>
+    <string name="players_health">Leben</string>
+    <string name="players_food">Hunger</string>
+    <string name="players_level">Level</string>
+    <string name="players_mode">Spielmodus</string>
+    <string name="players_position">Bei %1$d, %2$d, %3$d in %4$s</string>
+    <string name="players_items">%1$d Item-Stapel</string>
+    <string name="players_saved_state">Stand der letzten Speicherung.</string>
+    <string name="players_text_hint">Nachricht oder Grund für Kick/Bann</string>
+    <string name="players_message">Nachricht senden</string>
 </resources>
