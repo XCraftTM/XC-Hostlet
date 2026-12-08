@@ -318,3 +318,30 @@ Not taken over from Anvil-MC: AI crash analyzer (needs a paid service), PumpkinM
 - Not yet device-verified: runtime unpacked from the package (jre25 was removed on the phone for this
   test; the next start of a Java 25 server unpacks it), About page, ViaVersion switch, offline map,
   content pages, pull to refresh.
+
+## Apps and wizard round 2026-12-08 (evening)
+
+Concept:
+- **Apps** = programs that are not Minecraft servers (Discord bots, small web services). Software ids
+  `NODEJS` / `PYTHON`; one server entry, folder and console like every server (`servers/Apps.kt`).
+- **Runtimes** come as Termux packages (Node.js LTS/Current, Python 3 + pip): `PackagedRuntimes`
+  (core/runtime) resolves the dependency closure from the repository's package list, verifies each
+  .deb's SHA-256 and unpacks it into `files/packages/<name>/usr`. Shared by all apps of a kind.
+- **Starting programs**: Android does not execute files from app storage. `native/exec/hostlet_exec.c`
+  (`libhostletexec.so`, LD_PRELOAD) rewrites every exec to `linker64 <program>` or to the script's
+  interpreter, answers `/proc/self/exe` with the real program (npm/node need it) and redirects the
+  packages' fixed install path. The app starts `/system/bin/sh -c "<install deps if changed>; exec <command>"`.
+- **Entry fields**: `serverArgs` = start command, `appEnv` = NAME=value lines, `appInstall`,
+  `buildUuid` = runtime package. DB version 10.
+- No C compiler on the phone: npm/pip packages that must compile native code do not install
+  (pure-Python fallbacks of aiohttp & co. are switched on by environment variables).
+- **Wizard**: steps by kind — server: Software → Version → Basics → Game → Features → Review;
+  proxy/Pumpkin/modpack skip what does not apply; app: Software → Project → Basics → Review.
+  Game settings are written to server.properties at creation.
+- **Catalog**: `SoftwareCatalog` keeps mcjars' software list in files and prefetches icons; the image
+  loader's disk cache lives in files (not purgeable cache).
+
+NOT device-tested (phone unreachable when it was built): the whole apps path — in particular whether
+Node.js/Python start through the exec layer on Android 17 — the new wizard, the start tab, the catalog.
+Unit tests cover start command detection and env parsing; `PackagesTest` (HOSTLET_NET_TESTS=1) installs
+Python from the real repository on the build machine.
