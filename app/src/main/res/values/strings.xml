@@ -550,4 +550,9 @@
     <string name="credit_modrinth">Plugins, mods and modpacks</string>
     <string name="credit_market">Plugins for Pumpkin</string>
     <string name="credit_heads">Player heads</string>
+    <string name="pumpkin_version">Change Pumpkin version</string>
+    <string name="pumpkin_version_note">Installed: %1$s. The chosen version is downloaded (about 100 MB); worlds and settings stay. Development builds are newer but may break things.</string>
+    <string name="pumpkin_version_none">Could not load the list. Check the internet connection.</string>
+    <string name="pumpkin_stable">Release</string>
+    <string name="pumpkin_dev">Development build</string>
 </resources>

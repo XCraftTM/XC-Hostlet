@@ -5,21 +5,21 @@ import java.io.File
 
 /**
  * Pumpkin: a Minecraft server written in Rust. It is a program of its own, not a Java
- * application, and Android only runs programs that come with the app, so its official Android
- * build is packaged as a native library (`libpumpkin.so`) and updated with the app.
+ * application. Its official Android builds are downloaded per version (see [PumpkinBuilds]) and
+ * started through the system's program loader.
  */
 object Pumpkin {
     const val SOFTWARE = "PUMPKIN"
-    /** The packaged release and the Minecraft version it serves. */
-    const val RELEASE = "0.2.2"
+    /** What a new server is called until the newest release is known. */
     const val MINECRAFT = "26.3"
+    /** Android's loader for 64-bit programs: it runs a program file that is not part of the app. */
+    const val LOADER = "/system/bin/linker64"
 
     fun isPumpkin(software: String) = software.uppercase() == SOFTWARE
 
-    fun binary(context: Context) = File(context.applicationInfo.nativeLibraryDir, "libpumpkin.so")
-
-    /** Whether this build of the app carries Pumpkin (it exists for arm64 only). */
-    fun available(context: Context) = binary(context).isFile
+    /** Pumpkin publishes Android builds for 64-bit ARM only. */
+    @Suppress("UNUSED_PARAMETER")
+    fun available(context: Context) = "arm64-v8a" in android.os.Build.SUPPORTED_ABIS && File(LOADER).exists()
 
     /** Console line that tells the server is up. */
     val DONE = Regex("""(?i)started server|server is now running|done \(""")

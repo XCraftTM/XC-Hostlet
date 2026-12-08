@@ -93,6 +93,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
@@ -878,6 +879,7 @@ internal class ManageState {
     var rename by mutableStateOf(false)
     var editBar by mutableStateOf(false)
     var pickVersion by mutableStateOf(false)
+    var pickPumpkin by mutableStateOf(false)
     var confirmDelete by mutableStateOf(false)
     var leftOver by mutableStateOf<List<String>?>(null)
     var error by mutableStateOf<String?>(null)
@@ -930,6 +932,7 @@ private fun ManageItems(
     val duplicateTitle = stringResource(R.string.duplicate_title); val duplicateText = stringResource(R.string.duplicate_confirm, s.name)
     item(duplicateTitle, Icons.Rounded.Folder, enabled = idle) { m.confirm = Triple(duplicateTitle, duplicateText) { vm.duplicate(copySuffix, { onBack() }, { m.error = it }) } }
     if (!pumpkin) item(stringResource(R.string.version_change), Icons.Rounded.Download, enabled = idle) { vm.loadVersions(); m.pickVersion = true }
+    else item(stringResource(R.string.pumpkin_version), Icons.Rounded.Download, enabled = idle) { vm.loadPumpkinBuilds(); m.pickPumpkin = true }
     val reinstallTitle = stringResource(R.string.reinstall); val reinstallText = stringResource(R.string.reinstall_confirm, s.buildName)
     item(reinstallTitle, Icons.Rounded.Download, enabled = !running && s.installState != InstallState.Installing) { m.confirm = Triple(reinstallTitle, reinstallText) { vm.reinstall() } }
     if (running) Text(stringResource(R.string.transfer_stop_first), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 220.dp))
@@ -1009,6 +1012,34 @@ private fun ManageDialogs(m: ManageState, vm: ServerDetailViewModel, worlds: Wor
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { m.pickVersion = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    if (m.pickPumpkin) {
+        val builds by vm.pumpkinBuilds.collectAsStateWithLifecycle()
+        AlertDialog(
+            onDismissRequest = { m.pickPumpkin = false },
+            title = { Text(stringResource(R.string.pumpkin_version)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.pumpkin_version_note, s.buildName.ifBlank { "–" }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val list = builds
+                    if (list == null) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                    else if (list.isEmpty()) Text(stringResource(R.string.pumpkin_version_none), modifier = Modifier.padding(top = 12.dp))
+                    else LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(list, key = { it.tag }) { b ->
+                            ListItem(
+                                modifier = Modifier.clickable { m.pickPumpkin = false; vm.setPumpkinBuild(b) },
+                                headlineContent = { Text(b.tag) },
+                                supportingContent = { Text(listOfNotNull(stringResource(if (b.stable) R.string.pumpkin_stable else R.string.pumpkin_dev), b.published, formatSize(b.size)).joinToString(" · ")) },
+                                trailingContent = { if (b.tag == s.buildName) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                                colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { m.pickPumpkin = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     m.leftOver?.let { left ->

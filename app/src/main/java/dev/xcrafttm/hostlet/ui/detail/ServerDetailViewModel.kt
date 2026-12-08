@@ -169,6 +169,17 @@ class ServerDetailViewModel @Inject constructor(
         _working.value = false
     }
 
+    private val _pumpkinBuilds = MutableStateFlow<List<dev.xcrafttm.hostlet.servers.PumpkinBuilds.Build>?>(null)
+    /** Pumpkin builds to choose from; null until loaded. */
+    val pumpkinBuilds: StateFlow<List<dev.xcrafttm.hostlet.servers.PumpkinBuilds.Build>?> = _pumpkinBuilds
+    fun loadPumpkinBuilds() = viewModelScope.launch { _pumpkinBuilds.value = null; _pumpkinBuilds.value = runCatching { manager.pumpkinBuilds.builds(refresh = true) }.getOrDefault(emptyList()) }
+
+    /** Switches the server to another Pumpkin build and downloads it. */
+    fun setPumpkinBuild(build: dev.xcrafttm.hostlet.servers.PumpkinBuilds.Build) = viewModelScope.launch {
+        dao.get(id)?.let { dao.update(it.copy(buildName = build.tag, version = build.minecraft ?: it.version)) }
+        manager.install(id)
+    }
+
     /** A backup from the menu; it shows up in the backups tab. */
     fun backupNow() = viewModelScope.launch {
         _working.value = true

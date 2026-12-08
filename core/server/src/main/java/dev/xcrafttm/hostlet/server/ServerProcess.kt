@@ -75,15 +75,16 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
 
     /**
      * Starts a server that is a program of its own instead of a Java application (e.g. Pumpkin).
-     * [executable] must be one Android may run, i.e. from the app's native library folder.
+     * Android only starts programs directly that come with the app; any other [executable] is run
+     * through [loader], the system's own program loader.
      * The server counts as running once a console line matches [done].
      */
-    fun startNative(executable: File, directory: File, args: List<String>, done: Regex) {
+    fun startNative(executable: File, directory: File, args: List<String>, done: Regex, loader: String? = null) {
         check(process == null) { "already running" }
         _state.value = ServerState.Starting
         append("> ${executable.name} ${args.joinToString(" ")}".trim())
         run(directory, done) {
-            ProcessBuilder(listOf(executable.absolutePath) + args).directory(directory).redirectErrorStream(true).apply {
+            ProcessBuilder(listOfNotNull(loader, executable.absolutePath) + args).directory(directory).redirectErrorStream(true).apply {
                 environment()["HOME"] = directory.absolutePath
                 environment()["TMPDIR"] = directory.absolutePath
             }

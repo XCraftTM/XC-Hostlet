@@ -57,6 +57,7 @@ class ServerManager @Inject constructor(
     val addons: Addons,
     private val schedules: dev.xcrafttm.hostlet.data.ScheduleDao,
     private val modpacks: dev.xcrafttm.hostlet.content.Modpacks,
+    val pumpkinBuilds: PumpkinBuilds,
 ) {
     private val processes = HashMap<Long, ServerProcess>()
 
@@ -218,10 +219,18 @@ class ServerManager @Inject constructor(
         dao.setInstallState(id, InstallState.Installing, null)
         try {
             if (Pumpkin.isPumpkin(server.software)) {
-                // Pumpkin comes with the app; its folder fills itself on the first start.
+                // Pumpkin is one program file; the server's folder fills itself on the first start.
                 check(Pumpkin.available(context)) { "this device cannot run Pumpkin" }
+                progress(id, InstallProgress(InstallProgress.Phase.Files, "Pumpkin"))
+                val build = pumpkinBuilds.resolve(server.buildName)
+                pumpkinBuilds.ensure(build, fresh = true) { done, total ->
+                    progress(id, InstallProgress(InstallProgress.Phase.Files, "Pumpkin ${build.tag}", if (total > 0) done.toFloat() / total else null))
+                }
                 withContext(Dispatchers.IO) { server.directory(context).mkdirs() }
+                dao.get(id)?.let { dao.update(it.copy(buildName = build.tag, version = build.minecraft ?: it.version)) }
                 dao.setInstallState(id, InstallState.Ready, null)
+                _installs.update { it - id }
+                runCatching { pumpkinBuilds.prune(dao.all().filter { Pumpkin.isPumpkin(it.software) }.map { it.buildName }.toSet() + build.tag) }
                 return@launch
             }
             progress(id, InstallProgress(InstallProgress.Phase.Files, "mcjars.app"))
@@ -324,7 +333,8 @@ class ServerManager @Inject constructor(
             if (Pumpkin.isPumpkin(server.software)) {
                 val dir = server.directory(context)
                 addons.preparePumpkin(server, dir, publicPorts(server))
-                process.startNative(Pumpkin.binary(context), dir, emptyList(), Pumpkin.DONE)
+                val binary = pumpkinBuilds.binary(server.buildName).takeIf { it.isFile } ?: pumpkinBuilds.ensure(pumpkinBuilds.resolve(server.buildName))
+                process.startNative(binary, dir, emptyList(), Pumpkin.DONE, loader = Pumpkin.LOADER)
                 return
             }
             val runtime = runtimes.ensure(runtimes.majorFor(server.requiredJava))

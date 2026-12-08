@@ -173,7 +173,7 @@ class CreateServerViewModel @Inject constructor(
 
     val pumpkinAvailable: Boolean = dev.xcrafttm.hostlet.servers.Pumpkin.available(context)
 
-    /** Pumpkin has one version, the packaged one: straight to the settings. */
+    /** Pumpkin starts with its newest release (it can be changed later): straight to the settings. */
     fun pickPumpkin() = viewModelScope.launch {
         val port = manager.freePort(25565)
         _ui.update {
@@ -290,7 +290,7 @@ class CreateServerViewModel @Inject constructor(
             val id = manager.create(
                 ServerEntity(
                     name = s.settings.name.trim(), software = s.bundled, version = dev.xcrafttm.hostlet.servers.Pumpkin.MINECRAFT,
-                    buildName = dev.xcrafttm.hostlet.servers.Pumpkin.RELEASE, buildUuid = "", requiredJava = 0, memoryMb = s.settings.memoryMb,
+                    buildName = "", buildUuid = "", requiredJava = 0, memoryMb = s.settings.memoryMb,
                     port = s.portValue!!, jvmPreset = JvmFlagPreset.None.name, proxy = false, eulaAccepted = s.settings.eula, bedrock = s.settings.bedrock,
                 ),
             )

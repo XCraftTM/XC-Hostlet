@@ -47,7 +47,6 @@ private const val APACHE = "Apache-2.0.txt"
 
 /** Parts that are inside the app package. Their license texts ship with the app. */
 private val INCLUDED = listOf(
-    Credit("Pumpkin", R.string.credit_pumpkin, "GPL-3.0", "https://github.com/Pumpkin-MC/Pumpkin", "GPL-3.0.txt"),
     Credit("libdatachannel · libdatachannel-java", R.string.credit_datachannel, "MPL-2.0", "https://github.com/opencollab-incubator/libdatachannel-java", "MPL-2.0.txt"),
     Credit("Kotlin · kotlinx.coroutines · kotlinx.serialization", R.string.credit_library, "Apache-2.0", "https://kotlinlang.org", APACHE),
     Credit("AndroidX · Jetpack Compose · Material 3 · Room · Navigation", R.string.credit_library, "Apache-2.0", "https://developer.android.com/jetpack", APACHE),
@@ -61,6 +60,7 @@ private val INCLUDED = listOf(
 
 /** Parts the app fetches for the user when a server needs them. */
 private val FETCHED = listOf(
+    Credit("Pumpkin", R.string.credit_pumpkin, "GPL-3.0", "https://github.com/Pumpkin-MC/Pumpkin", "GPL-3.0.txt"),
     Credit("OpenJDK", R.string.credit_openjdk, "GPL-2.0 + Classpath Exception", "https://github.com/AngelAuraMC/angelauramc-openjdk-build", "GPL-2.0-with-classpath-exception.txt"),
     Credit("Java Native Access (JNA)", R.string.credit_jna, "Apache-2.0 / LGPL-2.1", "https://github.com/java-native-access/jna", APACHE),
     Credit("Geyser · Floodgate", R.string.credit_geyser, "MIT", "https://geysermc.org"),
