@@ -128,11 +128,28 @@ class ServerDetailViewModel @Inject constructor(
         _working.value = false
     }
 
-    fun duplicate(suffix: String, done: (Long) -> Unit, failed: (String) -> Unit) = viewModelScope.launch {
-        _working.value = true
-        runCatching { transfer.duplicate(id, suffix) }.fold(done) { failed(it.message ?: "$it") }
-        _working.value = false
+    private val _copy = MutableStateFlow<dev.xcrafttm.hostlet.servers.Transfer.CopyProgress?>(null)
+    /** Progress of the duplicate being made; null when none is. */
+    val copy: StateFlow<dev.xcrafttm.hostlet.servers.Transfer.CopyProgress?> = _copy
+    private var copyJob: kotlinx.coroutines.Job? = null
+
+    fun duplicate(suffix: String, done: (Long) -> Unit, failed: (String) -> Unit) {
+        copyJob = viewModelScope.launch {
+            try {
+                val copy = transfer.duplicate(id, suffix) { _copy.value = it }
+                done(copy)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed(e.message ?: "$e")
+            } finally {
+                _copy.value = null
+            }
+        }
     }
+
+    /** Stops the duplicate; what was copied so far is removed. */
+    fun cancelDuplicate() { copyJob?.cancel() }
 
     private val _versions = MutableStateFlow<List<dev.xcrafttm.hostlet.mcjars.Version>?>(null)
     /** Versions the server can switch to; null until loaded. */

@@ -299,7 +299,7 @@
     <string name="console_history">Earlier commands</string>
     <string name="history_empty">Readings appear after a moment.</string>
     <string name="transfer_title">Send to another phone</string>
-    <string name="transfer_help">Packs the whole server into one file and opens the share menu (Quick Share, USB, …). Import it on the other phone under New server.</string>
+    <string name="transfer_help">Packs the whole server into one file and opens the share menu (Quick Share, USB, …). Import it on the other phone under New server. The server stays on this phone too.</string>
     <string name="transfer_stop_first">Stop the server first.</string>
     <string name="duplicate_title">Duplicate</string>
     <string name="duplicate_help">A copy of this server with its own port.</string>
@@ -513,4 +513,9 @@
     <string name="map_off">The world map is switched off. Switch it on under Features in the menu at the top right.</string>
     <string name="map_full">Full screen</string>
     <string name="map_full_exit">Leave full screen</string>
+    <string name="duplicate_confirm">Makes a complete copy of “%1$s”: worlds, plugins and settings, with its own port. The copy is not shared publicly and needs as much storage as the original.</string>
+    <string name="reinstall_confirm">Downloads the server program (build %1$s) again and replaces it. Worlds, plugins and settings stay as they are. Useful when the server no longer starts because its files are damaged.</string>
+    <string name="duplicate_running">Duplicating…</string>
+    <string name="duplicate_files">%1$d of %2$d files</string>
+    <string name="duplicate_speed">%1$s per second · about %2$s left</string>
 </resources>

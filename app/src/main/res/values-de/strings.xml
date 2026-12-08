@@ -294,7 +294,7 @@
     <string name="console_history">Frühere Befehle</string>
     <string name="history_empty">Messwerte erscheinen nach kurzer Zeit.</string>
     <string name="transfer_title">Auf anderes Handy übertragen</string>
-    <string name="transfer_help">Packt den ganzen Server in eine Datei und öffnet das Teilen-Menü (Quick Share, USB, …). Auf dem anderen Handy unter „Neuer Server“ importieren.</string>
+    <string name="transfer_help">Packt den ganzen Server in eine Datei und öffnet das Teilen-Menü (Quick Share, USB, …). Auf dem anderen Handy unter „Neuer Server“ importieren. Der Server bleibt auch auf diesem Handy.</string>
     <string name="transfer_stop_first">Stoppe zuerst den Server.</string>
     <string name="duplicate_title">Duplizieren</string>
     <string name="duplicate_help">Eine Kopie dieses Servers mit eigenem Port.</string>
@@ -508,4 +508,9 @@
     <string name="map_off">Die Weltkarte ist aus. Schalte sie oben rechts im Menü unter „Funktionen“ ein.</string>
     <string name="map_full">Vollbild</string>
     <string name="map_full_exit">Vollbild verlassen</string>
+    <string name="duplicate_confirm">Erstellt eine vollständige Kopie von „%1$s“: Welten, Plugins und Einstellungen, mit eigenem Port. Die Kopie ist nicht öffentlich freigegeben und braucht so viel Speicher wie das Original.</string>
+    <string name="reinstall_confirm">Lädt das Serverprogramm (Build %1$s) erneut herunter und ersetzt es. Welten, Plugins und Einstellungen bleiben unverändert. Hilft, wenn der Server wegen beschädigter Dateien nicht mehr startet.</string>
+    <string name="duplicate_running">Wird dupliziert…</string>
+    <string name="duplicate_files">%1$d von %2$d Dateien</string>
+    <string name="duplicate_speed">%1$s pro Sekunde · noch etwa %2$s</string>
 </resources>

@@ -11,7 +11,9 @@ import dev.xcrafttm.hostlet.data.ScheduleEntity
 import dev.xcrafttm.hostlet.data.ServerDao
 import dev.xcrafttm.hostlet.data.ServerEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -128,16 +130,72 @@ class Transfer @Inject constructor(
         }
     }
 
-    /** A copy of server [id] with its own port; returns the copy's id. */
-    suspend fun duplicate(id: Long, nameSuffix: String): Long = withContext(Dispatchers.IO) {
-        val tmp = File(context.cacheDir, "duplicate-${System.nanoTime()}.zip")
+    /** How far a copy is: files and bytes done out of all, and when it began. */
+    data class CopyProgress(val files: Int, val totalFiles: Int, val bytes: Long, val totalBytes: Long, val startedAt: Long)
+
+    /**
+     * A copy of server [id] with its own port; returns the copy's id. The files are copied one by
+     * one, [progress] hears about it, and cancelling the coroutine leaves nothing behind.
+     */
+    suspend fun duplicate(id: Long, nameSuffix: String, progress: (CopyProgress) -> Unit = {}): Long = withContext(Dispatchers.IO) {
+        val s = dao.get(id) ?: throw IOException("no such server")
+        val base = s.directory(context).canonicalFile
+        // What a reinstall brings back (server jar, libraries) is not copied.
+        val entries = base.walkTopDown().onEnter { it == base || it.parentFile != base || it.name !in Backups.SKIP }
+            .filter { it != base && it.name != "session.lock" && it.name != Bridge.SOCKET }.toList()
+        val files = entries.filter { it.isFile }
+        val totalBytes = files.sumOf { it.length() }
+        val started = System.currentTimeMillis()
+        val staging = File(context.filesDir, "servers/.copy-${System.nanoTime()}").apply { mkdirs() }
         try {
-            tmp.outputStream().use { export(id, it) }
-            val copy = tmp.inputStream().use { import(it) }
-            dao.get(copy)?.let { dao.update(it.copy(name = "${it.name} $nameSuffix".take(60))) }
+            var doneFiles = 0
+            var doneBytes = 0L
+            var told = 0L
+            fun tell(force: Boolean = false) {
+                val now = System.currentTimeMillis()
+                if (force || now - told >= 150) { told = now; progress(CopyProgress(doneFiles, files.size, doneBytes, totalBytes, started)) }
+            }
+            tell(true)
+            val buffer = ByteArray(256 * 1024)
+            for (f in entries) {
+                coroutineContext.ensureActive()
+                val out = File(staging, f.relativeTo(base).path)
+                if (f.isDirectory) { out.mkdirs(); continue }
+                if (!f.isFile) continue
+                out.parentFile?.mkdirs()
+                runCatching {
+                    f.inputStream().use { input ->
+                        out.outputStream().use { output ->
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                output.write(buffer, 0, n)
+                                doneBytes += n
+                                tell()
+                            }
+                        }
+                    }
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                doneFiles++
+                tell()
+            }
+            tell(true)
+            coroutineContext.ensureActive()
+            val copy = dao.insert(
+                s.copy(
+                    id = 0, name = "${s.name} $nameSuffix".take(60), port = manager.freePort(s.port), gatewayName = null, proxyId = null,
+                    installState = InstallState.Installing, installError = null, createdAt = System.currentTimeMillis(),
+                ),
+            )
+            val target = File(context.filesDir, "servers/$copy")
+            target.deleteRecursively()
+            if (!staging.renameTo(target)) { dao.delete(copy); throw IOException("could not store the server") }
+            schedules.all(id).forEach { schedules.insert(it.copy(id = 0, serverId = copy)) }
+            manager.install(copy)
             copy
         } finally {
-            tmp.delete()
+            staging.deleteRecursively()
         }
     }
 

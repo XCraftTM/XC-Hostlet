@@ -881,6 +881,8 @@ internal class ManageState {
     var confirmDelete by mutableStateOf(false)
     var leftOver by mutableStateOf<List<String>?>(null)
     var error by mutableStateOf<String?>(null)
+    /** An action waiting for a "yes": what it is called, what it does, and the action itself. */
+    var confirm by mutableStateOf<Triple<String, String, () -> Unit>?>(null)
 }
 
 /** The server's own entries of the menu at the top right: features, settings, managing, deleting. */
@@ -914,16 +916,22 @@ private fun ManageItems(
     item(stringResource(R.string.rename), Icons.Rounded.Edit) { m.rename = true }
     // These copy or replace the server's files, which must not change meanwhile.
     val idle = ready && !running && !working
-    item(stringResource(R.string.transfer_title), Icons.Rounded.Upload, enabled = idle) {
-        vm.exportForSharing({ uri ->
-            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip")
-                .putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            context.startActivity(android.content.Intent.createChooser(send, null))
-        }, { m.error = it })
+    // Each of these first says what it does and asks.
+    val transferTitle = stringResource(R.string.transfer_title); val transferText = stringResource(R.string.transfer_help)
+    item(transferTitle, Icons.Rounded.Upload, enabled = idle) {
+        m.confirm = Triple(transferTitle, transferText) {
+            vm.exportForSharing({ uri ->
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip")
+                    .putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.startActivity(android.content.Intent.createChooser(send, null))
+            }, { m.error = it })
+        }
     }
-    item(stringResource(R.string.duplicate_title), Icons.Rounded.Folder, enabled = idle) { vm.duplicate(copySuffix, { onBack() }, { m.error = it }) }
+    val duplicateTitle = stringResource(R.string.duplicate_title); val duplicateText = stringResource(R.string.duplicate_confirm, s.name)
+    item(duplicateTitle, Icons.Rounded.Folder, enabled = idle) { m.confirm = Triple(duplicateTitle, duplicateText) { vm.duplicate(copySuffix, { onBack() }, { m.error = it }) } }
     if (!pumpkin) item(stringResource(R.string.version_change), Icons.Rounded.Download, enabled = idle) { vm.loadVersions(); m.pickVersion = true }
-    item(stringResource(R.string.reinstall), Icons.Rounded.Download, enabled = !running && s.installState != InstallState.Installing) { vm.reinstall() }
+    val reinstallTitle = stringResource(R.string.reinstall); val reinstallText = stringResource(R.string.reinstall_confirm, s.buildName)
+    item(reinstallTitle, Icons.Rounded.Download, enabled = !running && s.installState != InstallState.Installing) { m.confirm = Triple(reinstallTitle, reinstallText) { vm.reinstall() } }
     if (running) Text(stringResource(R.string.transfer_stop_first), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 220.dp))
     HorizontalDivider()
     item(stringResource(R.string.delete), Icons.Rounded.Delete, enabled = s.installState != InstallState.Installing, danger = true) { m.confirmDelete = true }
@@ -1003,7 +1011,38 @@ private fun ManageDialogs(m: ManageState, vm: ServerDetailViewModel, worlds: Wor
     m.error?.let { e ->
         AlertDialog(onDismissRequest = { m.error = null }, text = { Text(e) }, confirmButton = { TextButton(onClick = { m.error = null }) { Text(stringResource(R.string.problem_dismiss)) } })
     }
-    // Exporting, copying and changing the version take a while.
+    m.confirm?.let { (title, text, run) ->
+        AlertDialog(
+            onDismissRequest = { m.confirm = null },
+            title = { Text("$title?") }, text = { Text(text) },
+            confirmButton = { TextButton(onClick = { m.confirm = null; run() }) { Text(title) } },
+            dismissButton = { TextButton(onClick = { m.confirm = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    val copy by vm.copy.collectAsStateWithLifecycle()
+    copy?.let { c ->
+        // Not dismissable by a tap beside it: only "Cancel" stops the copy.
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.duplicate_running)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val fraction = if (c.totalBytes > 0) (c.bytes.toFloat() / c.totalBytes).coerceIn(0f, 1f) else 0f
+                    LinearWavyProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                    Text("${(fraction * 100).toInt()} % · ${formatSize(c.bytes)} / ${formatSize(c.totalBytes)}", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.duplicate_files, c.files, c.totalFiles), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val seconds = (System.currentTimeMillis() - c.startedAt) / 1000.0
+                    if (seconds >= 1 && c.bytes > 0) {
+                        val speed = c.bytes / seconds
+                        val left = ((c.totalBytes - c.bytes) / speed).toLong()
+                        Text(stringResource(R.string.duplicate_speed, formatSize(speed.toLong()), if (left >= 60) "${left / 60} min ${left % 60} s" else "$left s"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = vm::cancelDuplicate) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    // Exporting and changing the version take a while.
     val working by vm.working.collectAsStateWithLifecycle()
     if (working) androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
         Surface(shape = MaterialTheme.shapes.large) { Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text(stringResource(R.string.working)); LinearWavyProgressIndicator(Modifier.fillMaxWidth()) } }
