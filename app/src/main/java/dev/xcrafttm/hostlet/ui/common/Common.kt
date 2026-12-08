@@ -32,16 +32,19 @@ import java.time.format.FormatStyle
 @Composable
 fun SoftwareIcon(id: String, type: SoftwareType?, size: Dp = 48.dp, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(size / 4)
+    // Pumpkin is not on mcjars, which names and draws the other kinds: its project's own picture.
+    val pumpkin = type == null && dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(id)
     val color = type?.color?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() }
-        ?: MaterialTheme.colorScheme.secondaryContainer
+        ?: if (pumpkin) Color(0xFFE8792B) else MaterialTheme.colorScheme.secondaryContainer
     val fallback = @Composable {
         Box(Modifier.size(size).clip(shape).background(color), contentAlignment = Alignment.Center) {
             Text((type?.name ?: id).take(1), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
         }
     }
-    if (type?.icon == null) fallback() else SubcomposeAsyncImage(
-        model = type.icon,
-        contentDescription = type.name,
+    val icon = type?.icon ?: if (pumpkin) "https://github.com/Pumpkin-MC.png?size=128" else null
+    if (icon == null) fallback() else SubcomposeAsyncImage(
+        model = icon,
+        contentDescription = type?.name ?: id,
         modifier = modifier.size(size).clip(shape),
         loading = { fallback() },
         error = { fallback() },
