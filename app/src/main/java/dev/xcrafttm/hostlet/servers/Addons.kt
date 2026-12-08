@@ -312,7 +312,7 @@ class Addons @Inject constructor(
     private suspend fun modrinthLatest(project: String, server: ServerEntity, platform: Platform, folder: File, namePart: String) {
         if (folder.listFiles().orEmpty().any { it.name.lowercase().contains(namePart) && it.name.endsWith(".jar") }) return
         val loaders = if (platform == Platform.Bukkit) Software.pluginLoaders(server.software) else Software.modLoaders(server.software)
-        val version = modrinth.versions(project, loaders, server.version).firstOrNull() ?: return
+        val version = Modrinth.preferred(modrinth.versions(project, loaders, server.version), loaders) ?: return
         val file = version.files.firstOrNull { it.primary } ?: version.files.firstOrNull() ?: return
         modrinth.download(file, folder)
     }

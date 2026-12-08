@@ -129,6 +129,17 @@ class LogicTest {
     }
 
     @Test
+    fun aPaperServerGetsThePaperBuild() {
+        fun v(number: String, vararg loaders: String) = dev.xcrafttm.hostlet.content.ProjectVersion(id = number, projectId = "p", number = number, loaders = loaders.toList())
+        val versions = listOf(v("5.30-spigot", "spigot", "bukkit"), v("5.30-paper", "paper", "purpur", "folia"), v("5.29-spigot", "spigot"), v("5.29-paper", "paper"))
+        val paper = listOf("paper", "spigot", "bukkit")
+        assertEquals("5.30-paper", dev.xcrafttm.hostlet.content.Modrinth.preferred(versions, paper)!!.number)
+        assertEquals("5.30-spigot", dev.xcrafttm.hostlet.content.Modrinth.preferred(versions, listOf("spigot", "bukkit"))!!.number)
+        assertEquals(listOf("5.30-paper", "5.30-spigot", "5.29-paper", "5.29-spigot"), dev.xcrafttm.hostlet.content.Modrinth.ordered(versions, paper).map { it.number })
+        assertEquals("1.2.0", dev.xcrafttm.hostlet.content.Modrinth.preferred(listOf(v("1.2.0", "bukkit"), v("1.1.0", "paper")), paper)!!.number)
+    }
+
+    @Test
     fun platformsFollowTheSoftware() {
         assertEquals(Platform.Bukkit, Platform.of("LEAF"))
         assertEquals(Platform.Velocity, Platform.of("VELOCITY"))

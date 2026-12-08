@@ -135,7 +135,7 @@ class ContentViewModel @Inject constructor(
         val kind = _ui.value.kind ?: return
         _ui.update { it.copy(page = ProjectPage(projectId)) }
         viewModelScope.launch {
-            val result = runCatching { modrinth.project(projectId) to modrinth.versions(projectId, loaders(kind), gameVersion) }
+            val result = runCatching { modrinth.project(projectId) to dev.xcrafttm.hostlet.content.Modrinth.ordered(modrinth.versions(projectId, loaders(kind), gameVersion), loaders(kind)) }
             _ui.update { ui ->
                 if (ui.page?.id != projectId) ui
                 else ui.copy(page = result.fold(
@@ -176,7 +176,14 @@ class ContentViewModel @Inject constructor(
             items = items.map { item ->
                 val v = known[item.sha1] ?: return@map item
                 val p = projects[v.projectId]
-                item.copy(projectId = v.projectId, title = p?.title, icon = p?.icon, version = v.number, update = latest[item.sha1]?.takeIf { it.id != v.id })
+                // The other platform's build of the same release is not an update.
+                val newer = latest[item.sha1]?.takeIf { it.id != v.id && dev.xcrafttm.hostlet.content.Modrinth.release(it.number) != dev.xcrafttm.hostlet.content.Modrinth.release(v.number) }
+                // A real update: take the build for this server's own platform, if the release has one.
+                val update = newer?.let { n ->
+                    if (dev.xcrafttm.hostlet.content.Modrinth.rank(n, loaders(kind)) == 0) n
+                    else runCatching { dev.xcrafttm.hostlet.content.Modrinth.preferred(modrinth.versions(v.projectId, loaders(kind), gameVersion), loaders(kind)) }.getOrNull() ?: n
+                }
+                item.copy(projectId = v.projectId, title = p?.title, icon = p?.icon, version = v.number, update = update)
             }
         }
         if (_ui.value.kind == kind) _ui.update { it.copy(installed = items, loading = false) }
@@ -208,7 +215,7 @@ class ContentViewModel @Inject constructor(
     }
 
     private suspend fun installProject(projectId: String, kind: ContentKind, depth: Int, chosen: ProjectVersion? = null) {
-        val version = chosen ?: modrinth.versions(projectId, loaders(kind), gameVersion).firstOrNull()
+        val version = chosen ?: dev.xcrafttm.hostlet.content.Modrinth.preferred(modrinth.versions(projectId, loaders(kind), gameVersion), loaders(kind))
             ?: error(context.getString(dev.xcrafttm.hostlet.R.string.content_no_version))
         val file = version.file ?: error("no file")
         // Replace other files of the same project.

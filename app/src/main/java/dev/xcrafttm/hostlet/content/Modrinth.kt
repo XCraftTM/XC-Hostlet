@@ -114,6 +114,35 @@ class Modrinth(private val http: HttpClient) {
 
     suspend fun project(id: String): Project = http.get("$base/project/$id").body()
 
+    companion object {
+        val json = Json { ignoreUnknownKeys = true }
+
+        private val VARIANT = Regex("[-+_ ](paper|spigot|bukkit|purpur|folia|fabric|forge|neoforge|quilt|velocity|bungeecord|waterfall)$", RegexOption.IGNORE_CASE)
+
+        /** A version number without the platform a variant is for: "5.30-paper" and "5.30-spigot" are one release. */
+        fun release(number: String): String = VARIANT.replace(number.trim(), "")
+
+        /** How well [version] fits a server whose loaders are [loaders], most specific first (lower is better). */
+        fun rank(version: ProjectVersion, loaders: List<String>): Int =
+            version.loaders.map { loaders.indexOf(it.lowercase()) }.filter { it >= 0 }.minOrNull() ?: Int.MAX_VALUE
+
+        /**
+         * The version to install from [versions] (newest first): the newest release, and of its
+         * variants the one built for the server's own platform. Many plugins publish a Paper and a
+         * Spigot build of the same release; a Paper server should get the Paper one.
+         */
+        fun preferred(versions: List<ProjectVersion>, loaders: List<String>): ProjectVersion? {
+            val newest = versions.firstOrNull() ?: return null
+            return versions.filter { release(it.number) == release(newest.number) }.minByOrNull { rank(it, loaders) } ?: newest
+        }
+
+        /** [versions] with the variants of each release ordered by how well they fit the server. */
+        fun ordered(versions: List<ProjectVersion>, loaders: List<String>): List<ProjectVersion> {
+            val order = versions.map { release(it.number) }.distinct()
+            return versions.sortedWith(compareBy({ order.indexOf(release(it.number)) }, { rank(it, loaders) }))
+        }
+    }
+
     /** Content categories (adventure, economy, ...), without loaders and other tag groups. */
     suspend fun categories(): List<String> =
         http.get("$base/tag/category").body<List<Category>>().filter { it.projectType == "mod" && it.header == "categories" }.map { it.name }.distinct()
@@ -166,7 +195,4 @@ class Modrinth(private val http: HttpClient) {
         return target
     }
 
-    companion object {
-        val json = Json { ignoreUnknownKeys = true }
-    }
 }
