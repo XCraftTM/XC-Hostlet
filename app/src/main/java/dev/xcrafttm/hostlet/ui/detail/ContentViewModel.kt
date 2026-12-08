@@ -49,6 +49,9 @@ data class ContentUi(
     val loading: Boolean = false,
     val query: String = "",
     val hits: List<Hit> = emptyList(),
+    /** The page of results shown (from 0) and how many pages there are. */
+    val hitPage: Int = 0,
+    val hitPages: Int = 1,
     val searching: Boolean = false,
     /** Project ids being installed/updated right now. */
     val busy: Set<String> = emptySet(),
@@ -189,7 +192,10 @@ class ContentViewModel @Inject constructor(
         if (_ui.value.kind == kind) _ui.update { it.copy(installed = items, loading = false) }
     }
 
-    fun search(debounce: Boolean = false) {
+    /** Shows another page of the same search. */
+    fun goToPage(page: Int) { if (page in 0 until _ui.value.hitPages && page != _ui.value.hitPage) search(page = page) }
+
+    fun search(debounce: Boolean = false, page: Int = 0) {
         val kind = _ui.value.kind ?: return
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
@@ -197,9 +203,17 @@ class ContentViewModel @Inject constructor(
             _ui.update { it.copy(searching = true, message = null) }
             val u = _ui.value
             val result = runCatching {
-                modrinth.search(u.query.trim(), kind.type, loaders(kind), gameVersion.takeIf { u.matchVersion }, u.sort, u.selectedCategories.toList())
+                modrinth.searchPage(u.query.trim(), kind.type, loaders(kind), gameVersion.takeIf { u.matchVersion }, u.sort, u.selectedCategories.toList(), offset = page * dev.xcrafttm.hostlet.content.Modrinth.PAGE)
             }
-            _ui.update { it.copy(searching = false, hits = result.getOrDefault(emptyList()), message = result.exceptionOrNull()?.message) }
+            val per = dev.xcrafttm.hostlet.content.Modrinth.PAGE
+            _ui.update {
+                it.copy(
+                    searching = false, hits = result.getOrNull()?.first.orEmpty(), hitPage = page,
+                    // Modrinth does not page beyond a fixed number of results.
+                    hitPages = ((result.getOrNull()?.second ?: 0).coerceAtMost(10_000 - per) + per - 1).div(per).coerceAtLeast(1),
+                    message = result.exceptionOrNull()?.message,
+                )
+            }
         }
     }
 

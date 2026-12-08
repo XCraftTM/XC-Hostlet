@@ -125,7 +125,8 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
             if (ui.running && ui.tps != null) Text(stringResource(R.string.players_tps, ui.tps!!, ui.mspt ?: 0.0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             if (!ui.running) Text(stringResource(R.string.players_stopped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             if (shown.isEmpty()) Text(stringResource(R.string.players_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = false, onRefresh = { vm.reload() }, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
                 items(shown, key = { it.name }) { p ->
                     Row(Modifier.fillMaxWidth().clickable { selected = p.name }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         PlayerHead(p.name, p.online, 38)
@@ -137,6 +138,7 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 }
+            }
             }
         }
         FloatingActionButton(onClick = { add = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Icon(Icons.Rounded.Add, stringResource(R.string.players_add)) }

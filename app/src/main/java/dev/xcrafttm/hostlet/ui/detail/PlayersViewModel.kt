@@ -94,6 +94,9 @@ class PlayersViewModel @Inject constructor(
         Json.parseToJsonElement(File(lists, file).readText()).jsonArray.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.content }.toSet()
     }.getOrDefault(emptySet())
 
+    /** Reads everything again right now (pull to refresh). */
+    fun reload() = viewModelScope.launch { refresh() }
+
     private suspend fun refresh() {
         val process = manager.process(id)
         val running = process.state.value == ServerState.Running

@@ -134,8 +134,10 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                 )
             }
         } else {
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize().padding(top = pad.calculateTopPadding())) {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(), bottom = 96.dp),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "system") { dev.xcrafttm.hostlet.ui.system.SystemCard(onSystem) }
@@ -159,6 +161,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                         onOpen = { if (picked.isEmpty()) onOpen(id) else chosen = if (id in picked) picked - id else picked + id },
                         onLongPress = { chosen = if (id in picked) picked - id else picked + id }, onStart = { vm.start(item.server.id) }, onStop = { vm.stop(item.server.id) })
                 }
+            }
             }
         }
     }

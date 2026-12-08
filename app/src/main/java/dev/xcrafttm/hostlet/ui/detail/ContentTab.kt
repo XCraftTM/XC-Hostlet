@@ -38,6 +38,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -129,7 +133,8 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
             }
             if (ui.loading) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             if (ui.installed.isEmpty() && !ui.loading) Text(stringResource(R.string.content_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(ui.installed, key = { it.file }) { item ->
                     ListItem(
                         modifier = Modifier.clickable { selected = item.file },
@@ -157,6 +162,7 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
                     HorizontalDivider()
                 }
             }
+            }
         } else {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
@@ -174,7 +180,21 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
             if (ui.searching) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             if (ui.hits.isEmpty() && !ui.searching) Text(stringResource(R.string.content_no_hits), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             val installed = ui.installed.mapNotNull { it.projectId }.toSet()
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            val list = androidx.compose.foundation.lazy.rememberLazyListState()
+            LaunchedEffect(ui.hits) { list.scrollToItem(0) }
+            // A swipe to the left turns to the next page, to the right goes back.
+            var dragged by remember { mutableStateOf(0f) }
+            val turn = with(androidx.compose.ui.platform.LocalDensity.current) { 90.dp.toPx() }
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = false, onRefresh = { vm.search(page = ui.hitPage) }, modifier = Modifier.weight(1f)) {
+            LazyColumn(
+                state = list, contentPadding = PaddingValues(bottom = 8.dp),
+                modifier = Modifier.fillMaxSize().pointerInput(ui.hitPage, ui.hitPages) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragged = 0f },
+                        onDragEnd = { if (dragged < -turn) vm.goToPage(ui.hitPage + 1) else if (dragged > turn) vm.goToPage(ui.hitPage - 1) },
+                    ) { _, amount -> dragged += amount }
+                },
+            ) {
                 items(ui.hits, key = { it.id }) { hit ->
                     ListItem(
                         modifier = Modifier.clickable { vm.openProject(hit.id) },
@@ -197,6 +217,8 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
                     HorizontalDivider()
                 }
             }
+            }
+            if (ui.hitPages > 1) Pager(ui.hitPage, ui.hitPages, vm::goToPage)
         }
     }
     ui.page?.let { ProjectPageDialog(it, ui, vm) }
@@ -357,4 +379,28 @@ private fun formatCount(n: Long): String = when {
     n >= 1_000_000 -> "%.1f M".format(n / 1_000_000f)
     n >= 1_000 -> "%.1f k".format(n / 1_000f)
     else -> "$n"
+}
+
+
+/** Page numbers with arrows: the first, the last and the ones around the current page. */
+@Composable
+private fun Pager(page: Int, pages: Int, go: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        androidx.compose.material3.IconButton(enabled = page > 0, onClick = { go(page - 1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.page_previous)) }
+        val shown = (listOf(0, pages - 1) + (page - 1..page + 1)).filter { it in 0 until pages }.distinct().sorted()
+        var last = -1
+        shown.forEach { p ->
+            if (last >= 0 && p > last + 1) Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 2.dp))
+            last = p
+            val on = p == page
+            Text(
+                "${p + 1}", style = MaterialTheme.typography.labelLarge,
+                color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 2.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable(enabled = !on) { go(p) }.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+        androidx.compose.material3.IconButton(enabled = page < pages - 1, onClick = { go(page + 1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.page_next)) }
+    }
 }

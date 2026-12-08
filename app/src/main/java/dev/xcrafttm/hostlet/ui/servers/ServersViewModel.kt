@@ -35,13 +35,18 @@ data class ServerItem(val server: ServerEntity, val state: ServerState, val inst
 class ServersViewModel @Inject constructor(
     private val dao: ServerDao,
     private val manager: ServerManager,
-    mcJars: McJarsClient,
+    private val mcJars: McJarsClient,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     automation: dev.xcrafttm.hostlet.servers.Automation,
 ) : ViewModel() {
 
+    private val reload = MutableStateFlow(0)
+
+    /** Builds the list anew from the database and the running servers (pull to refresh). */
+    fun refresh() { reload.value++; viewModelScope.launch { runCatching { _types.value = mcJars.types().values.fold(emptyMap()) { a, m -> a + m } } } }
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val items: StateFlow<List<ServerItem>> = dao.observeAll().flatMapLatest { servers ->
+    val items: StateFlow<List<ServerItem>> = reload.flatMapLatest { dao.observeAll() }.flatMapLatest { servers ->
         if (servers.isEmpty()) flowOf(emptyList())
         else combine(servers.map { manager.process(it.id).state } + manager.installs + manager.sleeping) { values ->
             @Suppress("UNCHECKED_CAST")

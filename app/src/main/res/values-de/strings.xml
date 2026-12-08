@@ -513,4 +513,6 @@
     <string name="duplicate_running">Wird dupliziert…</string>
     <string name="duplicate_files">%1$d von %2$d Dateien</string>
     <string name="duplicate_speed">%1$s pro Sekunde · noch etwa %2$s</string>
+    <string name="page_previous">Vorherige Seite</string>
+    <string name="page_next">Nächste Seite</string>
 </resources>

@@ -90,7 +90,13 @@ class Modrinth(private val http: HttpClient) {
         offset: Int = 0,
         /** Only projects that run on servers (for modpacks). */
         serverSide: Boolean = false,
-    ): List<Hit> {
+    ): List<Hit> = searchPage(query, type, loaders, gameVersion, sort, categories, offset, serverSide).first
+
+    /** Like [search], with the number of all hits: results come in pages of [PAGE]. */
+    suspend fun searchPage(
+        query: String, type: String, loaders: List<String>, gameVersion: String?, sort: String = "relevance",
+        categories: List<String> = emptyList(), offset: Int = 0, serverSide: Boolean = false,
+    ): Pair<List<Hit>, Int> {
         val facets = buildList {
             add(listOf("project_type:$type"))
             if (loaders.isNotEmpty() && type != "datapack") add(loaders.map { "categories:$it" })
@@ -99,10 +105,10 @@ class Modrinth(private val http: HttpClient) {
             if (serverSide) add(listOf("server_side:required", "server_side:optional"))
         }
         return http.get("$base/search") {
-            parameter("query", query); parameter("limit", 30); parameter("offset", offset)
+            parameter("query", query); parameter("limit", PAGE); parameter("offset", offset)
             parameter("index", sort)
             parameter("facets", JsonArray(facets.map { f -> JsonArray(f.map(::JsonPrimitive)) }).toString())
-        }.body<SearchResult>().hits
+        }.body<SearchResult>().let { it.hits to it.total }
     }
 
     /** Versions of a project that fit, newest first. */
@@ -115,6 +121,8 @@ class Modrinth(private val http: HttpClient) {
     suspend fun project(id: String): Project = http.get("$base/project/$id").body()
 
     companion object {
+        /** Search results per page. */
+        const val PAGE = 20
         val json = Json { ignoreUnknownKeys = true }
 
         private val VARIANT = Regex("[-+_ ](paper|spigot|bukkit|purpur|folia|fabric|forge|neoforge|quilt|velocity|bungeecord|waterfall)$", RegexOption.IGNORE_CASE)
