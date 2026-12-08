@@ -1,6 +1,6 @@
 # Privacy policy
 
-*As of 8 December 2026 – a draft, to be completed before a public release.*
+*As of 8 December 2026*
 
 ## In short
 
@@ -8,7 +8,12 @@ XC Hostlet has no user account, no ads and no analytics or tracking. Your server
 
 ## Who is responsible
 
-XCraftTM – contact details will be added before the release.
+Erik Selesnev  
+Max-Peschel-Str. 27  
+86633 Neuburg an der Donau  
+Bavaria, Germany
+
+Email: panel@xcrafttm.dev
 
 ## What stays on your device
 
@@ -37,7 +42,7 @@ Only when you switch on public sharing for a server does the app connect to the 
 - the server name you chose and the ports assigned to it,
 - your IP address and the IP addresses of players joining through the public address – they are technically required to forward the connections.
 
-Game traffic is only passed through and not stored. The gateway logs when your device connects and disconnects (time, server name, IP address, device model) to be able to find faults and abuse. With sharing switched off, no connection to the gateway is made.
+Game traffic is only passed through and not stored. The gateway logs when your device connects and disconnects (time, server name, IP address, device model) to be able to find faults and abuse. These logs are deleted automatically after 14 days. What stays stored is only which device proof reserved which server name (with the device model), so nobody else can take over your name. With sharing switched off, no connection to the gateway is made.
 
 ## Web dashboard and world map
 
@@ -51,4 +56,4 @@ The web dashboard is off by default and reachable in your own network only. The 
 
 ## Your rights
 
-You can delete all of the app's data at any time by deleting servers in the app or uninstalling it. For access to or deletion of gateway data, use the contact address above.
+You can delete all of the app's data at any time by deleting servers in the app or uninstalling it. For access to or deletion of gateway data, write to panel@xcrafttm.dev; this includes releasing a reserved server name. You also have the right to complain to a data protection authority.

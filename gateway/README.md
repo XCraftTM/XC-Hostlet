@@ -34,3 +34,9 @@ control port (`25564/udp`). The compose file therefore uses host networking; ope
 Bedrock players of all servers also share the standard port `19132/tcp` (`HOSTLET_BEDROCK`, `off`
 to disable): Bedrock's first contact is HTTP, and the gateway routes it by its Host header, so
 players only type the address. Open `19132/tcp` in the firewall as well.
+
+## Connection log
+
+Who connected when and from which address is written to `/data/logs/<date>.log` (one file per UTC
+day) and deleted after `HOSTLET_LOG_DAYS` days (default 14). The container's own output holds no
+addresses or device models. `/data/owners.json` keeps which device reserved which name.

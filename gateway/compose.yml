@@ -14,6 +14,12 @@ services:
       HOSTLET_DEV_CODE: ${HOSTLET_DEV_CODE:-}
       # One port per server that uses Bedrock cross-play or voice chat (these have no hostnames).
       HOSTLET_PORTS: ${HOSTLET_PORTS:-26000-26199}
+      # Days the connection log (addresses, device models; /data/logs) is kept.
+      HOSTLET_LOG_DAYS: ${HOSTLET_LOG_DAYS:-14}
+    # The container's own output holds no addresses; it is kept small anyway.
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
     # Host networking: a whole port range in both protocols, without a proxy process per port.
     network_mode: host
     volumes:

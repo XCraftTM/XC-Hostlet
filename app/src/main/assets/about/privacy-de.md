@@ -1,6 +1,6 @@
 # Datenschutzerklärung
 
-*Stand: 8. Dezember 2026 – Entwurf, vor einer Veröffentlichung zu vervollständigen.*
+*Stand: 8. Dezember 2026*
 
 ## Kurz gesagt
 
@@ -8,7 +8,12 @@ XC Hostlet hat kein Benutzerkonto, keine Werbung und keine Analyse- oder Trackin
 
 ## Verantwortlich
 
-XCraftTM – Kontaktdaten werden vor der Veröffentlichung ergänzt.
+Erik Selesnev  
+Max-Peschel-Str. 27  
+86633 Neuburg an der Donau  
+Bayern, Deutschland
+
+E-Mail: panel@xcrafttm.dev
 
 ## Was auf deinem Gerät bleibt
 
@@ -37,7 +42,7 @@ Nur wenn du für einen Server die öffentliche Freigabe einschaltest, verbindet 
 - der gewählte Servername und die zugewiesenen Ports,
 - deine IP-Adresse und die IP-Adressen der Spieler, die über die öffentliche Adresse beitreten – sie sind technisch nötig, um die Verbindungen weiterzuleiten.
 
-Der Spielverkehr wird nur durchgeleitet und nicht gespeichert. Das Gateway protokolliert Verbindungsaufbau und -abbau deines Geräts (Zeit, Servername, IP-Adresse, Gerätemodell), um Störungen und Missbrauch erkennen zu können. Schaltest du die Freigabe aus, wird keine Verbindung zum Gateway aufgebaut.
+Der Spielverkehr wird nur durchgeleitet und nicht gespeichert. Das Gateway protokolliert Verbindungsaufbau und -abbau deines Geräts (Zeit, Servername, IP-Adresse, Gerätemodell), um Störungen und Missbrauch erkennen zu können. Diese Protokolle werden nach 14 Tagen automatisch gelöscht. Dauerhaft gespeichert bleibt nur, welcher Gerätenachweis welchen Servernamen reserviert hat (mit Gerätemodell), damit niemand anderes deinen Namen übernehmen kann. Schaltest du die Freigabe aus, wird keine Verbindung zum Gateway aufgebaut.
 
 ## Web-Dashboard und Weltkarte
 
@@ -51,4 +56,4 @@ Das Web-Dashboard ist standardmäßig aus und nur in deinem eigenen Netzwerk err
 
 ## Deine Rechte
 
-Du kannst alle Daten der App jederzeit löschen, indem du Server in der App löschst oder die App deinstallierst. Für Auskunft oder Löschung von Gateway-Daten wende dich an die oben genannte Kontaktadresse.
+Du kannst alle Daten der App jederzeit löschen, indem du Server in der App löschst oder die App deinstallierst. Für Auskunft oder Löschung von Gateway-Daten schreibe an panel@xcrafttm.dev; das gilt auch für die Freigabe eines reservierten Servernamens. Du hast außerdem das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren.
