@@ -216,27 +216,6 @@ private enum class PageTab(val label: Int, val icon: ImageVector) {
     Stats(R.string.player_tab_stats, Icons.Rounded.BarChart), Actions(R.string.player_tab_actions, Icons.Rounded.Bolt),
 }
 
-/**
- * Who the player is ([side]: head, badges, tabs) and what the chosen tab shows ([content]).
- * Upright the two are stacked. On a phone held sideways there is little height: the first goes
- * to the left as a column of its own, so the content has the full height next to it.
- */
-@Composable
-private fun PlayerLayout(modifier: Modifier, side: @Composable ColumnScope.() -> Unit, content: @Composable () -> Unit) {
-    val config = androidx.compose.ui.platform.LocalConfiguration.current
-    if (config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 520) {
-        Row(modifier) {
-            Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()), content = side)
-            Box(Modifier.weight(1f).fillMaxHeight()) { content() }
-        }
-    } else {
-        Column(modifier) {
-            side()
-            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-        }
-    }
-}
-
 /** Which input the page is asking for. */
 private enum class Ask { Message, Title, ActionBar, Level, Teleport, TeleportTo, Give, Effect, Kick, Ban, BanIp }
 
@@ -278,60 +257,51 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
     val date = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val rail = dev.xcrafttm.hostlet.ui.common.useRail()
+        val places = PageTab.entries.map { dev.xcrafttm.hostlet.ui.common.Place(it.icon, stringResource(it.label)) }
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    // Who this is, in one line of the bar: the page below belongs to what the player has and does.
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PlayerHead(name, player.online, 40)
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Badge(
+                                        if (player.online) stringResource(R.string.players_online) else player.lastSeen?.let { ago(it) } ?: stringResource(R.string.players_never),
+                                        if (player.online) OnlineColor else MaterialTheme.colorScheme.outline,
+                                    )
+                                    PlayerBadges(player)
+                                    if (s?.frozen == true) Badge(stringResource(R.string.player_freeze), Color(0xFF06B6D4))
+                                    if (s?.muted == true) Badge(stringResource(R.string.player_mute), Color(0xFFF97316))
+                                }
+                            }
+                        }
+                    },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                     actions = { IconButton(onClick = { tick++; vm.reload() }) { Icon(Icons.Rounded.Refresh, stringResource(R.string.player_refresh)) } },
                 )
             },
+            // The page's four places: a bar at the bottom of an upright phone, a rail at the side of a wide screen.
+            bottomBar = { if (!rail) dev.xcrafttm.hostlet.ui.common.PlaceBar(places, tab.ordinal) { tab = PageTab.entries[it] } },
         ) { pad ->
-            PlayerLayout(Modifier.fillMaxSize().padding(pad), side = {
-                // ---- who this is, always in view
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PlayerHead(name, player.online, 64)
-                    Spacer(Modifier.width(14.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Badge(stringResource(if (player.online) R.string.players_online else R.string.players_offline), if (player.online) OnlineColor else MaterialTheme.colorScheme.outline)
-                            PlayerBadges(player)
-                            if (s?.frozen == true) Badge(stringResource(R.string.player_freeze), Color(0xFF06B6D4))
-                            if (s?.muted == true) Badge(stringResource(R.string.player_mute), Color(0xFFF97316))
-                        }
+            Row(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
+                if (rail) dev.xcrafttm.hostlet.ui.common.PlaceRail(places, tab.ordinal) { tab = PageTab.entries[it] }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (player.banned && !player.banReason.isNullOrBlank()) Text(stringResource(R.string.player_ban_reason, player.banReason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    ui.message?.let { m ->
                         Text(
-                            when {
-                                player.online -> listOfNotNull(s?.ping?.let { "$it ms" }, s?.client).joinToString(" · ").ifEmpty { stringResource(R.string.players_online) }
-                                player.lastSeen != null -> stringResource(R.string.player_last) + ": " + ago(player.lastSeen)
-                                else -> stringResource(R.string.players_never)
-                            },
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            stringResource(when { helper && s?.live == true -> R.string.player_source_live; live -> R.string.player_source_saved; offline -> R.string.player_source_offline; else -> R.string.player_source_none }),
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 2,
+                            m, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.errorContainer).clickable { vm.clearMessage() }.padding(10.dp),
                         )
                     }
-                }
-                if (player.banned && !player.banReason.isNullOrBlank()) Text(stringResource(R.string.player_ban_reason, player.banReason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
-                ui.message?.let { m ->
-                    Text(
-                        m, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.errorContainer).clickable { vm.clearMessage() }.padding(10.dp),
+                    if (tab == PageTab.Overview) Text(
+                        stringResource(when { helper && s?.live == true -> R.string.player_source_live; live -> R.string.player_source_saved; offline -> R.string.player_source_offline; else -> R.string.player_source_none }),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
                     )
-                }
-                PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-                    // An icon with a small word under it: four words side by side do not fit a phone at a readable size.
-                    PageTab.entries.forEach { t ->
-                        androidx.compose.material3.Tab(
-                            selected = tab == t, onClick = { tab = t },
-                            icon = { Icon(t.icon, null) },
-                            text = { Text(stringResource(t.label), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible) },
-                        )
-                    }
-                }
-            }) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (tab) {
                         // ------------------------------------------------------------ overview
                         PageTab.Overview -> {

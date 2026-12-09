@@ -14,6 +14,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -267,3 +271,63 @@ fun Modifier.segmentOf(index: Int, count: Int): Modifier =
 /** Colours for a Material ListItem inside a segment. */
 @Composable
 fun segmentItemColors() = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent)
+
+// ------------------------------------------------------------------------------- navigation
+
+/** One place a page can show: its picture and its name. */
+class Place(val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: String)
+
+/** A place's icon; the chosen one sits in a pill that widens with a spring, and the icon hops. */
+@Composable
+private fun PlacePill(icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean) {
+    val width by androidx.compose.animation.core.animateDpAsState(if (on) 64.dp else 40.dp, jellySpring(), label = "pill")
+    val tint by androidx.compose.animation.animateColorAsState(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, label = "pillColor")
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (on) 1.12f else 1f, jellySpring(), label = "hop")
+    Box(Modifier.size(width, 32.dp).clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Icon(icon, null, Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale }, tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PlaceItem(place: Place, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    androidx.compose.foundation.layout.Column(
+        modifier.clickable(interactionSource = null, indication = null, onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        PlacePill(place.icon, on)
+        Text(
+            place.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
+            color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp),
+        )
+    }
+}
+
+/**
+ * A page's places as a bar along the bottom (a phone held upright). The same look as the server
+ * screen's bar; use [PlaceRail] when the screen is wide (see [useRail]).
+ */
+@Composable
+fun PlaceBar(places: List<Place>, selected: Int, onSelect: (Int) -> Unit) {
+    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            places.forEachIndexed { i, place -> PlaceItem(place, i == selected, Modifier.weight(1f)) { onSelect(i) } }
+        }
+    }
+}
+
+/** A page's places as a rail down the left side (wide screens, a phone held sideways). */
+@Composable
+fun PlaceRail(places: List<Place>, selected: Int, onSelect: (Int) -> Unit) {
+    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxHeight()) {
+        androidx.compose.foundation.layout.Column(
+            Modifier.width(84.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).navigationBarsPadding().padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            places.forEachIndexed { i, place -> PlaceItem(place, i == selected, Modifier.fillMaxWidth()) { onSelect(i) } }
+        }
+    }
+}
+
+/** Whether there is room at the side for a rail instead of a bar at the bottom. */
+@Composable
+fun useRail(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
