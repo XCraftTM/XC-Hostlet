@@ -356,3 +356,6 @@ chosen in the wizard, Node.js "Current", packages that need native builds.
   the server settings and the wizard; not for modpacks, Pumpkin, apps. Tested on the Paper test server
   (it re-patched after the switch was turned on).
 - Node.js versions: the package repository only carries Node.js 24 (LTS) and 26 (Current), Python 3.14.
+- APK size (2026-12-09, user decision): Java runtimes are downloaded on demand again (like other launchers
+  do); `HOSTLET_BUNDLE_JAVA=1 ./build.sh ...` still builds an APK that carries them. x86_64 dropped
+  (runtimes exist for arm64 only). Debug APK: 159 MB -> 35 MB. R8/minify waits for the first release.

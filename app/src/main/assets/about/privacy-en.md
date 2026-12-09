@@ -27,6 +27,8 @@ The app only fetches data when a feature needs it. As with any internet access, 
 |---|---|
 | Server software and versions | mcjars.app |
 | Plugins, mods, modpacks, managed features (e.g. voice chat, world map, ViaVersion) | Modrinth |
+| Java runtime, Pumpkin, program icons | GitHub |
+| Node.js and Python | packages.termux.dev |
 | Bedrock support | GeyserMC |
 | Pumpkin plugins | market.pumpkinmc.org |
 | Player heads in the player list (the player name is sent) | mc-heads.net |

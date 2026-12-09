@@ -623,4 +623,7 @@
     <string name="command_hint_app">Befehl ausführen, z. B. npm install …</string>
     <plurals name="content_version_filter"><item quantity="one">%1$d Projekt hat eine Version für Minecraft %2$s.</item><item quantity="other">%1$d Projekte haben eine Version für Minecraft %2$s.</item></plurals>
     <string name="content_all_versions">Projekte für alle Versionen anzeigen</string>
+    <string name="credit_node">Laufzeit für Node.js-Apps</string>
+    <string name="credit_python">Laufzeit für Python-Apps</string>
+    <string name="credit_termux">Node.js und Python für Android gebaut, samt benötigter Bibliotheken</string>
 </resources>

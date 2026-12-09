@@ -27,6 +27,8 @@ Die App ruft Daten nur ab, wenn eine Funktion sie braucht. Dabei sieht der jewei
 |---|---|
 | Server-Software und Versionen | mcjars.app |
 | Plugins, Mods, Modpacks, verwaltete Funktionen (z. B. Voice Chat, Weltkarte, ViaVersion) | Modrinth |
+| Java-Laufzeit, Pumpkin, Programm-Icons | GitHub |
+| Node.js und Python | packages.termux.dev |
 | Bedrock-Unterstützung | GeyserMC |
 | Pumpkin-Plugins | market.pumpkinmc.org |
 | Spielerköpfe in der Spielerliste (übermittelt wird der Spielername) | mc-heads.net |

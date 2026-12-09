@@ -35,9 +35,9 @@ fun interface DownloadProgress {
 }
 
 /**
- * Manages Java runtimes built for Android (bionic). They come packaged with the app (assets
- * `java/`, see runtimes/fetch.sh) and are unpacked for the Java version a server needs. A build
- * of the app without them (e.g. for another processor) downloads them instead.
+ * Manages Java runtimes built for Android (bionic). They are downloaded for the Java version a
+ * server needs, so the app stays small. A build can carry them instead (assets `java/`, see
+ * runtimes/fetch.sh and build.sh); a packaged runtime is unpacked without a download.
  */
 class JavaRuntimes(private val context: Context) {
     private val root = File(context.filesDir, "runtimes")

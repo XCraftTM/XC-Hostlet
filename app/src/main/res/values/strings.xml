@@ -628,4 +628,7 @@
     <string name="command_hint_app">Run a command, e.g. npm install …</string>
     <plurals name="content_version_filter"><item quantity="one">%1$d project has a version for Minecraft %2$s.</item><item quantity="other">%1$d projects have a version for Minecraft %2$s.</item></plurals>
     <string name="content_all_versions">Show projects for all versions</string>
+    <string name="credit_node">Runtime for Node.js apps</string>
+    <string name="credit_python">Runtime for Python apps</string>
+    <string name="credit_termux">Node.js and Python built for Android, with the libraries they need</string>
 </resources>

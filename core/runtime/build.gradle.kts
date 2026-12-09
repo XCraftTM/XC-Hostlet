@@ -53,7 +53,7 @@ abstract class BuildLauncher : DefaultTask() {
     fun build() {
         val prebuilt = ndkDir.get().asFile.resolve("toolchains/llvm/prebuilt/linux-x86_64")
         val clangDir = prebuilt.resolve("bin")
-        val abis = mapOf("arm64-v8a" to "aarch64-linux-android", "x86_64" to "x86_64-linux-android")
+        val abis = mapOf("arm64-v8a" to "aarch64-linux-android")
         for ((abi, target) in abis) {
             val triple = "${target}26"
             // Newer runtimes (e.g. Java 25) link against the NDK's shared C++ library.

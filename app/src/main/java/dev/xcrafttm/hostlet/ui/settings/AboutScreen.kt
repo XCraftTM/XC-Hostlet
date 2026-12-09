@@ -62,6 +62,9 @@ private val INCLUDED = listOf(
 private val FETCHED = listOf(
     Credit("Pumpkin", R.string.credit_pumpkin, "GPL-3.0", "https://github.com/Pumpkin-MC/Pumpkin", "GPL-3.0.txt"),
     Credit("OpenJDK", R.string.credit_openjdk, "GPL-2.0 + Classpath Exception", "https://github.com/AngelAuraMC/angelauramc-openjdk-build", "GPL-2.0-with-classpath-exception.txt"),
+    Credit("Node.js · npm", R.string.credit_node, "MIT · Artistic-2.0", "https://nodejs.org"),
+    Credit("Python · pip", R.string.credit_python, "PSF-2.0 · MIT", "https://www.python.org"),
+    Credit("Termux packages", R.string.credit_termux, "Apache-2.0 / various", "https://github.com/termux/termux-packages"),
     Credit("Java Native Access (JNA)", R.string.credit_jna, "Apache-2.0 / LGPL-2.1", "https://github.com/java-native-access/jna", APACHE),
     Credit("Geyser · Floodgate", R.string.credit_geyser, "MIT", "https://geysermc.org"),
     Credit("Simple Voice Chat", R.string.credit_voice, "LGPL-3.0", "https://modrinth.com/plugin/simple-voice-chat"),
