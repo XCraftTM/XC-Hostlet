@@ -318,6 +318,7 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
     val error by vm.error.collectAsStateWithLifecycle()
     val usage by vm.usage.collectAsStateWithLifecycle()
     val type by vm.type.collectAsStateWithLifecycle()
+    val size by vm.size.collectAsStateWithLifecycle()
 
     val online by vm.online.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
@@ -336,6 +337,8 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
                         append(" · ").append(stringResource(R.string.cpu_memory, u.first.cpuPercent.toInt(), "${formatMb(u.first.memoryMb)} / ${formatMb(s.memoryMb)}"))
                         append(" · ").append(formatUptime(System.currentTimeMillis() - u.second))
                     } else append(" · ${formatMb(s.memoryMb)}")
+                    // What the server takes on the phone's storage, running or not.
+                    size?.takeIf { it > 0 }?.let { append(" · ").append(stringResource(R.string.storage_used, dev.xcrafttm.hostlet.servers.ServerSizes.format(it))) }
                 },
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,

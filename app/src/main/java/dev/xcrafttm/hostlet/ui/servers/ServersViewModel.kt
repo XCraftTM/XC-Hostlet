@@ -36,6 +36,7 @@ class ServersViewModel @Inject constructor(
     private val dao: ServerDao,
     private val manager: ServerManager,
     private val catalog: dev.xcrafttm.hostlet.servers.SoftwareCatalog,
+    private val serverSizes: dev.xcrafttm.hostlet.servers.ServerSizes,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     automation: dev.xcrafttm.hostlet.servers.Automation,
 ) : ViewModel() {
@@ -43,7 +44,10 @@ class ServersViewModel @Inject constructor(
     private val reload = MutableStateFlow(0)
 
     /** Builds the list anew from the database and the running servers (pull to refresh). */
-    fun refresh() { reload.value++; viewModelScope.launch { runCatching { catalog.refresh() } } }
+    fun refresh() { reload.value++; viewModelScope.launch { runCatching { catalog.refresh() } }; serverSizes.refresh(items.value.map { it.server.id }, maxAgeMs = 0) }
+
+    /** Storage each server takes on the phone, by server id. */
+    val sizes = serverSizes.bytes
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val items: StateFlow<List<ServerItem>> = reload.flatMapLatest { dao.observeAll() }.flatMapLatest { servers ->
@@ -77,6 +81,8 @@ class ServersViewModel @Inject constructor(
                 }
             }
         }
+        // Counted whenever the list changes (a server appears, starts, stops).
+        viewModelScope.launch { items.collect { list -> serverSizes.refresh(list.map { it.server.id }) } }
         viewModelScope.launch { catalog.types.collect { byCategory -> _types.value = byCategory.values.fold(emptyMap()) { a, m -> a + m } } }
     }
 

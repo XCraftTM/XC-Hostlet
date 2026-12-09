@@ -661,4 +661,5 @@
     <string name="proxy_ping_players">Spielerzahl</string>
     <string name="proxy_ping_version">Version</string>
     <string name="map_starting">Die Live-Karte startet…</string>
+    <string name="storage_used">%1$s Speicher</string>
 </resources>

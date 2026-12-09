@@ -29,6 +29,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ServerDetailViewModel @Inject constructor(
+    private val serverSizes: dev.xcrafttm.hostlet.servers.ServerSizes,
     private val catalog: dev.xcrafttm.hostlet.servers.SoftwareCatalog,
     savedState: SavedStateHandle,
     private val dao: ServerDao,
@@ -180,6 +181,10 @@ class ServerDetailViewModel @Inject constructor(
         dao.get(id)?.let { dao.update(it.copy(buildName = build.tag, version = build.minecraft ?: it.version)) }
         manager.install(id)
     }
+
+    /** Storage the server's folder takes on the phone; counted on opening and whenever the server starts or stops. */
+    val size: StateFlow<Long?> = serverSizes.bytes.map { it[id] }.stateIn(viewModelScope, SharingStarted.Eagerly, serverSizes.bytes.value[id])
+    init { viewModelScope.launch { state.collect { serverSizes.refresh(listOf(id), maxAgeMs = 0) } } }
 
     // ---- apps (Node.js, Python)
     private val dir = java.io.File(context.filesDir, "servers/$id")

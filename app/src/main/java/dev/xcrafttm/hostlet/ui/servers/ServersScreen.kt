@@ -73,6 +73,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
     val items by vm.items.collectAsStateWithLifecycle()
     val types by vm.types.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
+    val sizes by vm.sizes.collectAsStateWithLifecycle()
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     // A long press on a server starts choosing: several can then be moved or deleted at once.
     var chosen by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver(save = { it.toList() }, restore = { it.toSet() })) { androidx.compose.runtime.mutableStateOf(emptySet<Long>()) }
@@ -157,7 +158,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                 items(items, key = { it.server.id }) { item ->
                     val id = item.server.id
                     ServerCard(
-                        item, types[id.let { item.server.software }], live[id], selected = id in picked, modifier = Modifier.animateItem(),
+                        item, types[id.let { item.server.software }], live[id], sizes[id], selected = id in picked, modifier = Modifier.animateItem(),
                         onOpen = { if (picked.isEmpty()) onOpen(id) else chosen = if (id in picked) picked - id else picked + id },
                         onLongPress = { chosen = if (id in picked) picked - id else picked + id }, onStart = { vm.start(item.server.id) }, onStop = { vm.stop(item.server.id) })
                 }
@@ -173,6 +174,8 @@ private fun ServerCard(
     item: ServerItem,
     type: dev.xcrafttm.hostlet.mcjars.SoftwareType?,
     live: ServerLive?,
+    /** Bytes the server's folder takes; null until counted. */
+    size: Long?,
     selected: Boolean,
     modifier: Modifier,
     onOpen: () -> Unit,
@@ -192,7 +195,8 @@ private fun ServerCard(
                 Column(Modifier.weight(1f)) {
                     Text(s.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${dev.xcrafttm.hostlet.servers.SoftwareCatalog.name(s.software, type)} ${s.version} · ${stringResource(R.string.port)} ${s.port}",
+                        "${dev.xcrafttm.hostlet.servers.SoftwareCatalog.name(s.software, type)} ${s.version} · ${stringResource(R.string.port)} ${s.port}" +
+                            (size?.takeIf { it > 0 }?.let { " · " + dev.xcrafttm.hostlet.servers.ServerSizes.format(it) } ?: ""),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
