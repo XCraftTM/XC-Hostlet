@@ -667,4 +667,13 @@
     <string name="proxy_ping_version">Version</string>
     <string name="map_starting">The live map is starting…</string>
     <string name="storage_used">%1$s storage</string>
+    <string name="stat_network">Network (all servers)</string>
+    <string name="stat_storage">Storage</string>
+    <string name="stats_toggle">Show or hide the numbers</string>
+    <string name="history_title">Resource history</string>
+    <string name="history_running">Running</string>
+    <string name="history_peak">peak %1$s</string>
+    <string name="history_peak_short">peak</string>
+    <string name="history_average">average</string>
+    <string name="history_state">When it ran</string>
 </resources>

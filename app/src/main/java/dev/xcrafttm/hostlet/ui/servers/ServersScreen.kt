@@ -283,8 +283,7 @@ private fun LiveDetails(s: dev.xcrafttm.hostlet.data.ServerEntity, live: ServerL
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("CPU", live.cpuPercent?.let { "$it %" } ?: "–", Modifier.weight(1f))
             Stat("RAM", live.memoryMb?.let { dev.xcrafttm.hostlet.ui.common.formatMb(it) } ?: "–", Modifier.weight(1f))
-            val minutes = ((System.currentTimeMillis() - live.startedAt) / 60_000).coerceAtLeast(0)
-            Stat(stringResource(R.string.card_uptime), if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min", Modifier.weight(1f))
+            Stat(stringResource(R.string.card_uptime), dev.xcrafttm.hostlet.ui.common.formatUptime(System.currentTimeMillis() - live.startedAt, seconds = false), Modifier.weight(1f))
         }
     }
 }

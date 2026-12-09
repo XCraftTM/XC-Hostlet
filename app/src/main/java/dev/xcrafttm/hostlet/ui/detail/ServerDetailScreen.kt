@@ -94,6 +94,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import dev.xcrafttm.hostlet.ui.common.formatUptime
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
@@ -327,28 +331,33 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
     var charts by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
-        // One compact line of facts; the console gets the rest of the screen.
+        // A button with the short facts; it opens cards with the numbers and their course.
         val u = usage
+        var stats by rememberSaveable { mutableStateOf(false) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                buildString {
-                    append("${dev.xcrafttm.hostlet.servers.SoftwareCatalog.name(s.software, type)} ${s.version}")
-                    if (u != null && running) {
-                        append(" · ").append(stringResource(R.string.cpu_memory, u.first.cpuPercent.toInt(), "${formatMb(u.first.memoryMb)} / ${formatMb(s.memoryMb)}"))
-                        append(" · ").append(formatUptime(System.currentTimeMillis() - u.second))
-                    } else append(" · ${formatMb(s.memoryMb)}")
-                    // What the server takes on the phone's storage, running or not.
-                    size?.takeIf { it > 0 }?.let { append(" · ").append(stringResource(R.string.storage_used, dev.xcrafttm.hostlet.servers.ServerSizes.format(it))) }
-                },
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                // The numbers open their history.
-                modifier = Modifier.weight(1f).clickable(enabled = running) { charts = true }.padding(horizontal = 4.dp, vertical = 4.dp),
-            )
+            Row(
+                Modifier.weight(1f).padding(vertical = 2.dp).clip(MaterialTheme.shapes.small).clickable { stats = !stats }.padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (stats) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, stringResource(R.string.stats_toggle), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    buildString {
+                        append("${dev.xcrafttm.hostlet.servers.SoftwareCatalog.name(s.software, type)} ${s.version}")
+                        // The cards say the rest; closed, the two numbers people look for.
+                        if (!stats && u != null && running) append(" · ").append(stringResource(R.string.cpu_memory, u.first.cpuPercent.toInt(), formatMb(u.first.memoryMb)))
+                    },
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
             IconButton(onClick = { filter = if (filter == null) "" else null; problemsOnly = false }, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Rounded.Search, stringResource(R.string.console_search), Modifier.size(18.dp), tint = if (filter != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        // While the keyboard is open the console needs the room; the cards come back with it gone.
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        val typing = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+        androidx.compose.animation.AnimatedVisibility(stats && !typing) { StatCards(vm, s, running) { charts = true } }
         filter?.let { query ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                 OutlinedTextField(
@@ -504,10 +513,6 @@ private fun FullscreenConsole(vm: ServerDetailViewModel, state: ServerState, s: 
     }
 }
 
-private fun formatUptime(ms: Long): String {
-    val m = ms / 60_000
-    return if (m < 60) "$m min" else "${m / 60} h ${m % 60} min"
-}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

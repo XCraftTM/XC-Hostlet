@@ -37,7 +37,7 @@ class ServerDetailViewModel @Inject constructor(
     mcJars: McJarsClient,
     private val uiPrefs: dev.xcrafttm.hostlet.ui.common.UiPrefs,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
-    automation: dev.xcrafttm.hostlet.servers.Automation,
+    private val automation: dev.xcrafttm.hostlet.servers.Automation,
     private val transfer: dev.xcrafttm.hostlet.servers.Transfer,
     private val upgrader: dev.xcrafttm.hostlet.servers.Upgrader,
     private val backups: dev.xcrafttm.hostlet.servers.Backups,
@@ -57,6 +57,12 @@ class ServerDetailViewModel @Inject constructor(
     private val _type = MutableStateFlow<SoftwareType?>(null)
     val type: StateFlow<SoftwareType?> = _type
 
+    /** One reading of the running server: load, memory, and bytes per second down and up. */
+    data class LiveSample(val cpuPercent: Float, val memoryMb: Int, val rxPerSecond: Long, val txPerSecond: Long)
+    private val _live = MutableStateFlow<List<LiveSample>>(emptyList())
+    /** The last few minutes, for the small graphs over the console; empty while the server is stopped. */
+    val live: StateFlow<List<LiveSample>> = _live
+
     private val _usage = MutableStateFlow<Pair<ProcessUsage, Long>?>(null)
     /** CPU/RAM of the running server and its start time. */
     val usage: StateFlow<Pair<ProcessUsage, Long>?> = _usage
@@ -68,9 +74,25 @@ class ServerDetailViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val stats = ProcessStats()
+            val uid = android.os.Process.myUid()
+            var rx = android.net.TrafficStats.getUidRxBytes(uid)
+            var tx = android.net.TrafficStats.getUidTxBytes(uid)
+            var at = System.nanoTime()
             while (isActive) {
                 val process = manager.process(id)
-                _usage.value = process.pid?.let { pid -> stats.sample(pid)?.let { it to process.startedAt } }
+                val use = process.pid?.let { pid -> stats.sample(pid)?.let { it to process.startedAt } }
+                _usage.value = use
+                // Android counts traffic per app, not per process: this is what the app and all
+                // its servers send and receive together.
+                val nowRx = android.net.TrafficStats.getUidRxBytes(uid)
+                val nowTx = android.net.TrafficStats.getUidTxBytes(uid)
+                val now = System.nanoTime()
+                val seconds = ((now - at) / 1e9).coerceAtLeast(0.1)
+                if (use != null) {
+                    val sample = LiveSample(use.first.cpuPercent, use.first.memoryMb, ((nowRx - rx) / seconds).toLong().coerceAtLeast(0), ((nowTx - tx) / seconds).toLong().coerceAtLeast(0))
+                    _live.update { (it + sample).takeLast(LIVE_SAMPLES) }
+                } else if (_live.value.isNotEmpty()) _live.value = emptyList()
+                rx = nowRx; tx = nowTx; at = now
                 delay(2_000)
             }
         }
@@ -125,6 +147,9 @@ class ServerDetailViewModel @Inject constructor(
     val recent: StateFlow<List<String>> = _recent
     val online = automation.players.map { it[id].orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     val history = automation.history.map { it[id].orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** The last day, minute by minute; read from the phone when the history is opened. */
+    val minutes = automation.minutes.map { it[id].orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    fun loadMinutes() = viewModelScope.launch { automation.loadMinutes(id) }
     private val _working = MutableStateFlow(false)
     /** An export or copy of the whole server is being made. */
     val working: StateFlow<Boolean> = _working
@@ -211,4 +236,9 @@ class ServerDetailViewModel @Inject constructor(
     fun rename(name: String) = viewModelScope.launch { dao.setName(id, name) }
     fun reinstall() = manager.install(id)
     fun delete() = manager.requestDelete(id)
+
+    companion object {
+        /** Readings kept for the small graphs (one every two seconds: five minutes). */
+        const val LIVE_SAMPLES = 150
+    }
 }

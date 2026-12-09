@@ -662,4 +662,13 @@
     <string name="proxy_ping_version">Version</string>
     <string name="map_starting">Die Live-Karte startet…</string>
     <string name="storage_used">%1$s Speicher</string>
+    <string name="stat_network">Netzwerk (alle Server)</string>
+    <string name="stat_storage">Speicher</string>
+    <string name="stats_toggle">Werte ein- oder ausblenden</string>
+    <string name="history_title">Ressourcen-Verlauf</string>
+    <string name="history_running">Gelaufen</string>
+    <string name="history_peak">Spitze %1$s</string>
+    <string name="history_peak_short">Spitze</string>
+    <string name="history_average">Durchschnitt</string>
+    <string name="history_state">Wann er lief</string>
 </resources>

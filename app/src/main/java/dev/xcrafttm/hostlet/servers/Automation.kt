@@ -31,7 +31,23 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** One reading of a running server. */
-data class Sample(val time: Long, val cpuPercent: Float, val memoryMb: Int, val players: Int)
+data class Sample(
+    val time: Long, val cpuPercent: Float, val memoryMb: Int, val players: Int,
+    /** Bytes per second down and up (of the whole app: Android does not count per server). */
+    val rx: Long = 0, val tx: Long = 0,
+)
+
+/** One minute of a running server, kept for a day: averages, peaks and the bytes that went through. */
+data class Minute(val time: Long, val cpu: Float, val cpuPeak: Float, val memoryMb: Int, val memoryPeakMb: Int, val rxBytes: Long, val txBytes: Long, val players: Int) {
+    fun line() = "$time,$cpu,$cpuPeak,$memoryMb,$memoryPeakMb,$rxBytes,$txBytes,$players"
+
+    companion object {
+        fun parse(line: String): Minute? = runCatching {
+            val p = line.split(',')
+            Minute(p[0].toLong(), p[1].toFloat(), p[2].toFloat(), p[3].toInt(), p[4].toInt(), p[5].toLong(), p[6].toLong(), p[7].toInt())
+        }.getOrNull()
+    }
+}
 
 /**
  * What servers do on their own while they run: scheduled tasks, sleeping when empty, and telling
@@ -54,6 +70,46 @@ class Automation @Inject constructor(
     /** CPU, memory and players of each running server over the last two hours. */
     val history: StateFlow<Map<Long, List<Sample>>> = _history
     private val stats = ConcurrentHashMap<Long, dev.xcrafttm.hostlet.server.ProcessStats>()
+
+    private val _minutes = MutableStateFlow<Map<Long, List<Minute>>>(emptyMap())
+    /** The last day of each server, minute by minute (see [loadMinutes]). */
+    val minutes: StateFlow<Map<Long, List<Minute>>> = _minutes
+    private val pending = ConcurrentHashMap<Long, MutableList<Sample>>()
+    private val loaded = ConcurrentHashMap.newKeySet<Long>()
+    private fun minuteFile(id: Long) = java.io.File(context.filesDir, "history/$id.csv")
+    private var trafficAt = 0L
+    private var trafficRx = 0L
+    private var trafficTx = 0L
+
+    /** Reads a server's kept minutes from its file (once); older than a day is dropped. */
+    suspend fun loadMinutes(id: Long) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (!loaded.add(id)) return@withContext
+        val file = minuteFile(id)
+        val from = System.currentTimeMillis() - DAY_MS
+        val kept = if (file.isFile) file.readLines().mapNotNull(Minute::parse).filter { it.time >= from } else emptyList()
+        // The file only grows while the app runs; here it is cut back to what still counts.
+        if (file.isFile) runCatching { file.writeText(kept.joinToString("") { it.line() + "\n" }) }
+        _minutes.update { all -> all + (id to (kept + all[id].orEmpty()).distinctBy { it.time }.sortedBy { it.time }) }
+    }
+
+    /** Adds [sample] to the server's current minute and closes the minute before it. */
+    private fun collect(id: Long, sample: Sample) {
+        val list = pending.getOrPut(id) { mutableListOf() }
+        val first = list.firstOrNull()
+        if (first != null && first.time / 60_000 != sample.time / 60_000) {
+            val seconds = 15
+            val minute = Minute(
+                first.time / 60_000 * 60_000, list.map { it.cpuPercent }.average().toFloat(), list.maxOf { it.cpuPercent },
+                list.map { it.memoryMb }.average().toInt(), list.maxOf { it.memoryMb },
+                list.sumOf { it.rx } * seconds, list.sumOf { it.tx } * seconds, list.maxOf { it.players },
+            )
+            list.clear()
+            val from = System.currentTimeMillis() - DAY_MS
+            _minutes.update { all -> all + (id to (all[id].orEmpty().filter { it.time >= from } + minute)) }
+            runCatching { minuteFile(id).apply { parentFile?.mkdirs() }.appendText(minute.line() + "\n") }
+        }
+        list += sample
+    }
 
     private val emptySince = ConcurrentHashMap<Long, Long>()
     private val lastRun = ConcurrentHashMap<Long, Long>()
@@ -144,13 +200,22 @@ class Automation @Inject constructor(
         val calendar = Calendar.getInstance()
         val minute = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
         val day = calendar.get(Calendar.DAY_OF_YEAR)
+        // Traffic since the last tick, as a rate. It is the app's own: all servers together.
+        val uid = android.os.Process.myUid()
+        val rxNow = android.net.TrafficStats.getUidRxBytes(uid)
+        val txNow = android.net.TrafficStats.getUidTxBytes(uid)
+        val span = ((now - trafficAt) / 1000.0).takeIf { trafficAt > 0 && it > 0 }
+        val rxRate = span?.let { ((rxNow - trafficRx) / it).toLong().coerceAtLeast(0) } ?: 0
+        val txRate = span?.let { ((txNow - trafficTx) / it).toLong().coerceAtLeast(0) } ?: 0
+        trafficAt = now; trafficRx = rxNow; trafficTx = txNow
         for (id in manager.active.value) {
             val process = manager.process(id)
             if (process.state.value != ServerState.Running || id in busy) continue
             val server = dao.get(id) ?: continue
             val empty = _players.value[id].isNullOrEmpty()
             process.pid?.let { pid -> stats.getOrPut(id) { dev.xcrafttm.hostlet.server.ProcessStats() }.sample(pid) }?.let { use ->
-                val sample = Sample(now, use.cpuPercent, use.memoryMb, _players.value[id]?.size ?: 0)
+                val sample = Sample(now, use.cpuPercent, use.memoryMb, _players.value[id]?.size ?: 0, rxRate, txRate)
+                collect(id, sample)
                 _history.update { it + (id to (it[id].orEmpty() + sample).takeLast(MAX_SAMPLES)) }
             }
 
@@ -218,6 +283,7 @@ class Automation @Inject constructor(
         private const val CHANNEL = "players"
         /** Two hours at one sample per tick (15 s). */
         private const val MAX_SAMPLES = 480
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
         private const val KEEP_BACKUPS = 10
         private val ANSI = Regex("\u001B\\[[;\\d]*m")
         private val NAME = Regex("^[A-Za-z0-9_.*]{1,17}$")

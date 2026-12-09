@@ -76,6 +76,18 @@ fun stateColor(state: ServerState, install: InstallState?, sleeping: Boolean = f
     else -> MaterialTheme.colorScheme.outline
 }
 
+/** How long something has been running: "25s", "12m 25s", "1h 12m 25s"; without seconds for places that are not updated every second. */
+fun formatUptime(ms: Long, seconds: Boolean = true): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    val d = total / 86_400; val h = total % 86_400 / 3600; val m = total % 3600 / 60; val s = total % 60
+    return buildList {
+        if (d > 0) add("${d}d")
+        if (h > 0 || d > 0) add("${h}h")
+        if (m > 0 || h > 0 || d > 0) add("${m}m")
+        if (seconds && d == 0L) add("${s}s")
+    }.ifEmpty { listOf(if (seconds) "0s" else "0m") }.joinToString(" ")
+}
+
 fun formatMb(mb: Int): String = if (mb >= 1024) "%.1f GB".format(mb / 1024f).replace(".0 ", " ") else "$mb MB"
 
 /** mcjars dates (with or without zone) as a localized date. */
