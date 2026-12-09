@@ -79,6 +79,20 @@ class WorldsViewModel @Inject constructor(
     var mapPort = 8100; private set
     init { viewModelScope.launch { dao.get(id)?.let { s -> mapSupported = manager.addons.mapSupported(s); mapPort = manager.addons.mapPort(s); _map.value = manager.addons.mapEnabled(s) } } }
 
+    private val mapPrefs = context.getSharedPreferences("map", Context.MODE_PRIVATE)
+
+    /**
+     * Where the map was last looked at: the part of BlueMap's address after `#` (world, position,
+     * zoom, angle). Kept per server, so the map opens there again, also after switching between
+     * the live map and the rendered one, and after the app was closed.
+     */
+    var mapView: String = mapPrefs.getString("view-$id", "").orEmpty()
+        set(value) {
+            if (value == field || value.isBlank()) return
+            field = value
+            mapPrefs.edit().putString("view-$id", value).apply()
+        }
+
     private var offline: dev.xcrafttm.hostlet.web.StaticWeb? = null
 
     /**

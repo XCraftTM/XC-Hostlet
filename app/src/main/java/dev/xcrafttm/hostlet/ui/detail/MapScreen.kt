@@ -38,7 +38,9 @@ import dev.xcrafttm.hostlet.R
 /** BlueMap's web page, served by the server on this phone. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun MapView(port: Int, modifier: Modifier) {
+private fun MapView(port: Int, view: String, onView: (String) -> Unit, modifier: Modifier) {
+    // The page keeps its view (world, position, zoom) in the address after "#".
+    val address = "http://127.0.0.1:$port/" + if (view.isNotBlank()) "#$view" else ""
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -52,7 +54,12 @@ private fun MapView(port: Int, modifier: Modifier) {
                 // A page that could not be reached (the server's map is not up yet) is tried again.
                 webViewClient = object : WebViewClient() {
                     override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
-                        if (request.isForMainFrame) view.postDelayed({ view.loadUrl("http://127.0.0.1:$port/") }, 2000)
+                        if (request.isForMainFrame) view.postDelayed({ view.loadUrl(address) }, 2000)
+                    }
+
+                    // The page rewrites its address whenever the view moves: that is what is remembered.
+                    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                        url.substringAfter('#', "").takeIf { it.isNotBlank() }?.let(onView)
                     }
                 }
                 webChromeClient = object : WebChromeClient() {
@@ -61,7 +68,7 @@ private fun MapView(port: Int, modifier: Modifier) {
                         return true
                     }
                 }
-                loadUrl("http://127.0.0.1:$port/")
+                loadUrl(address)
             }
         },
         onRelease = { it.destroy() },
@@ -99,7 +106,8 @@ internal fun MapTab(proxy: Boolean, running: Boolean, full: Boolean, landscape: 
     }
     // One box in both modes: the page stays loaded when the screen turns or goes full screen.
     Box(Modifier.fillMaxSize()) {
-        androidx.compose.runtime.key(port) { MapView(port, Modifier.fillMaxSize()) }
+        // The view is read once per page: the page itself moves on from there.
+        androidx.compose.runtime.key(port) { MapView(port, remember(port) { vm.mapView }, { vm.mapView = it }, Modifier.fillMaxSize()) }
         if (!live) Text(
             stringResource(if (running && !ui.changed) R.string.map_starting else R.string.map_offline), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f), MaterialTheme.shapes.small).padding(horizontal = 10.dp, vertical = 4.dp),
