@@ -1,5 +1,7 @@
 package dev.xcrafttm.hostlet.ui.detail
 
+import dev.xcrafttm.hostlet.ui.common.segmentOf
+import dev.xcrafttm.hostlet.ui.common.popIn
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.togetherWith
 import android.content.ClipData
@@ -595,16 +597,16 @@ private fun FilesTab(vm: FilesViewModel = hiltViewModel()) {
             if (ui.entries.isEmpty()) {
                 Text(stringResource(R.string.files_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
-                items(ui.entries, key = { it.name }) { e ->
+            LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap)) {
+                itemsIndexed(ui.entries, key = { _, e -> e.name }) { index, e ->
                     ListItem(
-                        modifier = Modifier.clickable { if (e.directory) vm.enter(e.name) else if (vm.isText(e)) vm.open(e.name) else actions = e },
+                        colors = dev.xcrafttm.hostlet.ui.common.segmentItemColors(),
+                        modifier = Modifier.animateItem().popIn(index).segmentOf(index, ui.entries.size).clickable { if (e.directory) vm.enter(e.name) else if (vm.isText(e)) vm.open(e.name) else actions = e },
                         leadingContent = { Icon(if (e.directory) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile, null, tint = if (e.directory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
                         headlineContent = { Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(if (e.directory) formatTime(e.modified) else "${formatSize(e.size)} · ${formatTime(e.modified)}") },
                         trailingContent = { IconButton(onClick = { actions = e }) { Icon(Icons.Rounded.MoreVert, e.name) } },
                     )
-                    HorizontalDivider()
                 }
             }
         }
@@ -697,16 +699,16 @@ private fun BackupsTab(vm: BackupsViewModel = hiltViewModel()) {
         if (ui.busy != null) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         ui.message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (ui.backups.isEmpty() && ui.busy == null) Text(stringResource(R.string.backups_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn {
-            items(ui.backups, key = { it.name }) { b ->
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap)) {
+            itemsIndexed(ui.backups, key = { _, b -> b.name }) { index, b ->
                 ListItem(
-                    modifier = Modifier.clickable { actions = b },
+                    colors = dev.xcrafttm.hostlet.ui.common.segmentItemColors(),
+                        modifier = Modifier.animateItem().popIn(index).segmentOf(index, ui.backups.size).clickable { actions = b },
                     leadingContent = { Icon(Icons.Rounded.Backup, null) },
                     headlineContent = { Text(formatTime(b.created)) },
                     supportingContent = { Text(formatSize(b.size)) },
                     trailingContent = { IconButton(onClick = { actions = b }) { Icon(Icons.Rounded.MoreVert, b.name) } },
                 )
-                HorizontalDivider()
             }
         }
     }
@@ -1274,10 +1276,11 @@ private fun WorldsTab(proxy: Boolean, vm: WorldsViewModel = hiltViewModel()) {
         if (ui.changed) Text(stringResource(R.string.worlds_restart), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(horizontal = 16.dp))
         ui.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
         if (ui.worlds.isEmpty()) Text(stringResource(R.string.worlds_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn {
-            items(ui.worlds, key = { it.name }) { w ->
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap)) {
+            itemsIndexed(ui.worlds, key = { _, w -> w.name }) { index, w ->
                 ListItem(
-                    modifier = Modifier.clickable { actions = w },
+                    colors = dev.xcrafttm.hostlet.ui.common.segmentItemColors(),
+                        modifier = Modifier.animateItem().popIn(index).segmentOf(index, ui.worlds.size).clickable { actions = w },
                     leadingContent = { Icon(Icons.Rounded.Landscape, null, tint = if (w.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
                     headlineContent = { Text(w.name) },
                     supportingContent = {
@@ -1286,7 +1289,6 @@ private fun WorldsTab(proxy: Boolean, vm: WorldsViewModel = hiltViewModel()) {
                     },
                     trailingContent = { IconButton(onClick = { actions = w }) { Icon(Icons.Rounded.MoreVert, w.name) } },
                 )
-                HorizontalDivider()
             }
             item(key = "pregen") {
                 var radius by rememberSaveable { mutableStateOf(1000) }

@@ -1,5 +1,8 @@
 package dev.xcrafttm.hostlet.ui.detail
 
+import dev.xcrafttm.hostlet.ui.common.segmentOf
+import dev.xcrafttm.hostlet.ui.common.popIn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -134,10 +137,11 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
             if (ui.loading) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             if (ui.installed.isEmpty() && !ui.loading) Text(stringResource(R.string.content_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(ui.installed, key = { it.file }) { item ->
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap)) {
+                itemsIndexed(ui.installed, key = { _, item -> item.file }) { index, item ->
                     ListItem(
-                        modifier = Modifier.clickable { selected = item.file },
+                        colors = dev.xcrafttm.hostlet.ui.common.segmentItemColors(),
+                        modifier = Modifier.animateItem().popIn(index).segmentOf(index, ui.installed.size).clickable { selected = item.file },
                         leadingContent = { ProjectIcon(item.icon) },
                         headlineContent = { Text(item.title ?: item.file.removeSuffix(".disabled"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
@@ -159,7 +163,6 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
                             }
                         },
                     )
-                    HorizontalDivider()
                 }
             }
             }
@@ -195,9 +198,10 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
                     ) { _, amount -> dragged += amount }
                 },
             ) {
-                items(ui.hits, key = { it.id }) { hit ->
+                itemsIndexed(ui.hits, key = { _, hit -> hit.id }) { index, hit ->
                     ListItem(
-                        modifier = Modifier.clickable { vm.openProject(hit.id) },
+                        colors = dev.xcrafttm.hostlet.ui.common.segmentItemColors(),
+                        modifier = Modifier.animateItem().popIn(index).segmentOf(index, ui.hits.size).clickable { vm.openProject(hit.id) },
                         leadingContent = { ProjectIcon(hit.icon) },
                         headlineContent = { Text(hit.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
@@ -214,7 +218,6 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
                             }
                         },
                     )
-                    HorizontalDivider()
                 }
                 // Few results because only projects for the server's version are shown: say so, and offer all.
                 if (ui.matchVersion && !ui.searching && ui.hitPage == ui.hitPages - 1 && ui.gameVersion.isNotEmpty()) item(key = "version-filter") {

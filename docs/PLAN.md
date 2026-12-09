@@ -400,3 +400,30 @@ chosen in the wizard, Node.js "Current", packages that need native builds.
   the level dialog and that it writes the save file. Not checked anywhere: everything that needs a
   running server (live actions, crash/heat/storage notifications, start at boot), the release APK on a
   device, the rail layout.
+
+## Design round: Material 3 Expressive (branch `design/expressive`, 2026-12-09)
+
+Why: every surface was the same grey card, text was the smallest style almost everywhere, colour
+only appeared in small headings, and none of the Expressive components were used.
+
+- **Text**: `ui/theme/Theme.kt` maps Material's styles onto five sizes (22 / 17 / 15 / 13 sp and
+  14 sp for controls). Use the style that names the role; never set a font size at a call site.
+- **Building blocks** in `ui/common/Expressive.kt`: `HCard` (flat tonal card, replaces
+  ElevatedCard), `Grouped`/`GroupRow` and `Modifier.segmentOf` (connected rows: round outside,
+  nearly square between, 3 dp apart; replaces cards with dividers), `Choice` (joined toggle bar,
+  replaces rows of filter chips where one of a few is chosen), `StatePill`, `PowerButton` (start /
+  stop as one button that changes shape and colour, with a loading shape while starting).
+- **Motion**: `jellySpring` / `softSpring`, `Modifier.jelly()` (gives under the finger and wobbles
+  back), `Modifier.popIn(index)` (list rows arrive one after the other), spring placement in lazy
+  lists, spring slide between screens, tabs cross over with a small scale, the chosen tab's pill
+  widens with a spring, the state pill slides when the state changes.
+- **Colour**: only what is on right now carries `primaryContainer` (a running server's card);
+  everything else stays on the surface tones.
+- Done: server list, server screen bar and tabs, players (list, filters, floating bar for several
+  chosen), settings, About, files, backups, worlds, content lists, statistics ranges, first-start
+  pages (turning Material shapes).
+- Still in the old layout inside their cards: the wizard's steps, network, automation, gameplay,
+  proxy and startup tabs, the player page, the system page, dialogs.
+- Checked on the emulator only (dark theme, stopped test server): no crash on any tab; the
+  screens above looked right. Motion cannot be judged from screenshots and was not checked on a
+  device; neither was a running server in the new look after the last changes.

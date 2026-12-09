@@ -1,5 +1,9 @@
 package dev.xcrafttm.hostlet.ui.onboarding
 
+import androidx.compose.animation.core.animateFloat
+import dev.xcrafttm.hostlet.ui.common.popIn
+import androidx.compose.material3.toShape
+import androidx.compose.ui.graphics.graphicsLayer
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -136,20 +140,28 @@ private fun Point(icon: ImageVector, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Icon(icon, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(16.dp))
-        Text(text, style = MaterialTheme.typography.bodyLarge)
+        Text(text, style = MaterialTheme.typography.titleMedium)
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Page(icon: ImageVector, title: String, text: String?, content: @Composable () -> Unit) {
+private fun Page(icon: ImageVector, shape: androidx.graphics.shapes.RoundedPolygon, title: String, text: String?, content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Spacer(Modifier.height(16.dp))
+        // The picture sits in one of Material's soft shapes, which turns slowly: a little life on a still page.
+        val turn by androidx.compose.animation.core.rememberInfiniteTransition(label = "turn").animateFloat(
+            0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(40_000, easing = androidx.compose.animation.core.LinearEasing)), label = "angle",
+        )
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.popIn()) {
+            Box(Modifier.size(168.dp).graphicsLayer { rotationZ = turn }.background(MaterialTheme.colorScheme.primaryContainer, shape.toShape()))
+            Icon(icon, null, Modifier.size(76.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
         Spacer(Modifier.height(24.dp))
-        Icon(icon, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(20.dp))
-        Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Text(title, style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center)
         if (text != null) {
             Spacer(Modifier.height(10.dp))
             Text(text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -163,6 +175,7 @@ private fun Page(icon: ImageVector, title: String, text: String?, content: @Comp
  * Shown once, before the first server exists: what the app is, what Android has to allow, and
  * what hosting on a phone means. [onDone] gets whether the user wants to create a server now.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OnboardingScreen(onDone: (create: Boolean) -> Unit) {
     val pager = rememberPagerState { 3 }
@@ -175,15 +188,15 @@ fun OnboardingScreen(onDone: (create: Boolean) -> Unit) {
             }
             HorizontalPager(pager, Modifier.weight(1f)) { page ->
                 when (page) {
-                    0 -> Page(Icons.Rounded.Dns, stringResource(R.string.welcome_title), stringResource(R.string.welcome_text)) {
+                    0 -> Page(Icons.Rounded.Dns, androidx.compose.material3.MaterialShapes.Cookie9Sided, stringResource(R.string.welcome_title), stringResource(R.string.welcome_text)) {
                         Point(Icons.Rounded.Extension, stringResource(R.string.welcome_point_servers))
                         Point(Icons.Rounded.Public, stringResource(R.string.welcome_point_friends))
                         Point(Icons.Rounded.Backup, stringResource(R.string.welcome_point_care))
                     }
-                    1 -> Page(Icons.Rounded.BatteryChargingFull, stringResource(R.string.welcome_background_title), stringResource(R.string.welcome_background_text)) {
+                    1 -> Page(Icons.Rounded.BatteryChargingFull, androidx.compose.material3.MaterialShapes.Clover4Leaf, stringResource(R.string.welcome_background_title), stringResource(R.string.welcome_background_text)) {
                         BackgroundChecklist()
                     }
-                    else -> Page(Icons.Rounded.Thermostat, stringResource(R.string.welcome_ready_title), null) {
+                    else -> Page(Icons.Rounded.Thermostat, androidx.compose.material3.MaterialShapes.Sunny, stringResource(R.string.welcome_ready_title), null) {
                         Point(Icons.Rounded.BatteryChargingFull, stringResource(R.string.welcome_tip_power))
                         Point(Icons.Rounded.Thermostat, stringResource(R.string.welcome_tip_heat))
                         Point(Icons.Rounded.Memory, stringResource(R.string.welcome_tip_memory))

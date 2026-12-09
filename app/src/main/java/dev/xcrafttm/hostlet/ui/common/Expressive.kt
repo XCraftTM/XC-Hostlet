@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
@@ -236,3 +237,15 @@ fun PowerButton(on: Boolean, busy: Boolean, onStart: () -> Unit, onStop: () -> U
 object Motion {
     fun Modifier.arrive(index: Int): Modifier = popIn(index)
 }
+
+/**
+ * Makes a list row one segment of a connected block (see [Expressive.segment]): for lazy lists,
+ * where every row places itself. The row's own background must be transparent.
+ */
+@Composable
+fun Modifier.segmentOf(index: Int, count: Int): Modifier =
+    padding(horizontal = 12.dp).clip(Expressive.segment(index, count)).background(MaterialTheme.colorScheme.surfaceContainerLow)
+
+/** Colours for a Material ListItem inside a segment. */
+@Composable
+fun segmentItemColors() = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent)

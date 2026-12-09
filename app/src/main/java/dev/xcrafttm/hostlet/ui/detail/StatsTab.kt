@@ -185,9 +185,7 @@ internal fun StatsTab(s: ServerEntity, vm: StatsViewModel = hiltViewModel()) {
     val isApp = dev.xcrafttm.hostlet.servers.Apps.isApp(s.software)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            RANGES.forEach { (minutes, label) -> FilterChip(selected = window.minutes == minutes, onClick = { vm.setRange(minutes) }, label = { Text(label) }) }
-        }
+        dev.xcrafttm.hostlet.ui.common.Choice(RANGES.map { it.first }, window.minutes, { m -> RANGES.first { it.first == m }.second }) { vm.setRange(it) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.shift(-1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.stats_earlier)) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
