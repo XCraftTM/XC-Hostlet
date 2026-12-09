@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 13,
-    "identityHash": "ee85510eb849670b13d73127ebd24fe9",
+    "identityHash": "b4696038ea876ad0088924e38817dfdb",
     "entities": [
       {
         "tableName": "servers",
@@ -276,7 +276,7 @@
       },
       {
         "tableName": "stats",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `serverId` INTEGER NOT NULL, `time` INTEGER NOT NULL, `spanSeconds` INTEGER NOT NULL, `cpu` REAL NOT NULL, `cpuPeak` REAL NOT NULL, `memoryMb` INTEGER NOT NULL, `memoryPeakMb` INTEGER NOT NULL, `rxBytes` INTEGER NOT NULL, `txBytes` INTEGER NOT NULL, `players` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `serverId` INTEGER NOT NULL, `time` INTEGER NOT NULL, `spanSeconds` INTEGER NOT NULL, `cpu` REAL NOT NULL, `cpuPeak` REAL NOT NULL, `memoryMb` INTEGER NOT NULL, `memoryPeakMb` INTEGER NOT NULL, `rxBytes` INTEGER NOT NULL, `txBytes` INTEGER NOT NULL, `players` INTEGER NOT NULL, `temperature` REAL NOT NULL DEFAULT 0, `battery` INTEGER NOT NULL DEFAULT -1)",
         "fields": [
           {
             "fieldPath": "id",
@@ -343,6 +343,20 @@
             "columnName": "players",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "temperature",
+            "columnName": "temperature",
+            "affinity": "REAL",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "battery",
+            "columnName": "battery",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "-1"
           }
         ],
         "primaryKey": {
@@ -367,7 +381,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ee85510eb849670b13d73127ebd24fe9')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b4696038ea876ad0088924e38817dfdb')"
     ]
   }
 }

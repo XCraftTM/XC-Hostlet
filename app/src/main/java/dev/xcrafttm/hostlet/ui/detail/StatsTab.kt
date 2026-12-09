@@ -250,6 +250,9 @@ internal fun StatsTab(s: ServerEntity, vm: StatsViewModel = hiltViewModel()) {
                         listOf(Series(rows.map { it.rxBytes.toFloat() / it.spanSeconds }, primary, "↓", filled = true), Series(rows.map { it.txBytes.toFloat() / it.spanSeconds }, tertiary, "↑", dashed = true)),
                         times, from, to, maxOf(16_384f, rows.maxOf { maxOf(it.rxBytes, it.txBytes).toFloat() / it.spanSeconds }), { formatRate(it.toLong()) }, time, gap,
                     )
+                    // The phone's own readings (the same for every server), where they were recorded.
+                    if (rows.any { it.temperature > 0f }) Chart(stringResource(R.string.stat_temperature), listOf(Series(rows.map { it.temperature }, peak, filled = true)), times, from, to, maxOf(50f, rows.maxOf { it.temperature }), { "${it.toInt()} °C" }, time, gap)
+                    if (rows.any { it.battery >= 0 }) Chart(stringResource(R.string.stat_battery), listOf(Series(rows.map { it.battery.coerceAtLeast(0).toFloat() }, green, filled = true)), times, from, to, 100f, { "${it.toInt()} %" }, time, gap)
                     if (!s.proxy && !isApp) Chart(stringResource(R.string.tab_players), listOf(Series(rows.map { it.players.toFloat() }, green, filled = true)), times, from, to, maxOf(4f, rows.maxOf { it.players.toFloat() }), { "${it.toInt()}" }, time, gap)
                 }
             }

@@ -35,6 +35,8 @@ data class Sample(
     val time: Long, val cpuPercent: Float, val memoryMb: Int, val players: Int,
     /** Bytes per second down and up (of the whole app: Android does not count per server). */
     val rx: Long = 0, val tx: Long = 0,
+    /** Battery temperature in °C (0 = unknown) and charge in percent (-1 = unknown). */
+    val temperature: Float = 0f, val battery: Int = -1,
 )
 
 /**
@@ -78,6 +80,7 @@ class Automation @Inject constructor(
                     cpu = list.map { it.cpuPercent }.average().toFloat(), cpuPeak = list.maxOf { it.cpuPercent },
                     memoryMb = list.map { it.memoryMb }.average().toInt(), memoryPeakMb = list.maxOf { it.memoryMb },
                     rxBytes = list.sumOf { it.rx } * seconds, txBytes = list.sumOf { it.tx } * seconds, players = list.maxOf { it.players },
+                    temperature = list.maxOf { it.temperature }, battery = list.last().battery,
                 ),
             )
             list.clear()
@@ -115,6 +118,7 @@ class Automation @Inject constructor(
                 cpu = (rows.sumOf { (it.cpu * it.spanSeconds).toDouble() } / weight).toFloat(), cpuPeak = rows.maxOf { it.cpuPeak },
                 memoryMb = (rows.sumOf { it.memoryMb.toLong() * it.spanSeconds } / weight).toInt(), memoryPeakMb = rows.maxOf { it.memoryPeakMb },
                 rxBytes = rows.sumOf { it.rxBytes }, txBytes = rows.sumOf { it.txBytes }, players = rows.maxOf { it.players },
+                temperature = rows.maxOf { it.temperature }, battery = rows.last().battery,
             )
         }
         if (merged.isNotEmpty()) { statDao.deleteFinerThan(QUARTER_SECONDS, before); statDao.insertAll(merged) }
@@ -220,13 +224,21 @@ class Automation @Inject constructor(
         val rxRate = span?.let { ((rxNow - trafficRx) / it).toLong().coerceAtLeast(0) } ?: 0
         val txRate = span?.let { ((txNow - trafficTx) / it).toLong().coerceAtLeast(0) } ?: 0
         trafficAt = now; trafficRx = rxNow; trafficTx = txNow
+        // The battery's own readings: the one temperature every phone reports.
+        val power = runCatching { context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
+        val temperature = (power?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+        val battery = power?.let { p ->
+            val scale = p.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 0)
+            if (scale > 0) p.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 0) * 100 / scale else -1
+        } ?: -1
+        runCatching { checkHeat(temperature) }
         for (id in manager.active.value) {
             val process = manager.process(id)
             if (process.state.value != ServerState.Running || id in busy) continue
             val server = dao.get(id) ?: continue
             val empty = _players.value[id].isNullOrEmpty()
             process.pid?.let { pid -> stats.getOrPut(id) { dev.xcrafttm.hostlet.server.ProcessStats() }.sample(pid) }?.let { use ->
-                val sample = Sample(now, use.cpuPercent, use.memoryMb, _players.value[id]?.size ?: 0, rxRate, txRate)
+                val sample = Sample(now, use.cpuPercent, use.memoryMb, _players.value[id]?.size ?: 0, rxRate, txRate, temperature, battery)
                 collect(id, sample)
                 _history.update { it + (id to (it[id].orEmpty() + sample).takeLast(MAX_SAMPLES)) }
             }
@@ -249,6 +261,32 @@ class Automation @Inject constructor(
         }
     }
 
+    private var heatWarned = false
+
+    /** Warns once when the phone runs hot while servers run; again only after it has cooled down. */
+    private fun checkHeat(temperature: Float) {
+        if (temperature < HOT - 3) heatWarned = false
+        if (temperature < HOT || heatWarned || manager.active.value.isEmpty()) return
+        heatWarned = true
+        problem("heat".hashCode(), context.getString(R.string.notify_heat_title), context.getString(R.string.notify_heat, temperature.toInt()))
+    }
+
+    private fun problem(id: Int, title: String, text: String) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(ServerManager.PROBLEMS, context.getString(R.string.channel_problems), NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        runCatching {
+            nm.notify(
+                id,
+                NotificationCompat.Builder(context, ServerManager.PROBLEMS).setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build(),
+            )
+        }
+    }
+
     private var storageCheckedAt = 0L
     private var storageWarned = false
 
@@ -260,19 +298,7 @@ class Automation @Inject constructor(
         if (free >= LOW_STORAGE_BYTES) { storageWarned = false; return }
         if (storageWarned) return
         storageWarned = true
-        val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(ServerManager.PROBLEMS, context.getString(R.string.channel_problems), NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(
-            context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val text = context.getString(R.string.notify_storage, ServerSizes.format(free))
-        nm.notify(
-            "storage".hashCode(),
-            NotificationCompat.Builder(context, ServerManager.PROBLEMS).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(context.getString(R.string.notify_storage_title)).setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build(),
-        )
+        problem("storage".hashCode(), context.getString(R.string.notify_storage_title), context.getString(R.string.notify_storage, ServerSizes.format(free)))
     }
 
     private fun run(id: Long, s: ScheduleEntity, empty: Boolean) {
@@ -327,6 +353,8 @@ class Automation @Inject constructor(
         private const val QUARTER_MS = QUARTER_SECONDS * 1000L
         private const val KEEP_BACKUPS = 10
         private const val LOW_STORAGE_BYTES = 1024L * 1024 * 1024
+        /** Battery temperature (°C) from which Android itself starts to throttle and stop charging. */
+        private const val HOT = 45f
         private val ANSI = Regex("\u001B\\[[;\\d]*m")
         private val NAME = Regex("^[A-Za-z0-9_.*]{1,17}$")
         internal val JOIN = Regex("""(?:\]:|\]|\bINFO) +(?:\[[^\]]*\] )?(?:System chat: )?([A-Za-z0-9_.*]{1,17}) joined the game$""")

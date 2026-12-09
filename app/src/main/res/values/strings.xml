@@ -738,4 +738,8 @@
     <string name="background_title">Background operation</string>
     <string name="background_help">Check what Android needs so servers keep running</string>
     <string name="close">Close</string>
+    <string name="stat_temperature">Temperature</string>
+    <string name="stat_battery">Battery</string>
+    <string name="notify_heat_title">The phone is getting hot</string>
+    <string name="notify_heat">The battery is at %1$d °C. Give the phone air, take it off the charger or out of its case, or stop a server.</string>
 </resources>

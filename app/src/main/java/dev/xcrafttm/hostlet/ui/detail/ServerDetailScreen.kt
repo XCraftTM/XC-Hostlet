@@ -224,6 +224,8 @@ fun ServerDetailScreen(
     }
     // The map can have the whole screen: by its button, or by turning a phone sideways.
     val full = tab == Tab.Map && (mapFull || phoneLandscape)
+    // Wide screens (tablets, a phone held sideways) have room at the side, not below: the tabs go into a rail.
+    val rail = config.screenWidthDp >= 600
 
     Scaffold(
         topBar = {
@@ -292,11 +294,13 @@ fun ServerDetailScreen(
             )
         },
         bottomBar = {
-            if (!full) ScrollingBar(bar, selected = tab) { tab = it }
+            if (!full && !rail) ScrollingBar(bar, selected = tab) { tab = it }
         },
     ) { pad ->
+      Row(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
+        if (rail && !full) ScrollingRail(bar, selected = tab) { tab = it }
         // consumeWindowInsets: the keyboard padding of the tabs must not add to the bottom bar's.
-        Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxSize()) {
             when (tab) {
                 Tab.Console -> ConsoleTab(vm, s, running, { tab = Tab.Stats }) { fix -> if (fix == dev.xcrafttm.hostlet.servers.Problem.Fix.Content) tab = Tab.Content else onSettings(s.id) }
                 Tab.Players -> PlayersTab(s.proxy)
@@ -312,6 +316,7 @@ fun ServerDetailScreen(
                 Tab.Stats -> StatsTab(s)
             }
         }
+      }
     }
     ManageDialogs(manage, vm, worlds, s, running, bar, onBack)
 }
@@ -1160,6 +1165,31 @@ private fun ScrollingBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit
                             modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp),
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/** The same tabs as [ScrollingBar], down the side of a wide screen; scrolls when there are more than fit. */
+@Composable
+private fun ScrollingRail(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxHeight()) {
+        Column(Modifier.width(84.dp).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            tabs.forEach { t ->
+                val on = t == selected
+                Column(
+                    Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) { onSelect(t) }.padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) { Icon(t.icon, null, Modifier.size(22.dp), tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Text(
+                        stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
+                        color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp),
+                    )
                 }
             }
         }

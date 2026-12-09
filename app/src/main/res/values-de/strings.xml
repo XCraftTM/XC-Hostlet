@@ -733,4 +733,8 @@
     <string name="background_title">Hintergrundbetrieb</string>
     <string name="background_help">Prüfen, was Android braucht, damit Server weiterlaufen</string>
     <string name="close">Schließen</string>
+    <string name="stat_temperature">Temperatur</string>
+    <string name="stat_battery">Akku</string>
+    <string name="notify_heat_title">Das Handy wird heiß</string>
+    <string name="notify_heat">Der Akku hat %1$d °C. Gib dem Handy Luft, nimm es vom Ladegerät oder aus der Hülle, oder stoppe einen Server.</string>
 </resources>

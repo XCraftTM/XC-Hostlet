@@ -1,5 +1,6 @@
 package dev.xcrafttm.hostlet.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -29,6 +30,10 @@ data class StatEntity(
     val txBytes: Long,
     /** Most players online at once. */
     val players: Int,
+    /** The battery's temperature in °C (the phone's only reading every device has); 0 = not known. */
+    @ColumnInfo(defaultValue = "0") val temperature: Float = 0f,
+    /** Battery charge in percent; -1 = not known. */
+    @ColumnInfo(defaultValue = "-1") val battery: Int = -1,
 )
 
 @Dao
