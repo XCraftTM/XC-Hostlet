@@ -665,4 +665,5 @@
     <string name="proxy_ping_icon">Icon</string>
     <string name="proxy_ping_players">Player count</string>
     <string name="proxy_ping_version">Version</string>
+    <string name="map_starting">The live map is starting…</string>
 </resources>

@@ -49,7 +49,12 @@ private fun MapView(port: Int, modifier: Modifier) {
                 // The page is the map viewer of the user's own server; it needs scripts and WebGL.
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
-                webViewClient = WebViewClient()
+                // A page that could not be reached (the server's map is not up yet) is tried again.
+                webViewClient = object : WebViewClient() {
+                    override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                        if (request.isForMainFrame) view.postDelayed({ view.loadUrl("http://127.0.0.1:$port/") }, 2000)
+                    }
+                }
                 webChromeClient = object : WebChromeClient() {
                     override fun onConsoleMessage(m: ConsoleMessage): Boolean {
                         if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) android.util.Log.w("HostletMap", "${m.message()} (${m.sourceId()}:${m.lineNumber()})")
@@ -69,12 +74,23 @@ internal fun MapTab(proxy: Boolean, running: Boolean, full: Boolean, landscape: 
     val on by vm.map.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
     // Running: BlueMap's own live page. Stopped: what it rendered so far, served by the app.
-    val live = running && !ui.changed
+    // BlueMap opens its own page some seconds after the server counts as started. Until it
+    // answers, the map as last rendered stays on screen instead of an empty page.
+    val up by androidx.compose.runtime.produceState(false, running, ui.changed, vm.mapPort) {
+        value = false
+        if (running && !ui.changed) {
+            while (!kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", vm.mapPort), 500) } }.isSuccess
+                }) kotlinx.coroutines.delay(1000)
+            value = true
+        }
+    }
+    val live = running && !ui.changed && up
     val port = if (live) vm.mapPort else remember(running) { vm.offlineMapPort() }
     val hint = when {
         proxy || !vm.mapSupported -> R.string.map_unsupported
         !on -> R.string.map_off
-        port == null -> if (ui.changed && running) R.string.map_restart else R.string.map_first_start
+        port == null -> if (ui.changed && running) R.string.map_restart else if (running) R.string.map_starting else R.string.map_first_start
         else -> null
     }
     if (hint != null || port == null) {
@@ -85,7 +101,7 @@ internal fun MapTab(proxy: Boolean, running: Boolean, full: Boolean, landscape: 
     Box(Modifier.fillMaxSize()) {
         androidx.compose.runtime.key(port) { MapView(port, Modifier.fillMaxSize()) }
         if (!live) Text(
-            stringResource(R.string.map_offline), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface,
+            stringResource(if (running && !ui.changed) R.string.map_starting else R.string.map_offline), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f), MaterialTheme.shapes.small).padding(horizontal = 10.dp, vertical = 4.dp),
         )
         // Turned sideways the map is full screen anyway; turning back leaves it.
