@@ -85,7 +85,12 @@ class Addons @Inject constructor(
     /** Whether Bedrock cross-play can be offered for [server] at all. */
     fun bedrockSupported(server: ServerEntity) = Pumpkin.isPumpkin(server.software) || (Platform.of(server.software).geyser != null && dataChannel.isFile)
 
-    fun voiceSupported(server: ServerEntity) = Platform.of(server.software).let { it != Platform.Other && it != Platform.Velocity }
+    /**
+     * Simple Voice Chat: on game servers the voice chat itself; on a Velocity proxy its companion
+     * plugin, which passes the players' voice connections on to whichever server they are on, so
+     * the servers behind the proxy need no voice port of their own.
+     */
+    fun voiceSupported(server: ServerEntity) = Platform.of(server.software) != Platform.Other
 
     /** Servers with Bedrock built in (no Geyser to install). */
     fun bedrockBuiltIn(server: ServerEntity) = Pumpkin.isPumpkin(server.software)
@@ -193,7 +198,8 @@ class Addons @Inject constructor(
 
     fun forwards(server: ServerEntity): Map<String, Int> = buildMap {
         if (server.bedrock && bedrockSupported(server)) put(Gateway.BEDROCK, bedrockPort(server))
-        if (server.voiceChat && voiceSupported(server)) put(Gateway.VOICE, voicePort(server))
+        // The proxy's voice plugin listens on the proxy's own port (UDP).
+        if (server.voiceChat && voiceSupported(server)) put(Gateway.VOICE, if (Platform.of(server.software) == Platform.Velocity) server.port else voicePort(server))
     }
 
     /**
@@ -266,11 +272,17 @@ class Addons @Inject constructor(
         manage("voice-${server.id}", folder, VOICE_FILES, voice)
         if (voice) {
             runCatching { installVoiceChat(server, platform, folder) }
-            val config = File(dir, if (platform == Platform.Bukkit) "plugins/voicechat/voicechat-server.properties" else "config/voicechat/voicechat-server.properties")
-            config.parentFile?.mkdirs()
             val host = publicPorts[Gateway.VOICE]?.let { port -> "${gateway.config.value.host}:$port" }
-            // Without a public address the mod tells players the address they joined with (LAN).
-            ServerProperties.update(config, mapOf("port" to voicePort(server).toString(), "voice_host" to (host ?: "")))
+            if (platform == Platform.Velocity) {
+                // -1: the same port number as the proxy itself.
+                val config = File(dir, "plugins/voicechat/voicechat-proxy.properties").apply { parentFile?.mkdirs() }
+                ServerProperties.update(config, mapOf("port" to "-1", "voice_host" to (host ?: "")))
+            } else {
+                val config = File(dir, if (platform == Platform.Bukkit) "plugins/voicechat/voicechat-server.properties" else "config/voicechat/voicechat-server.properties")
+                config.parentFile?.mkdirs()
+                // Without a public address the mod tells players the address they joined with (LAN).
+                ServerProperties.update(config, mapOf("port" to voicePort(server).toString(), "voice_host" to (host ?: "")))
+            }
         }
         flags
     }
@@ -343,7 +355,8 @@ class Addons @Inject constructor(
     private suspend fun modrinthLatest(project: String, server: ServerEntity, platform: Platform, folder: File, namePart: String) {
         if (folder.listFiles().orEmpty().any { it.name.lowercase().contains(namePart) && it.name.endsWith(".jar") }) return
         val loaders = if (platform == Platform.Bukkit || platform == Platform.Velocity) Software.pluginLoaders(server.software) else Software.modLoaders(server.software)
-        var version = Modrinth.preferred(modrinth.versions(project, loaders, server.version), loaders)
+        // A proxy's own version says nothing about Minecraft versions: its newest plugin build fits.
+        var version = Modrinth.preferred(modrinth.versions(project, loaders, server.version.takeIf { !server.proxy }), loaders)
         if (version == null && !server.proxy) {
             // A Minecraft version that is new: the add-on's newest build usually still works, and
             // having it beats having nothing. The host is told, because it may not.

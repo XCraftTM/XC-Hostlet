@@ -366,7 +366,7 @@ class CreateServerViewModel @Inject constructor(
 
     /** Which extras the chosen software can have. */
     val bedrockOffered: Boolean get() = _ui.value.software?.let { dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(it) || (dev.xcrafttm.hostlet.servers.Platform.of(it).geyser != null && bedrockLibrary) } ?: false
-    val voiceOffered: Boolean get() = _ui.value.software?.let { p -> dev.xcrafttm.hostlet.servers.Platform.of(p).let { it != dev.xcrafttm.hostlet.servers.Platform.Other && it != dev.xcrafttm.hostlet.servers.Platform.Velocity } } ?: false
+    val voiceOffered: Boolean get() = _ui.value.software?.let { dev.xcrafttm.hostlet.servers.Platform.of(it) != dev.xcrafttm.hostlet.servers.Platform.Other } ?: false
     private val bedrockLibrary = java.io.File(context.applicationInfo.nativeLibraryDir, "libdatachannel-java.so").isFile
 
     fun loadBuilds() = viewModelScope.launch {

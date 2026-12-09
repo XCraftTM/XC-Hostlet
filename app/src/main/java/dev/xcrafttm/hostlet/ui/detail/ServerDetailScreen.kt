@@ -162,6 +162,8 @@ internal enum class Tab(val icon: ImageVector, val label: Int) {
         val pinnable = listOf(Players, Content, Files, Worlds, Map, Gameplay, Network, Automation, Backups)
         /** What an app (Node.js, Python) has instead: no players, worlds or plugins. */
         val forApps = listOf(Startup, Files, Backups)
+        /** A proxy has no players of its own, no worlds and no map; its "game" tab holds its own settings. */
+        val forProxies = listOf(Content, Files, Gameplay, Network, Automation, Backups)
     }
 }
 
@@ -182,9 +184,11 @@ fun ServerDetailScreen(
     val mapOn by worlds.map.collectAsStateWithLifecycle()
     // Areas of a feature that is switched off do not exist.
     val isApp = server?.software?.let(dev.xcrafttm.hostlet.servers.Apps::isApp) == true
-    val areas = if (isApp) Tab.forApps else Tab.pinnable.filter { it != Tab.Map || mapOn }
+    val isProxy = server?.proxy == true
+    val areas = if (isApp) Tab.forApps else if (isProxy) Tab.forProxies else Tab.pinnable.filter { it != Tab.Map || mapOn }
     // The bottom bar: Console and the user's choice (app-wide). The rest is in the menu at the top right.
     val bar = listOf(Tab.Console) + if (isApp) areas else pinned.mapNotNull { n -> areas.firstOrNull { it.name == n } }
+    LaunchedEffect(isProxy, isApp) { if (tab != Tab.Console && tab !in areas) tab = Tab.Console }
     val manage = remember { ManageState() }
     var mapFull by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(mapOn) { if (!mapOn && tab == Tab.Map) tab = Tab.Console }
@@ -296,7 +300,7 @@ fun ServerDetailScreen(
                 Tab.Worlds -> WorldsTab(s.proxy)
                 Tab.Map -> MapTab(s.proxy, state == ServerState.Running, full, phoneLandscape, onFull = { mapFull = !mapFull })
                 Tab.Automation -> AutomationTab(s)
-                Tab.Gameplay -> GameplayTab(s.proxy)
+                Tab.Gameplay -> if (s.proxy) ProxyTab(running) else GameplayTab(false)
                 Tab.Startup -> StartupTab(vm, s, running)
             }
         }
@@ -779,7 +783,7 @@ private fun NetworkAddons(vm: ServerDetailViewModel, s: ServerEntity, running: B
     }
     if (vm.voiceSupported(s) && (switches || s.voiceChat)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            toggle(R.string.voice_title, R.string.voice_help, s.voiceChat, vm::setVoiceChat)
+            toggle(R.string.voice_title, if (s.proxy) R.string.voice_help_proxy else R.string.voice_help, s.voiceChat, vm::setVoiceChat)
             if (s.voiceChat) {
                 Text(
                     stringResource(if (!running) R.string.addon_next_start else if (t?.forwards?.containsKey(Gateway.VOICE) == true) R.string.voice_public else R.string.voice_lan),
