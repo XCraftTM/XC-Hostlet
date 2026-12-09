@@ -1,5 +1,3 @@
-# To switch this on: move this file to .github/workflows/gateway.yml (the token used for
-# pushing code had no permission to create workflow files).
 # Builds the gateway's container image and publishes it as ghcr.io/xcrafttm/hostlet-gateway,
 # so a gateway can be deployed from gateway/stack.yml without cloning or building anything.
 name: gateway image
