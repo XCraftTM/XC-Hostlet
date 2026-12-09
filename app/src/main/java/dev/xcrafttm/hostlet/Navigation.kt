@@ -23,8 +23,10 @@ import kotlinx.serialization.Serializable
 @Serializable data class PropertiesRoute(val id: Long)
 
 @Composable
-fun HostletNavHost() {
+fun HostletNavHost(openCreate: Boolean = false) {
     val nav = rememberNavController()
+    // Coming from the first-start pages with "create my first server".
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (openCreate) nav.navigate(CreateRoute) }
     // Short, directional transitions: a new screen comes in from the right and leaves the same
     // way. The library's default is a slow cross-fade of both screens, which looks wrong on back.
     val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(260)

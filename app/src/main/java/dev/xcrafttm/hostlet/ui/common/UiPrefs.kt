@@ -40,6 +40,18 @@ class UiPrefs @Inject constructor(@ApplicationContext context: Context) {
         _language.value = tag
     }
 
+    // Installations that already have servers never see the first-start pages.
+    private val _onboarded = MutableStateFlow(
+        prefs.getBoolean("onboarded", false) || java.io.File(context.filesDir, "servers").list()?.isNotEmpty() == true,
+    )
+    /** Whether the first-start pages were seen (or skipped). */
+    val onboarded: StateFlow<Boolean> = _onboarded
+
+    fun setOnboarded() {
+        prefs.edit().putBoolean("onboarded", true).apply()
+        _onboarded.value = true
+    }
+
     companion object {
         const val DEFAULT_SCALE = 0.9f
         /** Selectable sizes, smallest first. */

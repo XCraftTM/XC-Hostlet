@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.xcrafttm.hostlet.servers.ServerManager
@@ -38,7 +39,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         setContent {
             val scale by uiPrefs.scale.collectAsStateWithLifecycle()
-            HostletTheme(scale) { HostletNavHost() }
+            val onboarded by uiPrefs.onboarded.collectAsStateWithLifecycle()
+            var createFirst by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            HostletTheme(scale) {
+                if (onboarded) HostletNavHost(openCreate = createFirst)
+                else dev.xcrafttm.hostlet.ui.onboarding.OnboardingScreen { create -> createFirst = create; uiPrefs.setOnboarded() }
+            }
         }
     }
 

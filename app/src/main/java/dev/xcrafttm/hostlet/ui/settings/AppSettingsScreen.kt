@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Download
@@ -70,6 +71,8 @@ fun AppSettingsScreen(onBack: () -> Unit, onSystem: () -> Unit, vm: AppSettingsV
     var editBar by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     if (about) AboutScreen { about = false }
+    var background by remember { mutableStateOf(false) }
+    if (background) dev.xcrafttm.hostlet.ui.onboarding.BackgroundDialog { background = false }
     var runtimes by remember { mutableStateOf(false) }
     if (runtimes) RuntimesScreen({ runtimes = false })
     Scaffold(
@@ -122,6 +125,14 @@ fun AppSettingsScreen(onBack: () -> Unit, onSystem: () -> Unit, vm: AppSettingsV
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.system_title), style = MaterialTheme.typography.bodyLarge)
                         Text(stringResource(R.string.app_system_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Row(Modifier.fillMaxWidth().clickable { background = true }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.BatteryChargingFull, null, Modifier.padding(end = 14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.background_title), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.background_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
