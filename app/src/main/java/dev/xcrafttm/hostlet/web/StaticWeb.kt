@@ -13,7 +13,9 @@ import kotlin.concurrent.thread
  * Files stored as `name.gz` are sent as `name` with gzip encoding, the way BlueMap expects.
  */
 class StaticWeb(private val root: File) : AutoCloseable {
-    private val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+    // 127.0.0.1 by number: Android's "loopback address" is the IPv6 one (::1), where the page's
+    // address would be refused.
+    private val socket = ServerSocket(0, 50, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
     val port: Int get() = socket.localPort
 
     init {
