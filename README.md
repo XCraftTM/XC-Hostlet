@@ -7,7 +7,7 @@
 Run Minecraft servers on an Android phone and let friends join from anywhere.<br>
 No rented server, no PC that has to stay on.
 
-[<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="56">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/XCraftTM/XC-Hostlet)
+[<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="96">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/XCraftTM/XC-Hostlet)
 
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white)
 ![64-bit ARM](https://img.shields.io/badge/CPU-arm64-555)
