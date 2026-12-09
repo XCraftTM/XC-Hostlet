@@ -89,17 +89,17 @@ private const val TEXTURES = "https://raw.githubusercontent.com/InventivetalentD
  * side, front and top. What has none (or no connection) shows the start of its name instead.
  */
 @Composable
-internal fun ItemIcon(id: String, modifier: Modifier = Modifier) {
+internal fun ItemIcon(id: String, modifier: Modifier = Modifier, fallbackText: Boolean = true) {
     val name = id.substringBefore('[').substringBefore('{').substringAfter(':')
     val candidates = remember(name) {
-        listOf("item/$name", "block/$name", "block/${name}_side", "block/${name}_front", "block/${name}_top", "item/${name}_spawn_egg").map { "$TEXTURES/$it.png" }
+        listOf("item/$name", "block/$name", "block/${name}_side", "block/${name}_front", "block/${name}_top").map { "$TEXTURES/$it.png" }
     }
     var index by remember(name) { mutableIntStateOf(0) }
     if (index < candidates.size) {
         AsyncImage(model = candidates[index], contentDescription = name.replace('_', ' '), filterQuality = FilterQuality.None, onError = { index++ }, modifier = modifier)
     } else {
         Box(modifier, contentAlignment = Alignment.Center) {
-            Text(name.replace('_', ' ').take(6), style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (fallbackText) Text(name.replace('_', ' ').take(6), style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -150,14 +150,16 @@ private fun NumberTile(label: String, value: String, modifier: Modifier) {
 
 /** The biggest numbers of one kind (mined, killed, ...) as bars. */
 @Composable
-private fun TopList(title: String, rows: List<Pair<String, Long>>) {
+private fun TopList(title: String, rows: List<Pair<String, Long>>, pictures: Boolean = true) {
     if (rows.isEmpty()) return
     val max = rows.maxOf { it.second }.coerceAtLeast(1)
     Panel(title) {
         rows.forEach { (id, count) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ItemIcon(id, Modifier.size(26.dp))
-                Spacer(Modifier.width(10.dp))
+                if (pictures) {
+                    ItemIcon(id, Modifier.size(26.dp), fallbackText = false)
+                    Spacer(Modifier.width(10.dp))
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row {
                         Text(id.replace('_', ' '), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -311,7 +313,8 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                             } else if (s != null) Text(stringResource(R.string.player_source_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                             if (live || offline) Panel(stringResource(R.string.players_mode)) {
-                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                // Wraps instead of scrolling: the chosen mode must never be out of view.
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     listOf(
                                         Triple("survival", R.string.gamemode_survival, Icons.Rounded.Shield), Triple("creative", R.string.gamemode_creative, Icons.Rounded.Brush),
                                         Triple("adventure", R.string.gamemode_adventure, Icons.Rounded.Explore), Triple("spectator", R.string.gamemode_spectator, Icons.Rounded.Visibility),
@@ -331,7 +334,7 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                                     s?.spawn?.let { (p, d) -> Fact(stringResource(R.string.player_respawn), "${p.first}, ${p.second}, ${p.third} · ${dimensionName(d)}") { copy("${p.first} ${p.second} ${p.third}") } }
                                     player.playSeconds?.takeIf { it > 0 }?.let { Fact(stringResource(R.string.player_playtime), formatUptime(it * 1000, seconds = false)) }
                                     s?.firstPlayed?.let { Fact(stringResource(R.string.player_first), date.format(Date(it))) }
-                                    if (!player.online) player.lastSeen?.let { Fact(stringResource(R.string.player_last), date.format(Date(it))) }
+                                    if (!player.online) (s?.lastSeen ?: player.lastSeen)?.let { Fact(stringResource(R.string.player_last), date.format(Date(it))) }
                                     s?.xpTotal?.let { Fact(stringResource(R.string.player_xp), "%,d".format(it)) }
                                     s?.score?.takeIf { it > 0 }?.let { Fact(stringResource(R.string.player_score), "%,d".format(it)) }
                                     s?.client?.let { Fact(stringResource(R.string.player_client), it) }
@@ -434,8 +437,9 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                                 }
                                 TopList(stringResource(R.string.player_top_mined), n.mined)
                                 TopList(stringResource(R.string.player_top_crafted), n.crafted)
-                                TopList(stringResource(R.string.player_top_killed), n.killed)
-                                TopList(stringResource(R.string.player_top_killed_by), n.killedBy)
+                                // Mobs are not items: the game has no flat picture of them.
+                                TopList(stringResource(R.string.player_top_killed), n.killed, pictures = false)
+                                TopList(stringResource(R.string.player_top_killed_by), n.killedBy, pictures = false)
                             }
                         }
 

@@ -324,9 +324,12 @@ class PlayersViewModel @Inject constructor(
             spawn = place(respawn?.get("pos"), respawn?.get("dimension")) ?: (nbt["SpawnX"] as? Number)?.let { x -> place(listOf(x, nbt["SpawnY"], nbt["SpawnZ"]), nbt["SpawnDimension"]) },
             mayFly = ((nbt["abilities"] as? Map<*, *>)?.get("mayfly") as? Number)?.toInt() == 1,
             invulnerable = ((nbt["abilities"] as? Map<*, *>)?.get("invulnerable") as? Number)?.toInt() == 1,
+            // Bukkit servers note when the player first and last played; the file's time is the fallback.
+            firstPlayed = ((nbt["bukkit"] as? Map<*, *>)?.get("firstPlayed") as? Number)?.toLong()?.takeIf { it > 0 },
             live = false, uuid = uuid, health = (nbt["Health"] as? Number)?.toDouble(), maxHealth = 20.0, food = (nbt["foodLevel"] as? Number)?.toInt(),
             level = (nbt["XpLevel"] as? Number)?.toInt(), gamemode = (nbt["playerGameType"] as? Number)?.toInt(),
-            position = pos?.let { Triple(it[0], it[1], it[2]) }, dimension = (nbt["Dimension"] as? String)?.substringAfter(':'), lastSeen = file.lastModified(),
+            position = pos?.let { Triple(it[0], it[1], it[2]) }, dimension = (nbt["Dimension"] as? String)?.substringAfter(':'),
+            lastSeen = ((nbt["bukkit"] as? Map<*, *>)?.get("lastPlayed") as? Number)?.toLong()?.takeIf { it > 0 } ?: file.lastModified(),
             inventory = all.filter { (it.slot ?: 0) in 0..35 }, armor = worn.ifEmpty { all.filter { (it.slot ?: 0) !in 0..35 } }, enderChest = stacks("EnderItems"),
         )
     }
