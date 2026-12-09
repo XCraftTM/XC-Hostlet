@@ -207,7 +207,7 @@ fun <T> Choice(options: List<T>, selected: T, label: @Composable (T) -> String, 
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun PowerButton(on: Boolean, busy: Boolean, onStart: () -> Unit, onStop: () -> Unit, modifier: Modifier = Modifier, size: Dp = 60.dp, strong: Boolean = on, startLabel: String, stopLabel: String) {
+fun PowerButton(on: Boolean, busy: Boolean, onStart: () -> Unit, onStop: () -> Unit, modifier: Modifier = Modifier, size: Dp = 60.dp, strong: Boolean = on || busy, startLabel: String, stopLabel: String) {
     val corner by androidx.compose.animation.core.animateDpAsState(if (on || busy) size * 0.3f else size / 2, jellySpring(), label = "corner")
     val container by androidx.compose.animation.animateColorAsState(if (strong) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer, label = "power")
     val content = if (strong) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
