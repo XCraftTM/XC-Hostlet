@@ -1,5 +1,18 @@
 package dev.xcrafttm.hostlet.ui.common
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -54,4 +67,172 @@ fun StatePill(text: String, color: Color, modifier: Modifier = Modifier) {
         @OptIn(ExperimentalMaterial3ExpressiveApi::class)
         Text(text, style = MaterialTheme.typography.labelLargeEmphasized, color = color, maxLines = 1)
     }
+}
+
+// ------------------------------------------------------------------------------------ motion
+// Expressive motion is physical: things have weight and settle with a little overshoot instead
+// of stopping dead. These are the app's few movements, used the same way everywhere.
+
+/** A spring that overshoots a little and settles quickly: for size, position and shape. */
+fun <T> jellySpring(visibilityThreshold: T? = null) =
+    androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 420f, visibilityThreshold = visibilityThreshold)
+
+/** A softer spring for larger things (cards growing, screens sliding). */
+fun <T> softSpring(visibilityThreshold: T? = null) =
+    androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 320f, visibilityThreshold = visibilityThreshold)
+
+/**
+ * Gives under a finger and springs back with a wobble, like something soft. For cards and
+ * large buttons; small controls keep Material's own feedback.
+ */
+fun Modifier.jelly(pressed: Float = 0.96f): Modifier = composed {
+    val scale = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    this.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            scope.launch { scale.animateTo(pressed, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 900f)) }
+            waitForUpOrCancellation()
+            scope.launch { scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.38f, stiffness = 380f)) }
+        }
+    }.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+}
+
+/**
+ * Lets an item of a list arrive: it grows into place and fades in, each item a moment after
+ * the one before ([index]), once when it first appears.
+ */
+fun Modifier.popIn(index: Int = 0): Modifier = composed {
+    val progress = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay((index.coerceIn(0, 8) * 35).toLong())
+        progress.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 300f))
+    }
+    graphicsLayer {
+        val p = progress.value
+        alpha = p.coerceIn(0f, 1f)
+        scaleX = 0.92f + 0.08f * p; scaleY = 0.92f + 0.08f * p
+        translationY = (1f - p) * 24.dp.toPx()
+    }
+}
+
+// ----------------------------------------------------------------------------------- pieces
+
+/** The app's card: a large, flat, tonal container (no shadow). Takes the place of ElevatedCard. */
+@Composable
+fun HCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    enabled: Boolean = true,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    if (onClick != null) {
+        androidx.compose.material3.Surface(onClick = onClick, enabled = enabled, color = color, shape = Expressive.Card, modifier = modifier.jelly(0.98f)) { androidx.compose.foundation.layout.Column(content = content) }
+    } else {
+        androidx.compose.material3.Surface(color = color, shape = Expressive.Card, modifier = modifier) { androidx.compose.foundation.layout.Column(content = content) }
+    }
+}
+
+/** Collects the rows of a [Grouped] block. */
+class GroupScope internal constructor() {
+    internal val rows = mutableListOf<Pair<(() -> Unit)?, @Composable () -> Unit>>()
+
+    /** One row; [onClick] makes the whole row a button. */
+    fun row(onClick: (() -> Unit)? = null, content: @Composable () -> Unit) { rows += onClick to content }
+}
+
+/**
+ * Rows that belong together as one connected block: each row is its own surface, round at the
+ * block's outer corners and nearly square where rows meet, with a hair of space between them.
+ * This replaces a card with divider lines.
+ */
+@Composable
+fun Grouped(modifier: Modifier = Modifier, title: String? = null, color: Color = MaterialTheme.colorScheme.surfaceContainerLow, rows: GroupScope.() -> Unit) {
+    val scope = GroupScope().apply(rows)
+    androidx.compose.foundation.layout.Column(modifier, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Expressive.Gap)) {
+        if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, bottom = 5.dp))
+        scope.rows.forEachIndexed { i, (onClick, content) ->
+            val shape = Expressive.segment(i, scope.rows.size)
+            if (onClick != null) androidx.compose.material3.Surface(onClick = onClick, color = color, shape = shape, modifier = Modifier.fillMaxWidth()) { content() }
+            else androidx.compose.material3.Surface(color = color, shape = shape, modifier = Modifier.fillMaxWidth()) { content() }
+        }
+    }
+}
+
+/** A row of a [Grouped] block with an icon, a title and an optional line below it. */
+@Composable
+fun GroupRow(icon: androidx.compose.ui.graphics.vector.ImageVector?, title: String, text: String? = null, trailing: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+            Spacer(Modifier.width(16.dp))
+        }
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (text != null) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (trailing != null) { Spacer(Modifier.width(12.dp)); trailing() }
+    }
+}
+
+/**
+ * One choice out of a few, as buttons joined into one bar (round at the ends, square between,
+ * the chosen one filled). Scrolls sideways when the choices do not fit.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun <T> Choice(options: List<T>, selected: T, label: @Composable (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+    Row(modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        options.forEachIndexed { i, option ->
+            androidx.compose.material3.ToggleButton(
+                checked = option == selected, onCheckedChange = { onSelect(option) },
+                shapes = when (i) {
+                    0 -> androidx.compose.material3.ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+            ) { Text(label(option), maxLines = 1) }
+        }
+    }
+}
+
+/**
+ * Start and stop as one button that changes with the server: a circle with a play arrow, a
+ * rounded square with a stop mark, and a turning shape while the server is on its way up or
+ * down. The change of shape and colour is the app's one big gesture.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PowerButton(on: Boolean, busy: Boolean, onStart: () -> Unit, onStop: () -> Unit, modifier: Modifier = Modifier, size: Dp = 60.dp, strong: Boolean = on, startLabel: String, stopLabel: String) {
+    val corner by androidx.compose.animation.core.animateDpAsState(if (on || busy) size * 0.3f else size / 2, jellySpring(), label = "corner")
+    val container by androidx.compose.animation.animateColorAsState(if (strong) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer, label = "power")
+    val content = if (strong) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+    androidx.compose.material3.Surface(
+        onClick = { if (on || busy) onStop() else onStart() }, color = container, contentColor = content,
+        shape = RoundedCornerShape(corner), modifier = modifier.size(size).jelly(0.9f),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            androidx.compose.animation.AnimatedContent(
+                targetState = if (busy) 2 else if (on) 1 else 0, label = "icon",
+                transitionSpec = {
+                    (androidx.compose.animation.scaleIn(jellySpring(), initialScale = 0.4f) + androidx.compose.animation.fadeIn()) togetherWith
+                        (androidx.compose.animation.scaleOut(targetScale = 0.4f) + androidx.compose.animation.fadeOut())
+                },
+            ) { state ->
+                when (state) {
+                    2 -> androidx.compose.material3.LoadingIndicator(Modifier.size(size * 0.62f), color = content)
+                    1 -> androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Stop, stopLabel, Modifier.size(size * 0.5f))
+                    else -> androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, startLabel, Modifier.size(size * 0.54f))
+                }
+            }
+        }
+    }
+}
+
+/** Motion helpers as scoped extensions, for call sites that build a modifier chain in one expression. */
+object Motion {
+    fun Modifier.arrive(index: Int): Modifier = popIn(index)
 }

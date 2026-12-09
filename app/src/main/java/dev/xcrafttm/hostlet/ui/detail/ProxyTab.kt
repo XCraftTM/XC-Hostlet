@@ -142,7 +142,7 @@ internal fun ProxyTab(running: Boolean, vm: ProxyViewModel = hiltViewModel()) {
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ElevatedCard(Modifier.fillMaxWidth()) {
+            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.proxy_list), style = MaterialTheme.typography.titleSmall)
                     OutlinedTextField(
@@ -170,7 +170,7 @@ internal fun ProxyTab(running: Boolean, vm: ProxyViewModel = hiltViewModel()) {
                     Text(stringResource(R.string.proxy_ping_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            ElevatedCard(Modifier.fillMaxWidth()) {
+            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
                     Text(stringResource(R.string.game_who), style = MaterialTheme.typography.titleSmall)
                     Toggle(R.string.game_online, R.string.game_online_help, ui.onlineMode) { v -> vm.update { it.copy(onlineMode = v) } }
@@ -179,7 +179,7 @@ internal fun ProxyTab(running: Boolean, vm: ProxyViewModel = hiltViewModel()) {
                     Toggle(R.string.proxy_log_addresses, R.string.proxy_log_addresses_help, ui.logAddresses) { v -> vm.update { it.copy(logAddresses = v) } }
                 }
             }
-            ElevatedCard(Modifier.fillMaxWidth()) {
+            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.proxy_servers), style = MaterialTheme.typography.titleSmall)
                     if (ui.servers.isEmpty()) Text(stringResource(R.string.proxy_servers_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

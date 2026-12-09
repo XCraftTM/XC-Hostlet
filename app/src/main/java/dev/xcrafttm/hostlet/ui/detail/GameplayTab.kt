@@ -237,13 +237,13 @@ internal fun GameplayTab(proxy: Boolean, vm: GameplayViewModel = hiltViewModel()
     }
     if (!ui.loaded) return
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (ui.needsRestart) ElevatedCard(Modifier.fillMaxWidth()) {
+        if (ui.needsRestart) dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.gameplay_restart), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = vm::restart) { Text(stringResource(R.string.restart)) }
             }
         }
-        ElevatedCard(Modifier.fillMaxWidth()) {
+        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.motd_title), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.motd_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -261,7 +261,7 @@ internal fun GameplayTab(proxy: Boolean, vm: GameplayViewModel = hiltViewModel()
                 Button(onClick = vm::saveMotd, enabled = ui.motd.text != ui.savedMotd) { Text(stringResource(R.string.save)) }
             }
         }
-        ElevatedCard(Modifier.fillMaxWidth()) {
+        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Choice(
                     stringResource(R.string.gameplay_difficulty),

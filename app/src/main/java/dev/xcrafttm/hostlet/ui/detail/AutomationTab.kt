@@ -114,7 +114,7 @@ internal fun AutomationTab(s: ServerEntity, vm: AutomationViewModel = hiltViewMo
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     var add by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ElevatedCard(Modifier.fillMaxWidth()) {
+        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 SwitchRow(stringResource(R.string.auto_restart), stringResource(R.string.auto_restart_help), s.autoRestart, vm::setAutoRestart)
                 SwitchRow(stringResource(R.string.boot_title), stringResource(R.string.boot_help), s.startOnBoot, vm::setStartOnBoot)
@@ -127,7 +127,7 @@ internal fun AutomationTab(s: ServerEntity, vm: AutomationViewModel = hiltViewMo
                 }
             }
         }
-        ElevatedCard(Modifier.fillMaxWidth()) {
+        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.tasks_title), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.tasks_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

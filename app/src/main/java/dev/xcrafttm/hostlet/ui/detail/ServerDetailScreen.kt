@@ -1,5 +1,7 @@
 package dev.xcrafttm.hostlet.ui.detail
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.togetherWith
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -233,11 +235,11 @@ fun ServerDetailScreen(
                 title = {
                     Column {
                         Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).background(stateColor(state, s.installState, sleeping), CircleShape))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stateLabel(state, s.installState, sleeping), style = MaterialTheme.typography.labelMedium, color = stateColor(state, s.installState, sleeping))
-                        }
+                        // The state changes colour and slides: the one thing on this bar that is alive.
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = stateLabel(state, s.installState, sleeping) to stateColor(state, s.installState, sleeping), label = "state",
+                            transitionSpec = { (androidx.compose.animation.slideInVertically(dev.xcrafttm.hostlet.ui.common.jellySpring(androidx.compose.ui.unit.IntOffset(1, 1))) { it } + androidx.compose.animation.fadeIn()) togetherWith (androidx.compose.animation.slideOutVertically { -it } + androidx.compose.animation.fadeOut()) },
+                        ) { (label, color) -> dev.xcrafttm.hostlet.ui.common.StatePill(label, color) }
                     }
                 },
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
@@ -248,13 +250,15 @@ fun ServerDetailScreen(
                             FilledTonalIconButton(onClick = vm::kill, colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)) {
                                 Icon(Icons.Rounded.Close, stringResource(R.string.kill))
                             }
-                        } else if (running) {
-                            IconButton(onClick = vm::restart, enabled = state == ServerState.Running) { Icon(Icons.Rounded.RestartAlt, stringResource(R.string.restart)) }
-                            FilledTonalIconButton(onClick = vm::stop) { Icon(Icons.Rounded.Stop, stringResource(R.string.stop)) }
                         } else {
+                            if (state == ServerState.Running) IconButton(onClick = vm::restart) { Icon(Icons.Rounded.RestartAlt, stringResource(R.string.restart)) }
                             // A sleeping server can be stopped for good or woken by hand.
                             if (sleeping) IconButton(onClick = vm::stop) { Icon(Icons.Rounded.Stop, stringResource(R.string.stop)) }
-                            FilledIconButton(onClick = vm::start) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.start)) }
+                            dev.xcrafttm.hostlet.ui.common.PowerButton(
+                                on = state == ServerState.Running, busy = state == ServerState.Starting, onStart = vm::start, onStop = vm::stop,
+                                size = 48.dp, strong = true, startLabel = stringResource(R.string.start), stopLabel = stringResource(R.string.stop),
+                            )
+                            Spacer(Modifier.width(4.dp))
                         }
                     }
                     val context = androidx.compose.ui.platform.LocalContext.current
@@ -300,8 +304,14 @@ fun ServerDetailScreen(
       Row(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
         if (rail && !full) ScrollingRail(bar, selected = tab) { tab = it }
         // consumeWindowInsets: the keyboard padding of the tabs must not add to the bottom bar's.
-        Box(Modifier.weight(1f).fillMaxSize()) {
-            when (tab) {
+        androidx.compose.animation.AnimatedContent(
+            targetState = tab, modifier = Modifier.weight(1f).fillMaxSize(), label = "tab",
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.scaleIn(dev.xcrafttm.hostlet.ui.common.softSpring(), initialScale = 0.96f)) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90))
+            },
+        ) { shown ->
+            when (shown) {
                 Tab.Console -> ConsoleTab(vm, s, running, { tab = Tab.Stats }) { fix -> if (fix == dev.xcrafttm.hostlet.servers.Problem.Fix.Content) tab = Tab.Content else onSettings(s.id) }
                 Tab.Players -> PlayersTab(s.proxy)
                 Tab.Content -> if (dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(s.software)) PumpkinContentTab(running) else ContentTab(running)
@@ -743,7 +753,7 @@ private fun CopyRow(text: String) {
 @Composable
 private fun NetworkTab(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ElevatedCard(Modifier.fillMaxWidth()) {
+        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text(stringResource(R.string.lan_address), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.lan_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -752,10 +762,10 @@ private fun NetworkTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
                 addresses.forEach { ip -> CopyRow(if (s.port == 25565) ip else "$ip:${s.port}") }
             }
         }
-        ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { GatewayAddress(vm, s, running) } }
+        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { GatewayAddress(vm, s, running) } }
         // Bedrock and voice chat are switched in the features sheet; their addresses belong here.
         if ((s.bedrock && vm.bedrockSupported(s)) || (s.voiceChat && vm.voiceSupported(s))) {
-            ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { NetworkAddons(vm, s, running, switches = false) } }
+            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { NetworkAddons(vm, s, running, switches = false) } }
         }
     }
 }
@@ -1156,9 +1166,7 @@ private fun ScrollingBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit
                         Modifier.width(width).clickable(interactionSource = null, indication = null) { onSelect(t) }.padding(top = 8.dp, bottom = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(
-                            Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).padding(horizontal = 16.dp, vertical = 4.dp),
-                        ) { Icon(t.icon, null, Modifier.size(22.dp), tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
+                        TabPill(t.icon, on)
                         Text(
                             stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
                             color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1168,6 +1176,17 @@ private fun ScrollingBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit
                 }
             }
         }
+    }
+}
+
+/** A tab's icon; the chosen one sits in a pill that widens with a spring, and the icon hops. */
+@Composable
+private fun TabPill(icon: ImageVector, on: Boolean) {
+    val width by androidx.compose.animation.core.animateDpAsState(if (on) 64.dp else 40.dp, dev.xcrafttm.hostlet.ui.common.jellySpring(), label = "pill")
+    val tint by androidx.compose.animation.animateColorAsState(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, label = "pillColor")
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (on) 1.12f else 1f, dev.xcrafttm.hostlet.ui.common.jellySpring(), label = "hop")
+    Box(Modifier.width(width).height(32.dp).clip(androidx.compose.foundation.shape.CircleShape).background(tint), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale }, tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1182,9 +1201,7 @@ private fun ScrollingRail(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Uni
                     Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) { onSelect(t) }.padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).padding(horizontal = 16.dp, vertical = 4.dp),
-                    ) { Icon(t.icon, null, Modifier.size(22.dp), tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
+                    TabPill(t.icon, on)
                     Text(
                         stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
                         color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1344,7 +1361,7 @@ private fun StartupTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
     val mono = androidx.compose.ui.text.font.FontFamily.Monospace
     Column(Modifier.fillMaxSize().imePadding()) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        ElevatedCard(Modifier.fillMaxWidth()) {
+        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.app_command), style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(
@@ -1360,7 +1377,7 @@ private fun StartupTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
                 }
             }
         }
-        ElevatedCard(Modifier.fillMaxWidth()) {
+        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleable(s.appInstall, role = Role.Switch, onValueChange = { vm.setAppInstall(it) })) {
                     Column(Modifier.weight(1f)) {
@@ -1372,7 +1389,7 @@ private fun StartupTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
                 TextButton(enabled = !running, onClick = { vm.forgetDependencies() }) { Text(stringResource(R.string.app_install_again)) }
             }
         }
-        ElevatedCard(Modifier.fillMaxWidth()) {
+        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.app_env), style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(
@@ -1385,7 +1402,7 @@ private fun StartupTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
         }
         if (running) Text(stringResource(R.string.app_restart_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val channels = apps.channels(s.software)
-        ElevatedCard(Modifier.fillMaxWidth()) {
+        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${apps.name(s.software)} ${s.version}", style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.app_runtime_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

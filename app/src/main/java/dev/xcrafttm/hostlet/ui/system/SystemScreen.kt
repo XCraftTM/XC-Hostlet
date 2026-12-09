@@ -152,7 +152,7 @@ fun SystemScreen(onBack: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ElevatedCard(Modifier.fillMaxWidth()) {
+            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val cores = s.cores
                     val cpu = s.cpuPercent
@@ -187,7 +187,7 @@ fun SystemScreen(onBack: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
                     }
                 }
             }
-            ElevatedCard(Modifier.fillMaxWidth()) {
+            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row {
                         Text(stringResource(R.string.system_memory), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -202,7 +202,7 @@ fun SystemScreen(onBack: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
             val storage by vm.storage.collectAsStateWithLifecycle()
             androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadStorage() }
             storage?.let { use ->
-                ElevatedCard(Modifier.fillMaxWidth()) {
+                dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row {
                             Text(stringResource(R.string.storage_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -224,7 +224,7 @@ fun SystemScreen(onBack: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
             }
             val web by vm.dashboardState.collectAsStateWithLifecycle()
             androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshDashboard() }
-            ElevatedCard(Modifier.fillMaxWidth()) {
+            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleable(web.enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = vm::setDashboard)) {
                         Column(Modifier.weight(1f)) {
@@ -242,7 +242,7 @@ fun SystemScreen(onBack: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
                     }
                 }
             }
-            ElevatedCard(Modifier.fillMaxWidth()) {
+            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.system_servers), style = MaterialTheme.typography.titleMedium)
                     if (s.servers.isEmpty()) {

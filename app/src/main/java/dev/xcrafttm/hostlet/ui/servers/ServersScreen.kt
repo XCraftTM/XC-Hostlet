@@ -1,5 +1,7 @@
 package dev.xcrafttm.hostlet.ui.servers
 
+import androidx.compose.animation.animateContentSize
+import dev.xcrafttm.hostlet.ui.common.jelly
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.foundation.background
@@ -155,7 +157,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                     dev.xcrafttm.hostlet.ui.system.SystemCard(onSystem)
                     val exit by vm.lastExit.collectAsStateWithLifecycle()
                     exit?.let { (reason, names) ->
-                        ElevatedCard(Modifier.fillMaxWidth()) {
+                        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp)) {
                                 Text(stringResource(R.string.exit_title, names), style = MaterialTheme.typography.titleSmall)
                                 Text(stringResource(reason), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -169,7 +171,8 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                 items(items, key = { it.server.id }) { item ->
                     val id = item.server.id
                     ServerCard(
-                        item, types[id.let { item.server.software }], live[id], sizes[id], selected = id in picked, modifier = Modifier.animateItem(),
+                        item, types[id.let { item.server.software }], live[id], sizes[id], selected = id in picked,
+                        modifier = Modifier.animateItem(placementSpec = dev.xcrafttm.hostlet.ui.common.softSpring()).then(with(dev.xcrafttm.hostlet.ui.common.Motion) { Modifier.arrive(items.indexOf(item)) }),
                         onOpen = { if (picked.isEmpty()) onOpen(id) else chosen = if (id in picked) picked - id else picked + id },
                         onLongPress = { chosen = if (id in picked) picked - id else picked + id }, onStart = { vm.start(item.server.id) }, onStop = { vm.stop(item.server.id) })
                 }
@@ -210,9 +213,9 @@ private fun ServerCard(
     val content = androidx.compose.material3.contentColorFor(container).takeIf { it != androidx.compose.ui.graphics.Color.Unspecified } ?: MaterialTheme.colorScheme.onSurface
     androidx.compose.material3.Surface(
         color = container, contentColor = content, shape = dev.xcrafttm.hostlet.ui.common.Expressive.Card,
-        modifier = modifier.fillMaxWidth().then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, dev.xcrafttm.hostlet.ui.common.Expressive.Card) else Modifier),
+        modifier = modifier.fillMaxWidth().jelly(0.98f).then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, dev.xcrafttm.hostlet.ui.common.Expressive.Card) else Modifier),
     ) {
-        Column(Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongPress).padding(18.dp)) {
+        Column(Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongPress).padding(18.dp).animateContentSize(dev.xcrafttm.hostlet.ui.common.softSpring())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SoftwareIcon(s.software, type, 56.dp)
                 Spacer(Modifier.width(16.dp))
@@ -228,23 +231,18 @@ private fun ServerCard(
                 }
                 if (s.installState == InstallState.Ready) {
                     Spacer(Modifier.width(8.dp))
-                    // The one action of a card, big enough to hit without looking: round to start, square to stop.
-                    if (running || item.state == ServerState.Stopping || item.sleeping) {
-                        androidx.compose.material3.FilledIconButton(
-                            onClick = onStop, enabled = item.state != ServerState.Stopping, modifier = Modifier.size(60.dp),
-                            shapes = androidx.compose.material3.IconButtonShapes(shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), pressedShape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
-                            colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
-                        ) { Icon(Icons.Rounded.Stop, stringResource(R.string.stop), Modifier.size(30.dp)) }
-                    } else {
-                        // Tonal: several stopped servers must not shout as loud as the one that runs.
-                        androidx.compose.material3.FilledTonalIconButton(
-                            onClick = onStart, modifier = Modifier.size(60.dp),
-                            shapes = androidx.compose.material3.IconButtonShapes(shape = androidx.compose.foundation.shape.CircleShape, pressedShape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
-                        ) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.start), Modifier.size(32.dp)) }
-                    }
+                    dev.xcrafttm.hostlet.ui.common.PowerButton(
+                        on = item.state == ServerState.Running || item.sleeping, busy = item.state == ServerState.Starting || item.state == ServerState.Stopping,
+                        onStart = onStart, onStop = onStop, startLabel = stringResource(R.string.start), stopLabel = stringResource(R.string.stop),
+                    )
                 }
             }
-            if (live != null) LiveDetails(s, live)
+            // The live block grows out of the card when the server comes up.
+            androidx.compose.animation.AnimatedVisibility(
+                visible = live != null,
+                enter = androidx.compose.animation.expandVertically(dev.xcrafttm.hostlet.ui.common.softSpring()) + androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
+            ) { live?.let { LiveDetails(s, it) } }
             item.install?.let { p ->
                 Spacer(Modifier.height(14.dp))
                 if (p.fraction != null) LinearWavyProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth())

@@ -186,7 +186,7 @@ private fun ModpackStep(ui: CreateUi, search: (String) -> Unit, pick: (dev.xcraf
             androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(packs.size, key = { packs[it].id }) { i ->
                     val p = packs[i]
-                    ElevatedCard(onClick = { pick(p) }, enabled = ui.packLoading == null, modifier = Modifier.fillMaxWidth()) {
+                    dev.xcrafttm.hostlet.ui.common.HCard(onClick = { pick(p) }, enabled = ui.packLoading == null, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             coil3.compose.AsyncImage(model = p.icon, contentDescription = null, modifier = Modifier.size(48.dp))
                             Spacer(Modifier.width(12.dp))

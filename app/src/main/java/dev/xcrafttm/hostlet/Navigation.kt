@@ -29,7 +29,7 @@ fun HostletNavHost(openCreate: Boolean = false) {
     androidx.compose.runtime.LaunchedEffect(Unit) { if (openCreate) nav.navigate(CreateRoute) }
     // Short, directional transitions: a new screen comes in from the right and leaves the same
     // way. The library's default is a slow cross-fade of both screens, which looks wrong on back.
-    val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(260)
+    val spec = dev.xcrafttm.hostlet.ui.common.softSpring(androidx.compose.ui.unit.IntOffset(1, 1))
     val fade = androidx.compose.animation.core.tween<Float>(200)
     NavHost(
         nav, startDestination = ServersRoute,

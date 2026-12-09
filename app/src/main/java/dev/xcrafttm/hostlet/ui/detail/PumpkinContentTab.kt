@@ -137,7 +137,7 @@ internal fun PumpkinContentTab(running: Boolean, vm: PumpkinContentViewModel = h
         val console by vm.console.collectAsStateWithLifecycle()
         val requests = androidx.compose.runtime.remember(console) { dev.xcrafttm.hostlet.servers.Pumpkin.permissionRequests(console) }
         requests.forEach { r ->
-            ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.market_permissions, r.plugin), style = MaterialTheme.typography.titleSmall)
                     r.permissions.forEach { (name, what) -> Text("• $name" + if (what.isNotBlank()) ": $what" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -149,7 +149,7 @@ internal fun PumpkinContentTab(running: Boolean, vm: PumpkinContentViewModel = h
         val known = ui.plugins.map { it.fileName }.toSet()
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items((ui.installed - known).sorted(), key = { "file-$it" }) { file ->
-                ElevatedCard(Modifier.fillMaxWidth()) {
+                dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(file, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         IconButton(onClick = { vm.remove(file) }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
@@ -158,7 +158,7 @@ internal fun PumpkinContentTab(running: Boolean, vm: PumpkinContentViewModel = h
             }
             items(ui.plugins, key = { it.id }) { p ->
                 val installed = p.fileName in ui.installed
-                ElevatedCard(Modifier.fillMaxWidth()) {
+                dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         AsyncImage(model = p.icon, contentDescription = null, modifier = Modifier.size(44.dp))
                         Spacer(Modifier.width(12.dp))

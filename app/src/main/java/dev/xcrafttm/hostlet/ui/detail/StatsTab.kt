@@ -241,7 +241,7 @@ internal fun StatsTab(s: ServerEntity, vm: StatsViewModel = hiltViewModel()) {
             val peak = MaterialTheme.colorScheme.error
             val avg = stringResource(R.string.history_average)
             val top = stringResource(R.string.history_peak_short)
-            ElevatedCard(Modifier.fillMaxWidth()) {
+            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Chart("CPU", listOf(Series(rows.map { it.cpu }, primary, avg, filled = true), Series(rows.map { it.cpuPeak }, peak, top, dashed = true)), times, from, to, maxOf(25f, rows.maxOf { it.cpuPeak }), { "${it.toInt()} %" }, time, gap)
                     Chart("RAM", listOf(Series(rows.map { it.memoryMb.toFloat() }, tertiary, avg, filled = true), Series(rows.map { it.memoryPeakMb.toFloat() }, peak, top, dashed = true)), times, from, to, maxOf(s.memoryMb.toFloat(), rows.maxOf { it.memoryPeakMb.toFloat() }), { formatMb(it.toInt()) }, time, gap)
@@ -266,7 +266,7 @@ internal fun StatsTab(s: ServerEntity, vm: StatsViewModel = hiltViewModel()) {
             when {
                 list == null -> Unit
                 list.isEmpty() -> Text(stringResource(R.string.stats_players_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else -> ElevatedCard(Modifier.fillMaxWidth()) {
+                else -> dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                         val longest = list.maxOf { it.playSeconds }.coerceAtLeast(1)
                         list.forEach { p ->
