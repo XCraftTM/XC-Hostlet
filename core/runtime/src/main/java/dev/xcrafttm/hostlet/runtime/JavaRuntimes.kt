@@ -87,6 +87,12 @@ class JavaRuntimes(private val context: Context) {
         runCatching { own.copyTo(target, overwrite = true) }
     }
 
+    /** Deletes runtime [major]; a server that needs it downloads it again at its next start. */
+    suspend fun remove(major: Int) = installLock.withLock { withContext(Dispatchers.IO) { File(root, "jre$major").deleteRecursively() } }
+
+    /** Bytes runtime [major] takes on the phone (0 when it is not installed). */
+    fun size(major: Int): Long = File(root, "jre$major").takeIf { it.isDirectory }?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0
+
     /** Installs runtime [major] if missing and returns it. */
     suspend fun ensure(major: Int, progress: DownloadProgress = DownloadProgress { _, _ -> }): JavaRuntime =
         // One install at a time: two servers needing the same runtime must not write it twice.

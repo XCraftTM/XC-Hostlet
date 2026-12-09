@@ -626,4 +626,13 @@
     <string name="credit_node">Laufzeit für Node.js-Apps</string>
     <string name="credit_python">Laufzeit für Python-Apps</string>
     <string name="credit_termux">Node.js und Python für Android gebaut, samt benötigter Bibliotheken</string>
+    <string name="runtimes_title">Laufzeiten</string>
+    <string name="runtimes_help">Java, Node.js und Python: was installiert ist, vorab laden, entfernen</string>
+    <string name="runtimes_intro">Server brauchen eine Laufzeit. Die App lädt die passende, sobald ein Server sie braucht; hier kannst du eine vorab holen (zum Beispiel bevor du offline bist) oder entfernen, was kein Server nutzt.</string>
+    <string name="runtime_installed">installiert, %1$s</string>
+    <string name="runtime_missing">nicht installiert</string>
+    <string name="runtime_loading">wird geladen, %1$d %%</string>
+    <string name="runtime_used_by">Genutzt von: %1$s</string>
+    <string name="runtime_install">Installieren</string>
+    <string name="runtime_remove">Entfernen</string>
 </resources>

@@ -56,11 +56,21 @@ class SystemMonitor @Inject constructor(
      */
     fun maxServerMemoryMb(keep: Int = 0): Int = maxOf(MIN_SERVER_MB, keep, availableMb / 256 * 256)
 
+    // One sampler for the whole app: load is measured between two readings, so a sampler that
+    // lives on has a real value at once whenever the overview opens (a new one starts at 0 %).
+    private val cpu = CpuMonitor().also { it.sample() }
+    private val stats = java.util.concurrent.ConcurrentHashMap<Long, ProcessStats>()
+    @Volatile private var sampledAt = System.currentTimeMillis()
+
+    /** The newest reading, shown until the next one arrives; null before the first. */
+    @Volatile var last: SystemSnapshot? = null
+        private set
+
     /** A fresh reading every two seconds while collected. */
     val snapshots: Flow<SystemSnapshot> = flow {
-        val cpu = CpuMonitor()
-        val stats = HashMap<Long, ProcessStats>()
         while (true) {
+            // Two readings right after each other say nothing: give the first one some room.
+            (400 - (System.currentTimeMillis() - sampledAt)).takeIf { it > 0 }?.let { delay(it) }
             val active = manager.active.value
             stats.keys.retainAll(active.toSet())
             val servers = active.mapNotNull { id ->
@@ -70,7 +80,10 @@ class SystemMonitor @Inject constructor(
                 ServerUse(id, server.name, use.cpuPercent, use.memoryMb, server.memoryMb)
             }
             val mem = memory()
-            emit(SystemSnapshot(cpu.sample(), (mem.totalMem / MB).toInt(), (mem.availMem / MB).toInt(), servers))
+            val snapshot = SystemSnapshot(synchronized(cpu) { cpu.sample() }, (mem.totalMem / MB).toInt(), (mem.availMem / MB).toInt(), servers)
+            sampledAt = System.currentTimeMillis()
+            last = snapshot
+            emit(snapshot)
             delay(2000)
         }
     }.flowOn(Dispatchers.IO)

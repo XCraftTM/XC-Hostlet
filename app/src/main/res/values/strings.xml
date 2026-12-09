@@ -631,4 +631,13 @@
     <string name="credit_node">Runtime for Node.js apps</string>
     <string name="credit_python">Runtime for Python apps</string>
     <string name="credit_termux">Node.js and Python built for Android, with the libraries they need</string>
+    <string name="runtimes_title">Runtimes</string>
+    <string name="runtimes_help">Java, Node.js and Python: what is installed, install ahead, remove</string>
+    <string name="runtimes_intro">Servers need a runtime to run. The app downloads the right one when a server needs it; here you can fetch one ahead (for example before you are offline) or remove what no server uses.</string>
+    <string name="runtime_installed">installed, %1$s</string>
+    <string name="runtime_missing">not installed</string>
+    <string name="runtime_loading">downloading, %1$d %%</string>
+    <string name="runtime_used_by">Used by: %1$s</string>
+    <string name="runtime_install">Install</string>
+    <string name="runtime_remove">Remove</string>
 </resources>

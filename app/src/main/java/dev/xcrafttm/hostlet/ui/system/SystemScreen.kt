@@ -64,7 +64,7 @@ class SystemViewModel @Inject constructor(private val monitor: SystemMonitor, pr
     fun setDashboard(on: Boolean) = dashboard.setEnabled(on)
     fun refreshDashboard() = dashboard.refreshAddresses()
 
-    val snapshot: StateFlow<SystemSnapshot?> = monitor.snapshots.stateIn(viewModelScope, SharingStarted.WhileSubscribed(2_000), null)
+    val snapshot: StateFlow<SystemSnapshot?> = monitor.snapshots.stateIn(viewModelScope, SharingStarted.WhileSubscribed(2_000), monitor.last)
 }
 
 private fun formatBytes(bytes: Long): String = when {

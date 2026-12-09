@@ -46,6 +46,10 @@ class PackagedRuntimes(private val root: File, private val cache: File) {
         return PackagedRuntime(name, marker.readText().trim(), File(dir(name), "usr"))
     }
 
+    suspend fun remove(name: String) = lock.withLock { withContext(Dispatchers.IO) { dir(name).deleteRecursively() } }
+
+    fun size(name: String): Long = dir(name).takeIf { it.isDirectory }?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0
+
     /** The version the repository offers of [name] right now. */
     suspend fun latest(name: String): String? = withContext(Dispatchers.IO) { runCatching { index(refresh = true)[name]?.version }.getOrNull() }
 
