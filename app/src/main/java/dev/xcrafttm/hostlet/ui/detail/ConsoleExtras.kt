@@ -246,19 +246,25 @@ private fun StatCard(label: String, value: String, modifier: Modifier, lines: Li
     ) {
         androidx.compose.foundation.layout.Box {
             // The graph glides: between two readings it moves one step to the left, so a new
-            // value slides in from the right instead of jumping there.
-            val glide = remember { androidx.compose.animation.core.Animatable(0f) }
-            androidx.compose.runtime.LaunchedEffect(lines.firstOrNull()?.first) {
-                glide.snapTo(1f)
-                glide.animateTo(0f, androidx.compose.animation.core.tween(2000, easing = androidx.compose.animation.core.LinearEasing))
+            // value slides in from the right instead of jumping there. When a reading arrived is
+            // noted while composing (not a frame later), or the graph would jump ahead and back.
+            val arrived = remember(lines.firstOrNull()?.first) { System.nanoTime() }
+            var frame by remember { androidx.compose.runtime.mutableLongStateOf(System.nanoTime()) }
+            androidx.compose.runtime.LaunchedEffect(lines.isNotEmpty()) {
+                while (lines.isNotEmpty()) androidx.compose.runtime.withFrameNanos { frame = System.nanoTime() }
             }
             if (lines.isNotEmpty() && max > 0f) Canvas(Modifier.matchParentSize().clip(MaterialTheme.shapes.medium)) {
+                // One step per reading: the glide takes exactly as long as the next reading is away.
+                val glide = 1f - ((frame - arrived) / (ServerDetailViewModel.LIVE_INTERVAL_MS * 1_000_000f)).coerceIn(0f, 1f)
+                // Always the same number of steps across the card: the graph grows in from the
+                // right while there are few readings, and never changes its scale.
+                val step = size.width / (ServerDetailViewModel.LIVE_SAMPLES - 2)
                 lines.forEach { (values, color) ->
-                    if (values.size < 3) return@forEach
-                    // One value more than fits: the newest waits beyond the right edge.
-                    val step = size.width / (values.size - 2)
-                    val line = curve(values, max, size.width, size.height, share = 0.5f) { (it - 1 + glide.value) * step }
-                    val area = Path().apply { addPath(line); lineTo(size.width + step, size.height); lineTo(-step, size.height); close() }
+                    if (values.size < 2) return@forEach
+                    // The newest value waits one step beyond the right edge and glides in.
+                    val line = curve(values, max, size.width, size.height, share = 0.5f) { size.width + (it - (values.size - 1) + glide) * step }
+                    val left = size.width + (-(values.size - 1) + glide) * step
+                    val area = Path().apply { addPath(line); lineTo(size.width + step, size.height); lineTo(left, size.height); close() }
                     drawPath(area, color.copy(alpha = 0.16f))
                     drawPath(line, color.copy(alpha = 0.55f), style = Stroke(1.5.dp.toPx()))
                 }

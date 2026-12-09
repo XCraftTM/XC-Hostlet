@@ -60,7 +60,7 @@ class ServerDetailViewModel @Inject constructor(
     /** One reading of the running server: load, memory, and bytes per second down and up. */
     data class LiveSample(val cpuPercent: Float, val memoryMb: Int, val rxPerSecond: Long, val txPerSecond: Long)
     private val _live = MutableStateFlow<List<LiveSample>>(emptyList())
-    /** The last few minutes, for the small graphs over the console; empty while the server is stopped. */
+    /** The last half minute, for the small graphs over the console; empty while the server is stopped. */
     val live: StateFlow<List<LiveSample>> = _live
 
     private val _usage = MutableStateFlow<Pair<ProcessUsage, Long>?>(null)
@@ -93,7 +93,7 @@ class ServerDetailViewModel @Inject constructor(
                     _live.update { (it + sample).takeLast(LIVE_SAMPLES) }
                 } else if (_live.value.isNotEmpty()) _live.value = emptyList()
                 rx = nowRx; tx = nowTx; at = now
-                delay(2_000)
+                delay(LIVE_INTERVAL_MS)
             }
         }
     }
@@ -238,7 +238,9 @@ class ServerDetailViewModel @Inject constructor(
     fun delete() = manager.requestDelete(id)
 
     companion object {
-        /** Readings kept for the small graphs (one every two seconds: five minutes). */
-        const val LIVE_SAMPLES = 150
+        /** The small graphs over the console show the last 30 seconds, one reading a second. */
+        const val LIVE_INTERVAL_MS = 1000L
+        /** Readings kept for them: the 30 on screen and the newest, which glides in. */
+        const val LIVE_SAMPLES = 32
     }
 }
