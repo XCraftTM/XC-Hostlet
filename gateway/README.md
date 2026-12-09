@@ -6,20 +6,19 @@ No accounts: a name belongs to the first device that registers it.
 
 ## Run
 
-1. DNS: a wildcard record covering `*.<domain>` (e.g. `*.xcrafttm.dev` covers `*.srv.xcrafttm.dev`)
-   points to the host.
-2. Open TCP 25565 (players) and 25564 (phones) in the firewall.
-3. `HOSTLET_ACCESS_CODE=<code> docker compose up -d --build` in this folder
-   (set `HOSTLET_DOMAIN` in `compose.yml`). Give the code to the people who may register names;
-   leave it empty for open registration.
+The full guide (DNS, firewall, all settings) is the wiki page
+[Host your own gateway](https://github.com/XCraftTM/XC-Hostlet/wiki/Host-your-own-gateway).
 
-In the app: server → Network → "Share over the gateway"; gateway address and access code are set
-under "Gateway: …".
+- **From the published image:** `stack.yml` in this folder. Set `HOSTLET_DOMAIN` and run
+  `docker compose -f stack.yml up -d`, or paste the file into a Portainer stack. Nothing to clone.
+- **From source:** `docker compose up -d --build` in this folder (`compose.yml`).
 
-Names are stored in the `gateway-data` volume (`names.json`); delete an entry to free a name.
+In the app: server > Network > Share on the internet > Advanced: enter the gateway's address.
 
-Limits of this version: the control connection is not encrypted (secrets are only sent as salted
-hashes, game traffic is as plain as Minecraft itself), TCP only (no Bedrock).
+Who may register a name: only the real app on real hardware (Android Key Attestation); which
+apps count is set with `HOSTLET_APP_DIGESTS`. A name belongs to the first device that registers
+it (`owners.json` in the `gateway-data` volume; remove an entry to free a name).
+`HOSTLET_DEV_CODE` lets a phone register without the device check (emulators, development).
 
 ## Bedrock cross-play and voice chat
 

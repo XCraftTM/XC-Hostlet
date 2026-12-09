@@ -1,0 +1,28 @@
+# XC Hostlet gateway from the published image: paste this into a Portainer stack or run
+#   docker compose -f stack.yml up -d
+# Nothing to clone or build. See the wiki page "Host your own gateway" for DNS and firewall.
+services:
+  gateway:
+    image: ghcr.io/xcrafttm/hostlet-gateway:latest
+    restart: unless-stopped
+    environment:
+      # Players join <name>.<this domain>. A wildcard DNS record for it must point to this host.
+      HOSTLET_DOMAIN: ${HOSTLET_DOMAIN:?set HOSTLET_DOMAIN, e.g. play.example.org}
+      # Which apps may register names: SHA-256 of the app's signing certificate (comma separated
+      # for several). The default is the official XC Hostlet app.
+      HOSTLET_APP_DIGESTS: ${HOSTLET_APP_DIGESTS:-6c9282d0a3fac0671d5e24e8e7b172c1b2cc727a7c213b154fb95c87f805454a}
+      # Optional secret that skips the device check (emulators, development). Empty = off.
+      HOSTLET_DEV_CODE: ${HOSTLET_DEV_CODE:-}
+      # One port per server that uses Bedrock cross-play or voice chat.
+      HOSTLET_PORTS: ${HOSTLET_PORTS:-26000-26199}
+      # Days the connection log (addresses, device models) is kept.
+      HOSTLET_LOG_DAYS: ${HOSTLET_LOG_DAYS:-14}
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+    # Host networking: a whole port range in both protocols, without a proxy process per port.
+    network_mode: host
+    volumes:
+      - gateway-data:/data
+volumes:
+  gateway-data:

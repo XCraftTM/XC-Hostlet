@@ -1,0 +1,41 @@
+# To switch this on: move this file to .github/workflows/gateway.yml (the token used for
+# pushing code had no permission to create workflow files).
+# Builds the gateway's container image and publishes it as ghcr.io/xcrafttm/hostlet-gateway,
+# so a gateway can be deployed from gateway/stack.yml without cloning or building anything.
+name: gateway image
+on:
+  push:
+    branches: [main]
+    paths: ["gateway/**", ".github/workflows/gateway.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/xcrafttm/hostlet-gateway
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=sha,format=short
+      - uses: docker/build-push-action@v6
+        with:
+          context: gateway
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
