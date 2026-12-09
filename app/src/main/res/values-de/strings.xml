@@ -846,4 +846,6 @@
     <string name="switch_apply">Umstellen</string>
     <string name="switch_no_versions">Für diese Software gibt es keine Versionen.</string>
     <string name="version_change_note">Vorher wird ein Backup angelegt. Neuere Versionen wandeln die Welt um; danach zurück auf eine ältere Version geht meist nicht.</string>
+    <string name="about_license">Lizenz</string>
+    <string name="about_license_help">Freie Software unter der GNU General Public License, Version 3. Du darfst sie nutzen, ändern und weitergeben; geänderte Fassungen müssen ebenfalls frei bleiben.</string>
 </resources>

@@ -851,4 +851,6 @@
     <string name="switch_apply">Switch</string>
     <string name="switch_no_versions">This software has no versions to offer.</string>
     <string name="version_change_note">A backup is made first. Newer versions convert the world; going back to an older version afterwards usually does not work.</string>
+    <string name="about_license">License</string>
+    <string name="about_license_help">Free software under the GNU General Public License, version 3. You may use, change and share it; changed versions must stay free as well.</string>
 </resources>

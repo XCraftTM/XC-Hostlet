@@ -122,6 +122,7 @@ fun AboutScreen(onClose: () -> Unit) {
     var reading by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
     fun asset(path: String) = runCatching { context.assets.open(path).bufferedReader().use { it.readText() } }.getOrDefault("")
     val privacyTitle = stringResource(R.string.about_privacy)
+    val licenseTitle = stringResource(R.string.about_license)
 
     Dialog(onDismissRequest = { if (reading != null) reading = null else onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BackHandler(enabled = reading != null) { reading = null }
@@ -146,6 +147,7 @@ fun AboutScreen(onClose: () -> Unit) {
                     row { Line(stringResource(R.string.about_version), "${info?.versionName ?: "?"} (${info?.let { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) } ?: "?"})") }
                     row(onClick = { uri.openUri("https://github.com/XCraftTM/XC-Hostlet/releases") }) { Line(stringResource(R.string.about_updates), stringResource(R.string.about_updates_help), link = true) }
                     row(onClick = { uri.openUri("https://github.com/XCraftTM") }) { Line(stringResource(R.string.about_creator), "XCraftTM", link = true) }
+                    row(onClick = { reading = Triple("XC Hostlet · GPL-3.0", "https://github.com/XCraftTM/XC-Hostlet\n\n" + asset("licenses/GPL-3.0.txt"), false) }) { Line(licenseTitle, stringResource(R.string.about_license_help), trailing = "GPL-3.0") }
                     row(onClick = { reading = Triple(privacyTitle, asset(if (german) "about/privacy-de.md" else "about/privacy-en.md"), true) }) { Line(privacyTitle, stringResource(R.string.about_privacy_help)) }
                 }
                 Text(stringResource(R.string.about_trademark), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))

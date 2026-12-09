@@ -13,6 +13,7 @@ No rented server, no PC that has to stay on.
 ![64-bit ARM](https://img.shields.io/badge/CPU-arm64-555)
 ![App size](https://img.shields.io/badge/app-about%2010%20MB-555)
 ![Material 3 Expressive](https://img.shields.io/badge/design-Material%203%20Expressive-6750a4)
+![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)
 
 <br>
 
@@ -153,7 +154,14 @@ accepts apps signed with a key it knows, so a build with your own key needs your
 
 How the project is laid out and what was decided why is in [docs/PLAN.md](docs/PLAN.md).
 
-## Privacy and licenses
+## License
+
+XC Hostlet is free software under the [GNU General Public License, version 3](LICENSE): you may
+use, change and share it, and changed versions must stay free under the same license.
+
+Copyright © 2026 XCraftTM
+
+## Privacy and third-party licenses
 
 The privacy policy and the licenses of everything the app contains or downloads are in the app
 under Settings > About, and in [`app/src/main/assets/about`](app/src/main/assets/about) and
