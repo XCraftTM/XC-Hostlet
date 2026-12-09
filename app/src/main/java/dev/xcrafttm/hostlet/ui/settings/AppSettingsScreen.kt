@@ -1,5 +1,7 @@
 package dev.xcrafttm.hostlet.ui.settings
 
+import dev.xcrafttm.hostlet.ui.common.Grouped
+import dev.xcrafttm.hostlet.ui.common.GroupRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -84,73 +86,36 @@ fun AppSettingsScreen(onBack: () -> Unit, onSystem: () -> Unit, vm: AppSettingsV
         },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Group(stringResource(R.string.app_language)) {
-                listOf("" to ("🌐" to stringResource(R.string.app_language_system)), "de" to ("🇩🇪" to "Deutsch"), "en" to ("🇬🇧" to "English")).forEachIndexed { i, (tag, label) ->
-                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Row(
-                        Modifier.fillMaxWidth().clickable {
-                            vm.prefs.setLanguage(tag)
-                            activity?.let { MainActivity.applyLanguage(it, tag) }
-                        }.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(label.first, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 14.dp))
-                        Text(label.second, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        if (language == tag) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-            Group(stringResource(R.string.app_size)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(R.string.app_size_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val labels = listOf(R.string.size_xs, R.string.size_s, R.string.size_m, R.string.size_l, R.string.size_xl)
-                        UiPrefs.SCALES.forEachIndexed { i, value ->
-                            FilterChip(selected = scale == value, onClick = { vm.prefs.setScale(value) }, label = { Text(stringResource(labels[i])) })
+            val followPhone = stringResource(R.string.app_language_system)
+            Grouped(title = stringResource(R.string.app_language)) {
+                listOf("" to ("🌐" to followPhone), "de" to ("🇩🇪" to "Deutsch"), "en" to ("🇬🇧" to "English")).forEach { (tag, label) ->
+                    row(onClick = {
+                        vm.prefs.setLanguage(tag)
+                        activity?.let { MainActivity.applyLanguage(it, tag) }
+                    }) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label.first, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 16.dp))
+                            Text(label.second, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            if (language == tag) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
             }
-            Group(stringResource(R.string.app_more)) {
-                Row(Modifier.fillMaxWidth().clickable { editBar = true }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.MoreHoriz, null, Modifier.padding(end = 14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.bar_edit), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(R.string.bar_edit_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Grouped(title = stringResource(R.string.app_size)) {
+                row {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(stringResource(R.string.app_size_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val labels = listOf(R.string.size_xs, R.string.size_s, R.string.size_m, R.string.size_l, R.string.size_xl)
+                        dev.xcrafttm.hostlet.ui.common.Choice(UiPrefs.SCALES, scale, { stringResource(labels[UiPrefs.SCALES.indexOf(it)]) }) { vm.prefs.setScale(it) }
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                Row(Modifier.fillMaxWidth().clickable(onClick = onSystem).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Memory, null, Modifier.padding(end = 14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.system_title), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(R.string.app_system_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                Row(Modifier.fillMaxWidth().clickable { background = true }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.BatteryChargingFull, null, Modifier.padding(end = 14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.background_title), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(R.string.background_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                Row(Modifier.fillMaxWidth().clickable { runtimes = true }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Download, null, Modifier.padding(end = 14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.runtimes_title), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(R.string.runtimes_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                Row(Modifier.fillMaxWidth().clickable { about = true }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Info, null, Modifier.padding(end = 14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.about_title), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(R.string.about_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+            }
+            Grouped(title = stringResource(R.string.app_more)) {
+                row(onClick = { editBar = true }) { GroupRow(Icons.Rounded.MoreHoriz, stringResource(R.string.bar_edit), stringResource(R.string.bar_edit_help)) }
+                row(onClick = onSystem) { GroupRow(Icons.Rounded.Memory, stringResource(R.string.system_title), stringResource(R.string.app_system_help)) }
+                row(onClick = { background = true }) { GroupRow(Icons.Rounded.BatteryChargingFull, stringResource(R.string.background_title), stringResource(R.string.background_help)) }
+                row(onClick = { runtimes = true }) { GroupRow(Icons.Rounded.Download, stringResource(R.string.runtimes_title), stringResource(R.string.runtimes_help)) }
+                row(onClick = { about = true }) { GroupRow(Icons.Rounded.Info, stringResource(R.string.about_title), stringResource(R.string.about_help)) }
             }
         }
     }

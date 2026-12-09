@@ -1,5 +1,7 @@
 package dev.xcrafttm.hostlet.ui.detail
 
+import dev.xcrafttm.hostlet.ui.common.popIn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -151,28 +153,7 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            if (picked.isNotEmpty()) {
-                // ---- several players chosen: what can be done with all of them at once
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { chosen = emptySet() }) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
-                            Text(stringResource(R.string.players_chosen, picked.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { chosen = if (picked.size == shown.size) emptySet() else shown.map { it.name }.toSet() }) { Icon(Icons.Rounded.SelectAll, stringResource(R.string.select_all)) }
-                        }
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val players = ui.players.filter { it.name in picked }
-                            AssistChip(onClick = { vm.bulk(picked) { vm.setWhitelisted(it, true) }; chosen = emptySet() }, label = { Text(stringResource(R.string.players_whitelist)) }, leadingIcon = { Icon(Icons.Rounded.PlaylistAddCheck, null, Modifier.size(18.dp)) })
-                            if (players.any { it.whitelisted }) AssistChip(onClick = { vm.bulk(picked) { vm.setWhitelisted(it, false) }; chosen = emptySet() }, label = { Text(stringResource(R.string.players_unwhitelist)) })
-                            AssistChip(onClick = { vm.bulk(picked) { vm.setOp(it, true) }; chosen = emptySet() }, label = { Text(stringResource(R.string.players_make_op)) }, leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(18.dp)) })
-                            if (players.any { it.op }) AssistChip(onClick = { vm.bulk(picked) { vm.setOp(it, false) }; chosen = emptySet() }, label = { Text(stringResource(R.string.players_deop)) })
-                            if (players.any { it.online }) AssistChip(onClick = { punish = Punish(false, players.filter { it.online }.map { it.name }) }, label = { Text(stringResource(R.string.players_kick)) })
-                            if (players.any { it.banned }) AssistChip(onClick = { vm.bulk(picked) { vm.setBanned(it, false, "") }; chosen = emptySet() }, label = { Text(stringResource(R.string.players_pardon)) })
-                            AssistChip(onClick = { punish = Punish(true, picked) }, label = { Text(stringResource(R.string.players_ban), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Rounded.Block, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) })
-                        }
-                    }
-                }
-            } else {
+            run {
                 // ---- the server at a glance, and the one switch that decides who may join
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -217,18 +198,11 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             )
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PlayerFilter.entries.forEach { f ->
-                    val count = when (f) {
-                        PlayerFilter.All -> ui.players.size
-                        PlayerFilter.Online -> online
-                        PlayerFilter.Ops -> ui.players.count { it.op }
-                        PlayerFilter.Whitelisted -> ui.players.count { it.whitelisted }
-                        PlayerFilter.Banned -> ui.players.count { it.banned }
-                    }
-                    FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text("${stringResource(f.label)} $count") })
-                }
-            }
+            val counts = mapOf(
+                PlayerFilter.All to ui.players.size, PlayerFilter.Online to online, PlayerFilter.Ops to ui.players.count { it.op },
+                PlayerFilter.Whitelisted to ui.players.count { it.whitelisted }, PlayerFilter.Banned to ui.players.count { it.banned },
+            )
+            dev.xcrafttm.hostlet.ui.common.Choice(PlayerFilter.entries, filter, { "${stringResource(it.label)} ${counts[it]}" }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { filter = it }
             ui.message?.let { m ->
                 Text(
                     m, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer,
@@ -247,14 +221,41 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
                         } else Text(stringResource(R.string.players_none_match), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(shown, key = { it.name }) { p ->
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 170.dp), verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap)) {
+                    itemsIndexed(shown, key = { _, it -> it.name }) { index, p ->
                         PlayerCard(
-                            p, running = ui.running, selected = p.name in picked, modifier = Modifier.animateItem(),
+                            p, running = ui.running, selected = p.name in picked, shape = dev.xcrafttm.hostlet.ui.common.Expressive.segment(index, shown.size),
+                            modifier = Modifier.animateItem(placementSpec = dev.xcrafttm.hostlet.ui.common.softSpring()).popIn(index),
                             onOpen = { if (picked.isEmpty()) selected = p.name else chosen = if (p.name in picked) picked.toSet() - p.name else picked.toSet() + p.name },
                             onLongPress = { chosen = if (p.name in picked) picked.toSet() - p.name else picked.toSet() + p.name },
                             onKick = { punish = Punish(false, listOf(p.name)) }, onBan = { punish = Punish(true, listOf(p.name)) }, vm = vm,
                         )
+                    }
+                }
+            }
+        }
+        // Several players chosen: what can be done with all of them floats above the list.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = picked.isNotEmpty(), modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+            enter = androidx.compose.animation.scaleIn(dev.xcrafttm.hostlet.ui.common.jellySpring(), initialScale = 0.7f) + androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
+            exit = androidx.compose.animation.scaleOut(targetScale = 0.8f) + androidx.compose.animation.fadeOut(),
+        ) {
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = dev.xcrafttm.hostlet.ui.common.Expressive.Card, shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { chosen = emptySet() }) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
+                        Text(stringResource(R.string.players_chosen, picked.size), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { chosen = if (picked.size == shown.size) emptySet() else shown.map { it.name }.toSet() }) { Icon(Icons.Rounded.SelectAll, stringResource(R.string.select_all)) }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val players = ui.players.filter { it.name in picked }
+                        AssistChip(onClick = { vm.bulk(picked) { vm.setWhitelisted(it, true) }; chosen = emptySet() }, label = { Text(stringResource(R.string.players_whitelist)) }, leadingIcon = { Icon(Icons.Rounded.PlaylistAddCheck, null, Modifier.size(18.dp)) })
+                        if (players.any { it.whitelisted }) AssistChip(onClick = { vm.bulk(picked) { vm.setWhitelisted(it, false) }; chosen = emptySet() }, label = { Text(stringResource(R.string.players_unwhitelist)) })
+                        AssistChip(onClick = { vm.bulk(picked) { vm.setOp(it, true) }; chosen = emptySet() }, label = { Text(stringResource(R.string.players_make_op)) }, leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(18.dp)) })
+                        if (players.any { it.op }) AssistChip(onClick = { vm.bulk(picked) { vm.setOp(it, false) }; chosen = emptySet() }, label = { Text(stringResource(R.string.players_deop)) })
+                        if (players.any { it.online }) AssistChip(onClick = { punish = Punish(false, players.filter { it.online }.map { it.name }) }, label = { Text(stringResource(R.string.players_kick)) })
+                        if (players.any { it.banned }) AssistChip(onClick = { vm.bulk(picked) { vm.setBanned(it, false, "") }; chosen = emptySet() }, label = { Text(stringResource(R.string.players_pardon)) })
+                        AssistChip(onClick = { punish = Punish(true, picked) }, label = { Text(stringResource(R.string.players_ban), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Rounded.Block, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) })
                     }
                 }
             }
@@ -314,14 +315,14 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlayerCard(
-    p: Player, running: Boolean, selected: Boolean, modifier: Modifier,
+    p: Player, running: Boolean, selected: Boolean, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier,
     onOpen: () -> Unit, onLongPress: () -> Unit, onKick: () -> Unit, onBan: () -> Unit, vm: PlayersViewModel,
 ) {
     var menu by remember { mutableStateOf(false) }
     Surface(
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.large,
-        modifier = modifier.fillMaxWidth().then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.large) else Modifier),
+        shape = shape,
+        modifier = modifier.fillMaxWidth().then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier),
     ) {
         Row(Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongPress).padding(start = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             PlayerHead(p.name, p.online, 44)

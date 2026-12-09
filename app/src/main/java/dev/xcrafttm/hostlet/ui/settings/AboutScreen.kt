@@ -92,9 +92,9 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun Line(title: String, text: String? = null, trailing: String? = null, link: Boolean = false, onClick: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.titleMedium)
             if (text != null) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp))
@@ -102,12 +102,9 @@ private fun Line(title: String, text: String? = null, trailing: String? = null, 
     }
 }
 
-@Composable
-private fun Credits(list: List<Credit>, open: (Credit) -> Unit) {
-    list.forEachIndexed { i, c ->
-        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        Line(c.name, stringResource(c.what), trailing = c.license.ifEmpty { null }, link = c.license.isEmpty(), onClick = { open(c) })
-    }
+/** The entries of [list] as rows of a connected block. */
+private fun dev.xcrafttm.hostlet.ui.common.GroupScope.credits(list: List<Credit>, open: (Credit) -> Unit) {
+    list.forEach { c -> row(onClick = { open(c) }) { Line(c.name, c.what.let { stringResource(it) }, trailing = c.license.ifEmpty { null }, link = c.license.isEmpty()) } }
 }
 
 /**
@@ -145,20 +142,17 @@ fun AboutScreen(onClose: () -> Unit) {
                 return@Scaffold
             }
             Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Section(stringResource(R.string.app_name)) {
-                    Line(stringResource(R.string.about_version), "${info?.versionName ?: "?"} (${info?.let { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) } ?: "?"})")
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Line(stringResource(R.string.about_updates), stringResource(R.string.about_updates_help), link = true) { uri.openUri("https://github.com/XCraftTM/XC-Hostlet/releases") }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Line(stringResource(R.string.about_creator), "XCraftTM", link = true) { uri.openUri("https://github.com/XCraftTM") }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Line(privacyTitle, stringResource(R.string.about_privacy_help)) { reading = Triple(privacyTitle, asset(if (german) "about/privacy-de.md" else "about/privacy-en.md"), true) }
+                dev.xcrafttm.hostlet.ui.common.Grouped(title = stringResource(R.string.app_name)) {
+                    row { Line(stringResource(R.string.about_version), "${info?.versionName ?: "?"} (${info?.let { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) } ?: "?"})") }
+                    row(onClick = { uri.openUri("https://github.com/XCraftTM/XC-Hostlet/releases") }) { Line(stringResource(R.string.about_updates), stringResource(R.string.about_updates_help), link = true) }
+                    row(onClick = { uri.openUri("https://github.com/XCraftTM") }) { Line(stringResource(R.string.about_creator), "XCraftTM", link = true) }
+                    row(onClick = { reading = Triple(privacyTitle, asset(if (german) "about/privacy-de.md" else "about/privacy-en.md"), true) }) { Line(privacyTitle, stringResource(R.string.about_privacy_help)) }
                 }
                 Text(stringResource(R.string.about_trademark), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
                 val open = { c: Credit -> if (c.text != null) reading = Triple("${c.name} · ${c.license}", "${c.url}\n\n" + asset("licenses/${c.text}"), false) else uri.openUri(c.url) }
-                Section(stringResource(R.string.about_included)) { Credits(INCLUDED, open) }
-                Section(stringResource(R.string.about_fetched)) { Credits(FETCHED, open) }
-                Section(stringResource(R.string.about_services)) { Credits(SERVICES, open) }
+                dev.xcrafttm.hostlet.ui.common.Grouped(title = stringResource(R.string.about_included)) { credits(INCLUDED, open) }
+                dev.xcrafttm.hostlet.ui.common.Grouped(title = stringResource(R.string.about_fetched)) { credits(FETCHED, open) }
+                dev.xcrafttm.hostlet.ui.common.Grouped(title = stringResource(R.string.about_services)) { credits(SERVICES, open) }
                 Text(stringResource(R.string.about_thanks), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
             }
         }
