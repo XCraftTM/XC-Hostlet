@@ -627,7 +627,7 @@ private fun FilesTab(vm: FilesViewModel = hiltViewModel()) {
             onDismissRequest = { actions = null },
             title = { Text(e.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     if (!e.directory) TextButton(onClick = { actions = null; vm.open(e.name) }, enabled = e.size <= 1024 * 1024) { Icon(Icons.Rounded.EditNote, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.files_edit)) }
                     TextButton(onClick = { actions = null; nameDialog = "rename" to e.name }) { Icon(Icons.Rounded.Tune, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.files_rename)) }
                     if (!e.directory) TextButton(onClick = { actions = null; exporting = e.name; exporter.launch(e.name) }) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.files_export)) }
@@ -719,7 +719,7 @@ private fun BackupsTab(vm: BackupsViewModel = hiltViewModel()) {
             onDismissRequest = { actions = null },
             title = { Text(formatTime(b.created)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     TextButton(onClick = { actions = null; confirm = "restore" to b }) { Icon(Icons.Rounded.RestartAlt, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.backups_restore)) }
                     TextButton(onClick = { actions = null; exporting = b.name; exporter.launch(b.name) }) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.files_export)) }
                     TextButton(onClick = { actions = null; confirm = "delete" to b }) { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
@@ -891,7 +891,7 @@ private fun GatewayAddress(vm: ServerDetailViewModel, s: ServerEntity, running: 
             onDismissRequest = { advanced = false },
             title = { Text(stringResource(R.string.gateway_settings_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(host, { host = it.trim() }, singleLine = true, label = { Text(stringResource(R.string.gateway_host)) })
                     OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, singleLine = true, label = { Text(stringResource(R.string.port)) })
                     OutlinedTextField(dev, { dev = it }, singleLine = true, label = { Text(stringResource(R.string.gateway_dev_code)) })
@@ -1035,7 +1035,7 @@ private fun ManageDialogs(m: ManageState, vm: ServerDetailViewModel, worlds: Wor
             onDismissRequest = { m.pickPumpkin = false },
             title = { Text(stringResource(R.string.pumpkin_version)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     Text(stringResource(R.string.pumpkin_version_note, s.buildName.ifBlank { "–" }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val list = builds
                     if (list == null) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
@@ -1083,7 +1083,7 @@ private fun ManageDialogs(m: ManageState, vm: ServerDetailViewModel, worlds: Wor
             onDismissRequest = {},
             title = { Text(stringResource(R.string.duplicate_running)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val fraction = if (c.totalBytes > 0) (c.bytes.toFloat() / c.totalBytes).coerceIn(0f, 1f) else 0f
                     LinearWavyProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                     Text("${(fraction * 100).toInt()} % · ${formatSize(c.bytes)} / ${formatSize(c.totalBytes)}", style = MaterialTheme.typography.titleSmall)
@@ -1198,7 +1198,7 @@ internal fun BarDialog(current: List<Tab>, onSave: (List<Tab>) -> Unit, onDismis
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.bar_edit)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 Text(stringResource(R.string.bar_edit_rule), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 (chosen + Tab.pinnable.filter { it !in chosen }).forEach { t ->
                     val index = chosen.indexOf(t)
@@ -1288,7 +1288,7 @@ private fun WorldsTab(proxy: Boolean, vm: WorldsViewModel = hiltViewModel()) {
             onDismissRequest = { actions = null },
             title = { Text(w.name) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     if (!w.active) TextButton(onClick = { vm.activate(w.name); actions = null }) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.worlds_activate)) }
                     TextButton(onClick = { actions = null; exporting = w; exporter.launch("${w.name}.zip") }) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.files_export)) }
                     TextButton(onClick = { actions = null; confirmDelete = w }) { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
@@ -1312,7 +1312,7 @@ private fun WorldsTab(proxy: Boolean, vm: WorldsViewModel = hiltViewModel()) {
             onDismissRequest = { create = false },
             title = { Text(stringResource(R.string.worlds_new)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.worlds_new_help), style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(name, { name = it.filter { c -> c.isLetterOrDigit() || c in "_-" }.take(40) }, singleLine = true, label = { Text(stringResource(R.string.server_name)) })
                 }

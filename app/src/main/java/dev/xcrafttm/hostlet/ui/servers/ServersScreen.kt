@@ -107,6 +107,13 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                 androidx.compose.material3.IconButton(onClick = { chosen = if (picked.size == ids.size) emptySet() else ids.toSet() }) { Icon(Icons.Rounded.SelectAll, stringResource(R.string.select_all)) }
                 androidx.compose.material3.IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error) }
             },
+        ) else if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 520) androidx.compose.material3.TopAppBar(
+            // A phone held sideways has no height to spare for the tall title.
+            title = { Text(stringResource(R.string.servers_title)) }, scrollBehavior = scroll,
+            actions = {
+                androidx.compose.material3.IconButton(onClick = onConnector) { Icon(Icons.Rounded.Hub, stringResource(R.string.connector_title)) }
+                androidx.compose.material3.IconButton(onClick = onAppSettings) { Icon(Icons.Rounded.Settings, stringResource(R.string.app_settings)) }
+            },
         ) else androidx.compose.material3.LargeFlexibleTopAppBar(
             title = { Text(stringResource(R.string.servers_title)) },
             subtitle = {

@@ -1,5 +1,6 @@
 package dev.xcrafttm.hostlet.ui.detail
 
+import androidx.compose.foundation.verticalScroll
 import dev.xcrafttm.hostlet.ui.common.popIn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.activity.compose.BackHandler
@@ -94,7 +95,7 @@ internal fun ReasonDialog(title: String, help: String?, confirm: String, onDismi
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (help != null) Text(help, style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(reason, { reason = it.take(120) }, singleLine = true, label = { Text(stringResource(R.string.players_reason)) }, modifier = Modifier.fillMaxWidth())
             }
@@ -293,7 +294,7 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
             onDismissRequest = { broadcast = false },
             title = { Text(stringResource(R.string.players_broadcast)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(R.string.players_broadcast_chat, R.string.players_broadcast_title, R.string.players_broadcast_bar).forEachIndexed { i, label ->
                             FilterChip(selected = kind == i, onClick = { kind = i }, label = { Text(stringResource(label)) })
@@ -379,7 +380,7 @@ private fun AddPlayersDialog(onDismiss: () -> Unit, onAdd: (List<String>, op: Bo
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.players_add)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(text, { text = it.take(2000) }, label = { Text(stringResource(R.string.players_name)) }, isError = bad.isNotEmpty(), modifier = Modifier.fillMaxWidth(), maxLines = 4)
                 Text(
                     if (bad.isEmpty()) stringResource(R.string.players_add_help) else stringResource(R.string.players_add_invalid, bad.take(3).joinToString(", ")),

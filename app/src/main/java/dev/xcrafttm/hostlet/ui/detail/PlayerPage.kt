@@ -216,6 +216,27 @@ private enum class PageTab(val label: Int, val icon: ImageVector) {
     Stats(R.string.player_tab_stats, Icons.Rounded.BarChart), Actions(R.string.player_tab_actions, Icons.Rounded.Bolt),
 }
 
+/**
+ * Who the player is ([side]: head, badges, tabs) and what the chosen tab shows ([content]).
+ * Upright the two are stacked. On a phone held sideways there is little height: the first goes
+ * to the left as a column of its own, so the content has the full height next to it.
+ */
+@Composable
+private fun PlayerLayout(modifier: Modifier, side: @Composable ColumnScope.() -> Unit, content: @Composable () -> Unit) {
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    if (config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 520) {
+        Row(modifier) {
+            Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()), content = side)
+            Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+        }
+    } else {
+        Column(modifier) {
+            side()
+            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+        }
+    }
+}
+
 /** Which input the page is asking for. */
 private enum class Ask { Message, Title, ActionBar, Level, Teleport, TeleportTo, Give, Effect, Kick, Ban, BanIp }
 
@@ -266,7 +287,7 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                 )
             },
         ) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad)) {
+            PlayerLayout(Modifier.fillMaxSize().padding(pad), side = {
                 // ---- who this is, always in view
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     PlayerHead(name, player.online, 64)
@@ -309,6 +330,7 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                         )
                     }
                 }
+            }) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (tab) {
                         // ------------------------------------------------------------ overview
@@ -528,7 +550,7 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
             Ask.TeleportTo -> AlertDialog(
                 onDismissRequest = { ask = null }, title = { Text(stringResource(R.string.player_teleport_to)) },
                 text = {
-                    Column {
+                    Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                         ui.players.filter { it.online && it.name != name }.forEach { other ->
                             Row(Modifier.fillMaxWidth().clickable { act { vm.teleportTo(name, other.name) }; ask = null }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 PlayerHead(other.name, true, 32)
@@ -550,7 +572,7 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                 AlertDialog(
                     onDismissRequest = { ask = null }, title = { Text(stringResource(R.string.player_teleport_coords)) },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val keys = KeyboardOptions(keyboardType = KeyboardType.Number)
                                 OutlinedTextField(x, { x = clean(it) }, label = { Text("X") }, singleLine = true, keyboardOptions = keys, modifier = Modifier.weight(1f))
@@ -580,7 +602,7 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                 AlertDialog(
                     onDismissRequest = { ask = null }, title = { Text(stringResource(if (give) R.string.player_give else R.string.player_effect_add)) },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedTextField(id, { id = it.take(60) }, label = { Text(stringResource(if (give) R.string.player_give_id else R.string.player_effect_id)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val keys = KeyboardOptions(keyboardType = KeyboardType.Number)

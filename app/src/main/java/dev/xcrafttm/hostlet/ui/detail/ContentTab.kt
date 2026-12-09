@@ -242,7 +242,7 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
             onDismissRequest = { selected = null },
             title = { Text(item.title ?: item.file, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     Text(item.file, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (item.projectId != null) TextButton(onClick = { vm.openProject(item.projectId); selected = null }) { Text(stringResource(R.string.content_page)) }
                     if (item.update != null) TextButton(onClick = { vm.update(item); selected = null }) { Text(stringResource(R.string.content_update_to, item.update.number)) }
