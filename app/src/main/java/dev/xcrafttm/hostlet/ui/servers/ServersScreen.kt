@@ -78,7 +78,9 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
     val types by vm.types.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
     val sizes by vm.sizes.collectAsStateWithLifecycle()
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // The tall title folds into a bar that stays; the short bar of a sideways phone never leaves
+    // (a bar that scrolls away would let the cards run under the status bar).
+    val scroll = if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 520) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val arrivals = dev.xcrafttm.hostlet.ui.common.rememberArrivals()
     // A long press on a server starts choosing: several can then be moved or deleted at once.
     var chosen by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver(save = { it.toList() }, restore = { it.toSet() })) { androidx.compose.runtime.mutableStateOf(emptySet<Long>()) }
@@ -153,7 +155,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                 )
             }
         } else {
-            androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize().padding(top = pad.calculateTopPadding())) {
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize().padding(pad)) { // top and bottom: the list ends above the system's navigation buttons
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 96.dp),
