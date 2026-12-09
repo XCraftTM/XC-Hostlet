@@ -838,4 +838,6 @@
     <string name="player_ban_reason">Reason: %1$s</string>
     <string name="player_message_title">Message to %1$s</string>
     <string name="credit_item_pictures">Pictures of items and blocks in the player pages</string>
+    <string name="servers_active">%1$d of %2$d active</string>
+    <string name="servers_none_active">All stopped</string>
 </resources>

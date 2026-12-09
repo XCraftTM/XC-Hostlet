@@ -97,12 +97,12 @@ private fun memoryParts(s: SystemSnapshot): List<Pair<Float, Color>> {
 fun SystemCard(onOpen: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
     val snapshot by vm.snapshot.collectAsStateWithLifecycle()
     val s = snapshot ?: return
-    ElevatedCard(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    androidx.compose.material3.Surface(onClick = onOpen, color = MaterialTheme.colorScheme.surfaceContainerLow, shape = dev.xcrafttm.hostlet.ui.common.Expressive.Card, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Memory, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.system_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.system_title), style = MaterialTheme.typography.titleMedium)
             }
             s.cpuPercent?.let { cpu ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

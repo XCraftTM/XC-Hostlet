@@ -1,5 +1,7 @@
 package dev.xcrafttm.hostlet.ui.servers
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,7 +76,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
     val types by vm.types.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
     val sizes by vm.sizes.collectAsStateWithLifecycle()
-    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     // A long press on a server starts choosing: several can then be moved or deleted at once.
     var chosen by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver(save = { it.toList() }, restore = { it.toSet() })) { androidx.compose.runtime.mutableStateOf(emptySet<Long>()) }
     var confirmDelete by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -102,7 +104,13 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                 androidx.compose.material3.IconButton(onClick = { chosen = if (picked.size == ids.size) emptySet() else ids.toSet() }) { Icon(Icons.Rounded.SelectAll, stringResource(R.string.select_all)) }
                 androidx.compose.material3.IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error) }
             },
-        ) else androidx.compose.material3.TopAppBar(title = { Text(stringResource(R.string.servers_title)) }, scrollBehavior = scroll, actions = {
+        ) else androidx.compose.material3.LargeFlexibleTopAppBar(
+            title = { Text(stringResource(R.string.servers_title)) },
+            subtitle = {
+                val on = items.count { it.state != ServerState.Stopped && it.state != ServerState.Crashed || it.sleeping }
+                if (items.isNotEmpty()) Text(if (on == 0) stringResource(R.string.servers_none_active) else stringResource(R.string.servers_active, on, items.size))
+            },
+            scrollBehavior = scroll, actions = {
             androidx.compose.material3.IconButton(onClick = onConnector) { Icon(Icons.Rounded.Hub, stringResource(R.string.connector_title)) }
             androidx.compose.material3.IconButton(onClick = onAppSettings) { Icon(Icons.Rounded.Settings, stringResource(R.string.app_settings)) }
         }) },
@@ -187,42 +195,58 @@ private fun ServerCard(
     onStop: () -> Unit,
 ) {
     val s = item.server
-    ElevatedCard(
-        modifier = modifier.fillMaxWidth().then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, androidx.compose.material3.CardDefaults.elevatedShape) else Modifier),
-        colors = if (selected) androidx.compose.material3.CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else androidx.compose.material3.CardDefaults.elevatedCardColors(),
+    val running = item.state == ServerState.Running || item.state == ServerState.Starting
+    // A server that is on carries the screen's one strong colour; everything else stays quiet.
+    val container by androidx.compose.animation.animateColorAsState(
+        when {
+            selected -> MaterialTheme.colorScheme.secondaryContainer
+            item.state == ServerState.Crashed || s.installState == InstallState.Failed -> MaterialTheme.colorScheme.errorContainer
+            running -> MaterialTheme.colorScheme.primaryContainer
+            item.sleeping -> MaterialTheme.colorScheme.tertiaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainer
+        },
+        MaterialTheme.motionScheme.defaultEffectsSpec(), label = "card",
+    )
+    val content = androidx.compose.material3.contentColorFor(container).takeIf { it != androidx.compose.ui.graphics.Color.Unspecified } ?: MaterialTheme.colorScheme.onSurface
+    androidx.compose.material3.Surface(
+        color = container, contentColor = content, shape = dev.xcrafttm.hostlet.ui.common.Expressive.Card,
+        modifier = modifier.fillMaxWidth().then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, dev.xcrafttm.hostlet.ui.common.Expressive.Card) else Modifier),
     ) {
-        Column(Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongPress).padding(16.dp)) {
+        Column(Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongPress).padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SoftwareIcon(s.software, type, 48.dp)
+                SoftwareIcon(s.software, type, 56.dp)
                 Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(s.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(s.name, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${dev.xcrafttm.hostlet.servers.SoftwareCatalog.name(s.software, type)} ${s.version} · ${stringResource(R.string.port)} ${s.port}" +
+                        "${dev.xcrafttm.hostlet.servers.SoftwareCatalog.name(s.software, type)} ${s.version}" +
                             (size?.takeIf { it > 0 }?.let { " · " + dev.xcrafttm.hostlet.servers.ServerSizes.format(it) } ?: ""),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium, color = content.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        stateLabel(item.state, s.installState, item.sleeping),
-                        style = MaterialTheme.typography.labelLarge, color = stateColor(item.state, s.installState, item.sleeping),
-                    )
+                    // On a coloured card the pill takes the card's own text colour: a second colour would fight it.
+                    dev.xcrafttm.hostlet.ui.common.StatePill(stateLabel(item.state, s.installState, item.sleeping), if (container == MaterialTheme.colorScheme.surfaceContainer) stateColor(item.state, s.installState, item.sleeping) else content)
                 }
                 if (s.installState == InstallState.Ready) {
-                    val running = item.state == ServerState.Running || item.state == ServerState.Starting
-                    Box {
-                        if (running || item.state == ServerState.Stopping || item.sleeping) {
-                            FilledTonalIconButton(onClick = onStop, enabled = item.state != ServerState.Stopping) {
-                                Icon(Icons.Rounded.Stop, stringResource(R.string.stop))
-                            }
-                        } else {
-                            FilledIconButton(onClick = onStart) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.start)) }
-                        }
+                    Spacer(Modifier.width(8.dp))
+                    // The one action of a card, big enough to hit without looking: round to start, square to stop.
+                    if (running || item.state == ServerState.Stopping || item.sleeping) {
+                        androidx.compose.material3.FilledIconButton(
+                            onClick = onStop, enabled = item.state != ServerState.Stopping, modifier = Modifier.size(60.dp),
+                            shapes = androidx.compose.material3.IconButtonShapes(shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), pressedShape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
+                            colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
+                        ) { Icon(Icons.Rounded.Stop, stringResource(R.string.stop), Modifier.size(30.dp)) }
+                    } else {
+                        // Tonal: several stopped servers must not shout as loud as the one that runs.
+                        androidx.compose.material3.FilledTonalIconButton(
+                            onClick = onStart, modifier = Modifier.size(60.dp),
+                            shapes = androidx.compose.material3.IconButtonShapes(shape = androidx.compose.foundation.shape.CircleShape, pressedShape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
+                        ) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.start), Modifier.size(32.dp)) }
                     }
                 }
             }
             if (live != null) LiveDetails(s, live)
             item.install?.let { p ->
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 if (p.fraction != null) LinearWavyProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth())
                 else LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             }
@@ -232,28 +256,31 @@ private fun ServerCard(
 
 /** A label like "JAVA" in front of an address; a tap copies the address. */
 @Composable
-private fun AddressRow(label: String, address: String, color: androidx.compose.ui.graphics.Color) {
+private fun AddressRow(label: String, address: String, shape: androidx.compose.ui.graphics.Shape) {
     val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     val scope = rememberCoroutineScope()
     Row(
-        Modifier.fillMaxWidth().clickable { scope.launch { clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("address", address))) } }.padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
+            .clickable { scope.launch { clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("address", address))) } }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            label, style = MaterialTheme.typography.labelSmall, color = color,
-            modifier = Modifier.width(74.dp).padding(end = 10.dp).border(1.dp, color.copy(alpha = 0.5f), androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-            textAlign = TextAlign.Center, maxLines = 1,
+            label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape).padding(horizontal = 8.dp, vertical = 2.dp), maxLines = 1,
         )
-        Text(address, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copied), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        Text(address, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copied), Modifier.size(18.dp))
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Stat(label: String, value: String, modifier: Modifier) {
-    Column(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.medium).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleMedium)
+private fun Stat(label: String, value: String, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier) {
+    Column(modifier.clip(shape).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Text(value, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }
 }
 
@@ -261,32 +288,41 @@ private fun Stat(label: String, value: String, modifier: Modifier) {
 @Composable
 private fun LiveDetails(s: dev.xcrafttm.hostlet.data.ServerEntity, live: ServerLive) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium).padding(horizontal = 12.dp, vertical = 4.dp)) {
-            live.java?.let { AddressRow(if (live.public) "JAVA" else stringResource(R.string.card_wifi), it, MaterialTheme.colorScheme.tertiary) }
-            if (live.bedrockHost != null && live.bedrockPort != null) {
-                AddressRow("BEDROCK", if (live.bedrockPort == 19132) live.bedrockHost else "${live.bedrockHost} · Port ${live.bedrockPort}", MaterialTheme.colorScheme.primary)
-            }
-            if (live.java == null) Text(stringResource(R.string.no_network), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val x = dev.xcrafttm.hostlet.ui.common.Expressive
+    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(x.Gap)) {
+        // Addresses, players and numbers are one block made of parts: round outside, square where they meet.
+        val bedrock = live.bedrockHost != null && live.bedrockPort != null
+        val rows = (if (live.java != null) 1 else 0) + (if (bedrock) 1 else 0) + 2
+        var row = 0
+        live.java?.let { AddressRow(if (live.public) "JAVA" else stringResource(R.string.card_wifi), it, x.segment(row++, rows)) }
+        if (bedrock) AddressRow("BEDROCK", if (live.bedrockPort == 19132) live.bedrockHost!! else "${live.bedrockHost} · Port ${live.bedrockPort}", x.segment(row++, rows))
+        Row(
+            Modifier.fillMaxWidth().clip(x.segment(row++, rows)).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)).padding(start = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Group, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
-                if (live.players.isEmpty()) stringResource(R.string.card_nobody) else stringResource(R.string.card_online, live.players.size, live.players.sorted().joinToString(", ")),
-                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (live.players.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                when {
+                    live.java == null -> stringResource(R.string.no_network)
+                    live.players.isEmpty() -> stringResource(R.string.card_nobody)
+                    else -> stringResource(R.string.card_online, live.players.size, live.players.sorted().joinToString(", "))
+                },
+                Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             live.java?.let { address ->
                 val invite = stringResource(R.string.invite_text, s.name, address, s.version) +
-                    if (live.public && live.bedrockHost != null && live.bedrockPort != null) "\n" + stringResource(R.string.invite_bedrock, live.bedrockHost, live.bedrockPort) else ""
+                    if (live.public && bedrock) "\n" + stringResource(R.string.invite_bedrock, live.bedrockHost!!, live.bedrockPort!!) else ""
                 androidx.compose.material3.IconButton(onClick = {
                     context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, invite), null))
                 }) { Icon(Icons.Rounded.Share, stringResource(R.string.invite_share)) }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat("CPU", live.cpuPercent?.let { "$it %" } ?: "–", Modifier.weight(1f))
-            Stat("RAM", live.memoryMb?.let { dev.xcrafttm.hostlet.ui.common.formatMb(it) } ?: "–", Modifier.weight(1f))
-            Stat(stringResource(R.string.card_uptime), dev.xcrafttm.hostlet.ui.common.formatUptime(System.currentTimeMillis() - live.startedAt, seconds = false), Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(x.Gap)) {
+            fun r(bottomStart: androidx.compose.ui.unit.Dp, bottomEnd: androidx.compose.ui.unit.Dp) = androidx.compose.foundation.shape.RoundedCornerShape(topStart = x.Inner, topEnd = x.Inner, bottomStart = bottomStart, bottomEnd = bottomEnd)
+            Stat("CPU", live.cpuPercent?.let { "$it %" } ?: "–", r(20.dp, x.Inner), Modifier.weight(1f))
+            Stat("RAM", live.memoryMb?.let { dev.xcrafttm.hostlet.ui.common.formatMb(it) } ?: "–", r(x.Inner, x.Inner), Modifier.weight(1f))
+            Stat(stringResource(R.string.card_uptime), dev.xcrafttm.hostlet.ui.common.formatUptime(System.currentTimeMillis() - live.startedAt, seconds = false), r(x.Inner, 20.dp), Modifier.weight(1f))
         }
     }
 }

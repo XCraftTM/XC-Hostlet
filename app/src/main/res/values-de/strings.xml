@@ -833,4 +833,6 @@
     <string name="player_ban_reason">Grund: %1$s</string>
     <string name="player_message_title">Nachricht an %1$s</string>
     <string name="credit_item_pictures">Bilder von Items und Blöcken auf den Spielerseiten</string>
+    <string name="servers_active">%1$d von %2$d aktiv</string>
+    <string name="servers_none_active">Alle gestoppt</string>
 </resources>
