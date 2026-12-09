@@ -147,6 +147,8 @@ fun AboutScreen(onClose: () -> Unit) {
                 Section(stringResource(R.string.app_name)) {
                     Line(stringResource(R.string.about_version), "${info?.versionName ?: "?"} (${info?.let { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) } ?: "?"})")
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Line(stringResource(R.string.about_updates), stringResource(R.string.about_updates_help), link = true) { uri.openUri("https://github.com/XCraftTM/XC-Hostlet/releases") }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Line(stringResource(R.string.about_creator), "XCraftTM", link = true) { uri.openUri("https://github.com/XCraftTM") }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Line(privacyTitle, stringResource(R.string.about_privacy_help)) { reading = Triple(privacyTitle, asset(if (german) "about/privacy-de.md" else "about/privacy-en.md"), true) }

@@ -17,8 +17,9 @@ android {
         applicationId = "dev.xcrafttm.hostlet"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // A release sets both (see release.sh); other builds are the development version.
+        versionCode = (findProperty("hostlet.versionCode") as String?)?.toInt() ?: 1
+        versionName = (findProperty("hostlet.versionName") as String?) ?: "0.1.0-dev"
         // The runtimes servers need exist for 64-bit ARM only.
         ndk { abiFilters += listOf("arm64-v8a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

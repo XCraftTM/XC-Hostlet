@@ -737,4 +737,7 @@
     <string name="stat_battery">Akku</string>
     <string name="notify_heat_title">Das Handy wird heiß</string>
     <string name="notify_heat">Der Akku hat %1$d °C. Gib dem Handy Luft, nimm es vom Ladegerät oder aus der Hülle, oder stoppe einen Server.</string>
+    <string name="about_updates">Updates</string>
+    <string name="about_updates_help">Neue Versionen erscheinen auf GitHub. Mit der App Obtainium installieren sie sich von selbst.</string>
+    <string name="about_source">Quellcode</string>
 </resources>
