@@ -98,7 +98,7 @@ private fun actionLabel(a: ScheduleAction) = stringResource(
 
 @Composable
 private fun SwitchRow(title: String, help: String, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = set), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = set).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -114,17 +114,18 @@ internal fun AutomationTab(s: ServerEntity, vm: AutomationViewModel = hiltViewMo
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     var add by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                SwitchRow(stringResource(R.string.auto_restart), stringResource(R.string.auto_restart_help), s.autoRestart, vm::setAutoRestart)
-                SwitchRow(stringResource(R.string.boot_title), stringResource(R.string.boot_help), s.startOnBoot, vm::setStartOnBoot)
-                if (!s.proxy) {
-                    SwitchRow(stringResource(R.string.sleep_title), stringResource(R.string.sleep_help), s.sleepMinutes > 0) { vm.setSleep(if (it) 10 else 0) }
-                    if (s.sleepMinutes > 0) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SLEEP_AFTER.forEach { m -> FilterChip(selected = s.sleepMinutes == m, onClick = { vm.setSleep(m) }, label = { Text(stringResource(R.string.sleep_after, minutes(m))) }) }
-                    }
-                    SwitchRow(stringResource(R.string.notify_joins_title), stringResource(R.string.notify_joins_help), s.notifyJoins, vm::setNotifyJoins)
-                }
+        val sleepOptions: @Composable () -> Unit = {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SLEEP_AFTER.forEach { m -> FilterChip(selected = s.sleepMinutes == m, onClick = { vm.setSleep(m) }, label = { Text(stringResource(R.string.sleep_after, minutes(m))) }) }
+            }
+        }
+        dev.xcrafttm.hostlet.ui.common.Grouped {
+            row { SwitchRow(stringResource(R.string.auto_restart), stringResource(R.string.auto_restart_help), s.autoRestart, vm::setAutoRestart) }
+            row { SwitchRow(stringResource(R.string.boot_title), stringResource(R.string.boot_help), s.startOnBoot, vm::setStartOnBoot) }
+            if (!s.proxy) {
+                row { SwitchRow(stringResource(R.string.sleep_title), stringResource(R.string.sleep_help), s.sleepMinutes > 0) { vm.setSleep(if (it) 10 else 0) } }
+                if (s.sleepMinutes > 0) row { sleepOptions() }
+                row { SwitchRow(stringResource(R.string.notify_joins_title), stringResource(R.string.notify_joins_help), s.notifyJoins, vm::setNotifyJoins) }
             }
         }
         dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {

@@ -69,8 +69,8 @@ class ServerDetailViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val software = dao.get(id)?.software ?: return@launch
-            catalog.types.collect { _type.value = catalog.type(software) }
+            // Follows the server: its software can change (see Upgrader.switch).
+            kotlinx.coroutines.flow.combine(dao.observe(id), catalog.types) { s, _ -> s?.software?.let(catalog::type) }.collect { _type.value = it }
         }
         viewModelScope.launch {
             val stats = ProcessStats()

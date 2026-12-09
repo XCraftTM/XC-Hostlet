@@ -46,6 +46,8 @@ class Upgrader @Inject constructor(
         return catalog.load().values.flatMap { it.entries }.distinctBy { it.key }
             .filter { (key, type) -> ("proxy" in type.categories) == proxy && "limbo" !in type.categories && (!type.deprecated || key == server.software) }
             .map { it.key to it.value }
+            // What the server runs now comes first: most changes are only a new version of it.
+            .sortedByDescending { it.first == server.software }
     }
 
     /** Plugins or mods: what kind of add-ons [software] loads ("" for none). */
