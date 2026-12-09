@@ -27,16 +27,23 @@ fun HostletNavHost(openCreate: Boolean = false) {
     val nav = rememberNavController()
     // Coming from the first-start pages with "create my first server".
     androidx.compose.runtime.LaunchedEffect(Unit) { if (openCreate) nav.navigate(CreateRoute) }
-    // Short, directional transitions: a new screen comes in from the right and leaves the same
-    // way. The library's default is a slow cross-fade of both screens, which looks wrong on back.
-    val spec = dev.xcrafttm.hostlet.ui.common.softSpring(androidx.compose.ui.unit.IntOffset(1, 1))
-    val fade = androidx.compose.animation.core.tween<Float>(200)
+    // Opening something lets it grow out of the screen before it with a small overshoot, and the
+    // screen before it steps back; going back plays the same in reverse. Both are springs, so a
+    // quick tap and a quick back never fight a fixed duration.
+    val grow = dev.xcrafttm.hostlet.ui.common.jellySpring<Float>()
+    val settle = dev.xcrafttm.hostlet.ui.common.softSpring<Float>()
+    val rise = dev.xcrafttm.hostlet.ui.common.softSpring(androidx.compose.ui.unit.IntOffset(1, 1))
+    val fade = androidx.compose.animation.core.tween<Float>(180)
     NavHost(
         nav, startDestination = ServersRoute,
-        enterTransition = { androidx.compose.animation.slideInHorizontally(spec) { it / 6 } + androidx.compose.animation.fadeIn(fade) },
-        exitTransition = { androidx.compose.animation.fadeOut(fade) },
-        popEnterTransition = { androidx.compose.animation.fadeIn(fade) },
-        popExitTransition = { androidx.compose.animation.slideOutHorizontally(spec) { it / 6 } + androidx.compose.animation.fadeOut(fade) },
+        enterTransition = {
+            androidx.compose.animation.scaleIn(grow, initialScale = 0.86f) + androidx.compose.animation.slideInVertically(rise) { it / 10 } + androidx.compose.animation.fadeIn(fade)
+        },
+        exitTransition = { androidx.compose.animation.scaleOut(settle, targetScale = 0.94f) + androidx.compose.animation.fadeOut(fade) },
+        popEnterTransition = { androidx.compose.animation.scaleIn(settle, initialScale = 0.94f) + androidx.compose.animation.fadeIn(fade) },
+        popExitTransition = {
+            androidx.compose.animation.scaleOut(settle, targetScale = 0.86f) + androidx.compose.animation.slideOutVertically(rise) { it / 10 } + androidx.compose.animation.fadeOut(fade)
+        },
     ) {
         composable<ServersRoute> {
             ServersScreen(onCreate = { nav.navigate(CreateRoute) }, onOpen = { nav.navigate(ServerRoute(it)) }, onConnector = { nav.navigate(ConnectorRoute) }, onSystem = { nav.navigate(SystemRoute) }, onAppSettings = { nav.navigate(AppSettingsRoute) })
