@@ -100,14 +100,32 @@ fun Modifier.jelly(pressed: Float = 0.96f): Modifier = composed {
 }
 
 /**
- * Lets an item of a list arrive: it grows into place and fades in, each item a moment after
- * the one before ([index]), once when it first appears.
+ * Remembers which rows of a list have already arrived. A lazy list forgets a row as soon as it
+ * scrolls out of view; without this every row would arrive again each time it scrolls back in.
  */
-fun Modifier.popIn(index: Int = 0): Modifier = composed {
-    val progress = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+class Arrivals {
+    internal val seen = HashSet<Any>()
+    /** Rows that arrive later than the first screenful come in at once, without waiting their turn. */
+    internal var settled = false
+}
+
+@Composable
+fun rememberArrivals(): Arrivals = androidx.compose.runtime.remember { Arrivals() }
+
+/**
+ * Lets a row of a list arrive: it grows into place and fades in, each row a moment after the
+ * one before ([index]). With [arrivals] and the row's [key] this happens once per row, when it
+ * is first shown, and not again when it scrolls back into view.
+ */
+fun Modifier.popIn(index: Int = 0, arrivals: Arrivals? = null, key: Any? = null): Modifier = composed {
+    val first = arrivals == null || key == null || key !in arrivals.seen
+    val progress = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (first) 0f else 1f) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay((index.coerceIn(0, 8) * 35).toLong())
+        if (!first) return@LaunchedEffect
+        if (arrivals != null && key != null) arrivals.seen += key
+        if (arrivals?.settled != true) kotlinx.coroutines.delay((index.coerceIn(0, 8) * 35).toLong())
         progress.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 300f))
+        arrivals?.settled = true
     }
     graphicsLayer {
         val p = progress.value
@@ -235,7 +253,7 @@ fun PowerButton(on: Boolean, busy: Boolean, onStart: () -> Unit, onStop: () -> U
 
 /** Motion helpers as scoped extensions, for call sites that build a modifier chain in one expression. */
 object Motion {
-    fun Modifier.arrive(index: Int): Modifier = popIn(index)
+    fun Modifier.arrive(index: Int, arrivals: Arrivals? = null, key: Any? = null): Modifier = popIn(index, arrivals, key)
 }
 
 /**

@@ -125,6 +125,7 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
     var sort by rememberSaveable { mutableStateOf(PlayerSort.Activity) }
     var sortMenu by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(emptySet<String>()) }
+    val arrivals = dev.xcrafttm.hostlet.ui.common.rememberArrivals()
     if (proxy) {
         Text(stringResource(R.string.players_proxy), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
@@ -225,7 +226,7 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
                     itemsIndexed(shown, key = { _, it -> it.name }) { index, p ->
                         PlayerCard(
                             p, running = ui.running, selected = p.name in picked, shape = dev.xcrafttm.hostlet.ui.common.Expressive.segment(index, shown.size),
-                            modifier = Modifier.animateItem(placementSpec = dev.xcrafttm.hostlet.ui.common.softSpring()).popIn(index),
+                            modifier = Modifier.animateItem(placementSpec = dev.xcrafttm.hostlet.ui.common.softSpring()).popIn(index, arrivals, p.name),
                             onOpen = { if (picked.isEmpty()) selected = p.name else chosen = if (p.name in picked) picked.toSet() - p.name else picked.toSet() + p.name },
                             onLongPress = { chosen = if (p.name in picked) picked.toSet() - p.name else picked.toSet() + p.name },
                             onKick = { punish = Punish(false, listOf(p.name)) }, onBan = { punish = Punish(true, listOf(p.name)) }, vm = vm,

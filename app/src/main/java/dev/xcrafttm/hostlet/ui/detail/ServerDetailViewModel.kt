@@ -186,6 +186,24 @@ class ServerDetailViewModel @Inject constructor(
     val versions: StateFlow<List<dev.xcrafttm.hostlet.mcjars.Version>?> = _versions
     fun loadVersions() = viewModelScope.launch { _versions.value = runCatching { upgrader.versions(id) }.getOrDefault(emptyList()) }
 
+    private val _software = MutableStateFlow<List<Pair<String, dev.xcrafttm.hostlet.mcjars.SoftwareType>>?>(null)
+    /** Software the server could run as instead; null until loaded. */
+    val softwareChoices: StateFlow<List<Pair<String, dev.xcrafttm.hostlet.mcjars.SoftwareType>>?> = _software
+    fun loadSoftware() = viewModelScope.launch { _software.value = runCatching { upgrader.softwareChoices(id) }.getOrDefault(emptyList()) }
+    /** The versions of [software]; null marks "loading". */
+    fun loadVersionsOf(software: String) = viewModelScope.launch {
+        _versions.value = null
+        _versions.value = runCatching { upgrader.versionsOf(software) }.getOrDefault(emptyList())
+    }
+    fun softwareKind(software: String) = upgrader.kind(software)
+
+    /** Switches software and version; [done] gets the add-ons without a build for the new version. */
+    fun switchSoftware(software: String, version: dev.xcrafttm.hostlet.mcjars.Version, wipe: Boolean, done: (List<String>) -> Unit, failed: (String) -> Unit) = viewModelScope.launch {
+        _working.value = true
+        runCatching { upgrader.switch(id, software, version, wipe) }.fold(done) { failed(it.message ?: "$it") }
+        _working.value = false
+    }
+
     /** Switches the Minecraft version; [done] gets the add-ons without a build for it. */
     fun changeVersion(version: dev.xcrafttm.hostlet.mcjars.Version, done: (List<String>) -> Unit, failed: (String) -> Unit) = viewModelScope.launch {
         _working.value = true

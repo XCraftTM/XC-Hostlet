@@ -597,11 +597,12 @@ private fun FilesTab(vm: FilesViewModel = hiltViewModel()) {
             if (ui.entries.isEmpty()) {
                 Text(stringResource(R.string.files_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            val arrived1 = dev.xcrafttm.hostlet.ui.common.rememberArrivals()
             LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap)) {
                 itemsIndexed(ui.entries, key = { _, e -> e.name }) { index, e ->
                     ListItem(
                         colors = dev.xcrafttm.hostlet.ui.common.segmentItemColors(),
-                        modifier = Modifier.animateItem().popIn(index).segmentOf(index, ui.entries.size).clickable { if (e.directory) vm.enter(e.name) else if (vm.isText(e)) vm.open(e.name) else actions = e },
+                        modifier = Modifier.animateItem().popIn(index, arrived1, e.name).segmentOf(index, ui.entries.size).clickable { if (e.directory) vm.enter(e.name) else if (vm.isText(e)) vm.open(e.name) else actions = e },
                         leadingContent = { Icon(if (e.directory) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile, null, tint = if (e.directory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
                         headlineContent = { Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(if (e.directory) formatTime(e.modified) else "${formatSize(e.size)} · ${formatTime(e.modified)}") },
@@ -699,11 +700,12 @@ private fun BackupsTab(vm: BackupsViewModel = hiltViewModel()) {
         if (ui.busy != null) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         ui.message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (ui.backups.isEmpty() && ui.busy == null) Text(stringResource(R.string.backups_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val arrived2 = dev.xcrafttm.hostlet.ui.common.rememberArrivals()
         LazyColumn(verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap)) {
             itemsIndexed(ui.backups, key = { _, b -> b.name }) { index, b ->
                 ListItem(
                     colors = dev.xcrafttm.hostlet.ui.common.segmentItemColors(),
-                        modifier = Modifier.animateItem().popIn(index).segmentOf(index, ui.backups.size).clickable { actions = b },
+                        modifier = Modifier.animateItem().popIn(index, arrived2, b.name).segmentOf(index, ui.backups.size).clickable { actions = b },
                     leadingContent = { Icon(Icons.Rounded.Backup, null) },
                     headlineContent = { Text(formatTime(b.created)) },
                     supportingContent = { Text(formatSize(b.size)) },
@@ -1026,34 +1028,7 @@ private fun ManageDialogs(m: ManageState, vm: ServerDetailViewModel, worlds: Wor
             dismissButton = { TextButton(onClick = { m.rename = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    if (m.pickVersion) {
-        val versions by vm.versions.collectAsStateWithLifecycle()
-        AlertDialog(
-            onDismissRequest = { m.pickVersion = false },
-            title = { Text(stringResource(R.string.version_change)) },
-            text = {
-                Column {
-                    Text(stringResource(R.string.version_change_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val list = versions
-                    if (list == null) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-                    else LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(list, key = { it.id }) { v ->
-                            ListItem(
-                                modifier = Modifier.clickable {
-                                    m.pickVersion = false
-                                    vm.changeVersion(v, { m.leftOver = it }, { m.error = it })
-                                },
-                                headlineContent = { Text(v.id) },
-                                colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { m.pickVersion = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
+    if (m.pickVersion) SwitchDialog(vm, s, onDismiss = { m.pickVersion = false }, onLeftOver = { m.leftOver = it }, onError = { m.error = it })
     if (m.pickPumpkin) {
         val builds by vm.pumpkinBuilds.collectAsStateWithLifecycle()
         AlertDialog(
@@ -1276,11 +1251,12 @@ private fun WorldsTab(proxy: Boolean, vm: WorldsViewModel = hiltViewModel()) {
         if (ui.changed) Text(stringResource(R.string.worlds_restart), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(horizontal = 16.dp))
         ui.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
         if (ui.worlds.isEmpty()) Text(stringResource(R.string.worlds_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val arrived3 = dev.xcrafttm.hostlet.ui.common.rememberArrivals()
         LazyColumn(verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap)) {
             itemsIndexed(ui.worlds, key = { _, w -> w.name }) { index, w ->
                 ListItem(
                     colors = dev.xcrafttm.hostlet.ui.common.segmentItemColors(),
-                        modifier = Modifier.animateItem().popIn(index).segmentOf(index, ui.worlds.size).clickable { actions = w },
+                        modifier = Modifier.animateItem().popIn(index, arrived3, w.name).segmentOf(index, ui.worlds.size).clickable { actions = w },
                     leadingContent = { Icon(Icons.Rounded.Landscape, null, tint = if (w.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
                     headlineContent = { Text(w.name) },
                     supportingContent = {
@@ -1416,5 +1392,114 @@ private fun StartupTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
     }
     // Always in reach, also with the keyboard open: unsaved changes are easy to miss otherwise.
     if (changed) Button(enabled = envError == null, onClick = { vm.saveApp(command.trim(), env.trim()) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Text(stringResource(R.string.save)) }
+    }
+}
+
+/**
+ * Changes what a server runs: another software (Paper to Purpur, to Fabric, ...), another
+ * Minecraft version, or both, and whether its data stays or it starts over. A full page, because
+ * it is three decisions with consequences, each explained where it is made.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwitchDialog(vm: ServerDetailViewModel, s: ServerEntity, onDismiss: () -> Unit, onLeftOver: (List<String>) -> Unit, onError: (String) -> Unit) {
+    val choices by vm.softwareChoices.collectAsStateWithLifecycle()
+    val versions by vm.versions.collectAsStateWithLifecycle()
+    var software by rememberSaveable { mutableStateOf(s.software) }
+    var version by remember { mutableStateOf<dev.xcrafttm.hostlet.mcjars.Version?>(null) }
+    var wipe by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.loadSoftware() }
+    LaunchedEffect(software) { version = null; vm.loadVersionsOf(software) }
+    val types = choices.orEmpty().toMap()
+    fun name(id: String) = dev.xcrafttm.hostlet.servers.SoftwareCatalog.name(id, types[id])
+    val changed = software != s.software || (version != null && version?.id != s.version) || wipe
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.version_change), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) } },
+                )
+            },
+            bottomBar = {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    androidx.compose.material3.Button(
+                        enabled = version != null && changed,
+                        onClick = { val v = version ?: return@Button; onDismiss(); vm.switchSoftware(software, v, wipe, onLeftOver, onError) },
+                        colors = if (wipe) androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError) else androidx.compose.material3.ButtonDefaults.buttonColors(),
+                        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).height(52.dp),
+                    ) { Text(if (version == null) stringResource(R.string.switch_apply) else stringResource(R.string.switch_apply) + ": ${name(software)} ${version?.id}") }
+                }
+            },
+        ) { pad ->
+            Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Text(stringResource(R.string.version_change_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                // ---- which software
+                val list = choices
+                if (list == null) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+                else dev.xcrafttm.hostlet.ui.common.Grouped(title = stringResource(R.string.switch_software)) {
+                    list.forEach { (id, type) ->
+                        row(onClick = { software = id }) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                dev.xcrafttm.hostlet.ui.common.SoftwareIcon(id, type, 40.dp)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(type.name, style = MaterialTheme.typography.titleMedium)
+                                    if (id == s.software) Text(stringResource(R.string.switch_current), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                                androidx.compose.material3.RadioButton(selected = software == id, onClick = { software = id })
+                            }
+                        }
+                    }
+                }
+                if (software != s.software && vm.softwareKind(software) != vm.softwareKind(s.software)) {
+                    Text(
+                        stringResource(R.string.switch_other_kind, name(software), name(s.software)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer, dev.xcrafttm.hostlet.ui.common.Expressive.segment(0, 1)).padding(14.dp),
+                    )
+                }
+
+                // ---- which version
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.switch_version), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp))
+                    val all = versions
+                    when {
+                        all == null -> LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+                        all.isEmpty() -> Text(stringResource(R.string.switch_no_versions), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else -> androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            all.take(40).forEach { v ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = version?.id == v.id, onClick = { version = v },
+                                    label = { Text(if (v.id == s.version && software == s.software) "${v.id} · ${stringResource(R.string.switch_current)}" else v.id) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // ---- what happens to the data
+                dev.xcrafttm.hostlet.ui.common.Grouped(title = stringResource(R.string.switch_data)) {
+                    row(onClick = { wipe = false }) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.switch_keep), style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.switch_keep_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            androidx.compose.material3.RadioButton(selected = !wipe, onClick = { wipe = false })
+                        }
+                    }
+                    row(onClick = { wipe = true }) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.switch_wipe), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+                                Text(stringResource(R.string.switch_wipe_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            androidx.compose.material3.RadioButton(selected = wipe, onClick = { wipe = true })
+                        }
+                    }
+                }
+            }
+        }
     }
 }

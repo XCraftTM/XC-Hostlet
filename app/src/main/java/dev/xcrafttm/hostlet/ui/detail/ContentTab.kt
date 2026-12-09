@@ -137,11 +137,12 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
             if (ui.loading) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             if (ui.installed.isEmpty() && !ui.loading) Text(stringResource(R.string.content_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = false, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
+            val arrived1 = dev.xcrafttm.hostlet.ui.common.rememberArrivals()
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap)) {
                 itemsIndexed(ui.installed, key = { _, item -> item.file }) { index, item ->
                     ListItem(
                         colors = dev.xcrafttm.hostlet.ui.common.segmentItemColors(),
-                        modifier = Modifier.animateItem().popIn(index).segmentOf(index, ui.installed.size).clickable { selected = item.file },
+                        modifier = Modifier.animateItem().popIn(index, arrived1, item.file).segmentOf(index, ui.installed.size).clickable { selected = item.file },
                         leadingContent = { ProjectIcon(item.icon) },
                         headlineContent = { Text(item.title ?: item.file.removeSuffix(".disabled"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
@@ -189,8 +190,9 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
             var dragged by remember { mutableStateOf(0f) }
             val turn = with(androidx.compose.ui.platform.LocalDensity.current) { 90.dp.toPx() }
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = false, onRefresh = { vm.search(page = ui.hitPage) }, modifier = Modifier.weight(1f)) {
+            val arrived2 = dev.xcrafttm.hostlet.ui.common.rememberArrivals()
             LazyColumn(
-                state = list, contentPadding = PaddingValues(bottom = 8.dp),
+                state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap),
                 modifier = Modifier.fillMaxSize().pointerInput(ui.hitPage, ui.hitPages) {
                     detectHorizontalDragGestures(
                         onDragStart = { dragged = 0f },
@@ -201,7 +203,7 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
                 itemsIndexed(ui.hits, key = { _, hit -> hit.id }) { index, hit ->
                     ListItem(
                         colors = dev.xcrafttm.hostlet.ui.common.segmentItemColors(),
-                        modifier = Modifier.animateItem().popIn(index).segmentOf(index, ui.hits.size).clickable { vm.openProject(hit.id) },
+                        modifier = Modifier.animateItem().popIn(index, arrived2, hit.id).segmentOf(index, ui.hits.size).clickable { vm.openProject(hit.id) },
                         leadingContent = { ProjectIcon(hit.icon) },
                         headlineContent = { Text(hit.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {

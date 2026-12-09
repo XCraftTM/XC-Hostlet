@@ -25,11 +25,69 @@ class Upgrader @Inject constructor(
     private val modrinth: Modrinth,
     private val manager: ServerManager,
     private val backups: Backups,
+    private val catalog: SoftwareCatalog,
 ) {
     /** The release versions the server's software offers, other than the current one. */
     suspend fun versions(id: Long): List<Version> {
         val server = dao.get(id) ?: return emptyList()
         return mcJars.versions(server.software, releasesOnly = true).filter { it.id != server.version }
+    }
+
+    /** The release versions [software] offers. */
+    suspend fun versionsOf(software: String): List<Version> = mcJars.versions(software, releasesOnly = true)
+
+    /**
+     * The software server [id] could run as instead: game servers for a game server, proxies for
+     * a proxy (the two are set up differently), without what is no longer maintained.
+     */
+    suspend fun softwareChoices(id: Long): List<Pair<String, dev.xcrafttm.hostlet.mcjars.SoftwareType>> {
+        val server = dao.get(id) ?: return emptyList()
+        val proxy = Connector.isProxy(server) || server.proxy
+        return catalog.load().values.flatMap { it.entries }.distinctBy { it.key }
+            .filter { (key, type) -> ("proxy" in type.categories) == proxy && "limbo" !in type.categories && (!type.deprecated || key == server.software) }
+            .map { it.key to it.value }
+    }
+
+    /** Plugins or mods: what kind of add-ons [software] loads ("" for none). */
+    fun kind(software: String): String = when {
+        Software.pluginLoaders(software).isNotEmpty() && Software.modLoaders(software).isNotEmpty() -> "both"
+        Software.pluginLoaders(software).isNotEmpty() -> "plugins"
+        Software.modLoaders(software).isNotEmpty() -> "mods"
+        else -> ""
+    }
+
+    /**
+     * Switches server [id] (stopped) to [software] at [version], after a backup. With [wipe] the
+     * server's folder is emptied first and it starts over as a fresh server; without, worlds and
+     * settings stay and only what belongs to the old software itself is removed. Returns the
+     * add-ons left without a build for the new version.
+     */
+    suspend fun switch(id: Long, software: String, version: Version, wipe: Boolean): List<String> {
+        val server = dao.get(id) ?: error("no such server")
+        check(!manager.isRunning(id)) { "stop the server first" }
+        if (software == server.software && !wipe) return change(id, version)
+        val builds = mcJars.builds(software, version.id)
+        val build = builds.firstOrNull { !it.experimental } ?: builds.firstOrNull() ?: error("$software has no build for ${version.id}")
+        backups.create(id)
+        val dir = server.directory(context)
+        withContext(Dispatchers.IO) {
+            if (wipe) {
+                dir.listFiles().orEmpty().forEach { it.deleteRecursively() }
+            } else {
+                // The old software's own files: its program, its libraries and what it unpacked.
+                dir.listFiles().orEmpty().filter { f ->
+                    (f.isFile && (f.name.endsWith(".jar") || f.name in SOFTWARE_FILES)) || (f.isDirectory && f.name in SOFTWARE_FOLDERS)
+                }.forEach { it.deleteRecursively() }
+            }
+        }
+        dao.update(
+            server.copy(
+                software = software, version = version.id, buildName = build.name, buildUuid = build.uuid, requiredJava = build.java ?: version.java,
+                proxy = software.uppercase().startsWith("VELOCITY") || software.uppercase() in setOf("BUNGEECORD", "WATERFALL"),
+            ),
+        )
+        manager.install(id)
+        return emptyList()
     }
 
     /**
@@ -71,6 +129,11 @@ class Upgrader @Inject constructor(
         dao.update(server.copy(version = version.id, buildName = build.name, buildUuid = build.uuid, requiredJava = build.java ?: version.java))
         manager.install(id)
         return left
+    }
+
+    private companion object {
+        val SOFTWARE_FOLDERS = setOf("libraries", "versions", "cache", "bundler", ".fabric", ".quilt", ".mixin.out")
+        val SOFTWARE_FILES = setOf("unix_args.txt", "win_args.txt", "user_jvm_args.txt", "run.sh", "run.bat", "fabric-server-launcher.properties", "version_history.json")
     }
 
     private fun sha1(file: File): String {

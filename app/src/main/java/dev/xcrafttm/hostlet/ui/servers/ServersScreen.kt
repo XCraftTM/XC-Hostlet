@@ -79,6 +79,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
     val live by vm.live.collectAsStateWithLifecycle()
     val sizes by vm.sizes.collectAsStateWithLifecycle()
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val arrivals = dev.xcrafttm.hostlet.ui.common.rememberArrivals()
     // A long press on a server starts choosing: several can then be moved or deleted at once.
     var chosen by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver(save = { it.toList() }, restore = { it.toSet() })) { androidx.compose.runtime.mutableStateOf(emptySet<Long>()) }
     var confirmDelete by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -172,7 +173,7 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                     val id = item.server.id
                     ServerCard(
                         item, types[id.let { item.server.software }], live[id], sizes[id], selected = id in picked,
-                        modifier = Modifier.animateItem(placementSpec = dev.xcrafttm.hostlet.ui.common.softSpring()).then(with(dev.xcrafttm.hostlet.ui.common.Motion) { Modifier.arrive(items.indexOf(item)) }),
+                        modifier = Modifier.animateItem(placementSpec = dev.xcrafttm.hostlet.ui.common.softSpring()).then(with(dev.xcrafttm.hostlet.ui.common.Motion) { Modifier.arrive(items.indexOf(item), arrivals, id) }),
                         onOpen = { if (picked.isEmpty()) onOpen(id) else chosen = if (id in picked) picked - id else picked + id },
                         onLongPress = { chosen = if (id in picked) picked - id else picked + id }, onStart = { vm.start(item.server.id) }, onStop = { vm.stop(item.server.id) })
                 }

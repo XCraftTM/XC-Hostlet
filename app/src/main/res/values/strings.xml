@@ -377,9 +377,7 @@
     <string name="pregen_installed">The Chunky add-on was installed for this. Restart the server, then tap Generate again.</string>
     <string name="pregen_start_first">Start the server first.</string>
     <string name="pregen_started">Started. Follow the progress in the console.</string>
-    <string name="version_change">Change the Minecraft version</string>
     <string name="version_change_help">Now: %1$s. Add-ons from Modrinth move along.</string>
-    <string name="version_change_note">A backup is made first. Newer versions convert the world; going back to an older version afterwards usually does not work.</string>
     <string name="version_changed">Version changed</string>
     <string name="version_changed_all">The server is being installed. All add-ons from Modrinth fit the new version.</string>
     <string name="version_changed_left">The server is being installed. These add-ons have no build for the new version yet and were left as they are; switch them off under Content if the server does not start:\n\n%1$s</string>
@@ -840,4 +838,17 @@
     <string name="credit_item_pictures">Pictures of items and blocks in the player pages</string>
     <string name="servers_active">%1$d of %2$d active</string>
     <string name="servers_none_active">All stopped</string>
+    <string name="version_change">Change software or version</string>
+    <string name="switch_software">Software</string>
+    <string name="switch_version">Version</string>
+    <string name="switch_current">current</string>
+    <string name="switch_data">What happens to the server\'s data?</string>
+    <string name="switch_keep">Keep everything</string>
+    <string name="switch_keep_help">Worlds, players and settings stay. Plugins or mods stay in their folder, but another kind of software cannot use them.</string>
+    <string name="switch_wipe">Delete everything</string>
+    <string name="switch_wipe_help">Starts over as a fresh server: worlds, players, add-ons and settings are deleted. Name, port and memory stay; the backup made before remains.</string>
+    <string name="switch_other_kind">%1$s is another kind of server than %2$s: its add-ons do not carry over, and the Nether and the End may be stored in another place.</string>
+    <string name="switch_apply">Switch</string>
+    <string name="switch_no_versions">This software has no versions to offer.</string>
+    <string name="version_change_note">A backup is made first. Newer versions convert the world; going back to an older version afterwards usually does not work.</string>
 </resources>
