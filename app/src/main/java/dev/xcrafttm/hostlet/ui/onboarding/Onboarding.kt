@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dns
@@ -177,7 +178,7 @@ fun OnboardingScreen(onDone: (create: Boolean) -> Unit) {
                     0 -> Page(Icons.Rounded.Dns, stringResource(R.string.welcome_title), stringResource(R.string.welcome_text)) {
                         Point(Icons.Rounded.Extension, stringResource(R.string.welcome_point_servers))
                         Point(Icons.Rounded.Public, stringResource(R.string.welcome_point_friends))
-                        Point(Icons.Rounded.Groups, stringResource(R.string.welcome_point_care))
+                        Point(Icons.Rounded.Backup, stringResource(R.string.welcome_point_care))
                     }
                     1 -> Page(Icons.Rounded.BatteryChargingFull, stringResource(R.string.welcome_background_title), stringResource(R.string.welcome_background_text)) {
                         BackgroundChecklist()

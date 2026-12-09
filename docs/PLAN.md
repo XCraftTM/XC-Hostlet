@@ -365,3 +365,38 @@ chosen in the wizard, Node.js "Current", packages that need native builds.
   by arrows or set to a day and time, summary tiles, "when it ran" bar, charts with touch-to-read
   (`ui/detail/Charts.kt`, `StatsTab.kt`), player statistics from the game's stats files. Console: stat cards
   with 30-second gliding graphs; a tap opens the Stats tab.
+
+## Release preparation round (2026-12-09)
+
+- **Release**: `./release.sh <version> [publish]` builds the minified (R8), signed APK
+  (`XC-Hostlet-<version>.apk`, about 10 MB), checks its signing certificate against the gateway's and,
+  with `publish`, tags and creates the GitHub release. Version name/code come from Gradle properties
+  (`hostlet.versionName`, `hostlet.versionCode`; other builds are `0.1.0-dev`). Distribution is GitHub +
+  Obtainium (README badge, link in About); no Play release for now. The repository has to be public
+  for Obtainium and for the runtime mirror.
+- **Java runtimes**: mirrored unmodified as release `runtimes-1` of this repository; the app downloads
+  from the mirror first, then from the publisher, and unpacks only what matches the SHA-256 pinned in
+  `JavaRuntimes.CHECKSUMS` (= `runtimes/checksums.sha256`). A new runtime set means a new release tag
+  and new checksums.
+- **First start**: `ui/onboarding/Onboarding.kt` (three pages; shown until done, never for
+  installations that already have servers). `BackgroundChecklist` (notifications, battery optimization,
+  per-manufacturer hint, data saver) is also reachable from the settings.
+- **Problems**: start/install errors are localized (`ServerManager.describe`), a process killed by
+  Android (exit 137/9) is recognized (`Diagnosis`), notifications on channel `problems` for a crash
+  (with the diagnosed reason), low storage (< 1 GB) and heat (battery >= 45 °C).
+- **Start at boot**: `ServerEntity.startOnBoot` (DB 13), `BootReceiver`.
+- **Statistics**: battery temperature and charge per row (`StatEntity.temperature/battery`, DB 13),
+  charted in the Stats tab.
+- **Wide screens**: the server screen's tabs move into a rail at the side from 600 dp width.
+- **Players**: list as cards (badges, last seen from the save file's time, play time from the stats
+  file), sort menu, per-player menu, long press for several at once, message/title/action bar to
+  everyone, several names in the add dialog, whitelist switch. Player page with tabs: overview (bars,
+  game mode, details incl. last death and respawn point, effects, abilities), inventory as slot grids
+  with item pictures (`ItemIcon`, textures from the minecraft-assets repository on GitHub, text when
+  there is none), statistics (`PlayersViewModel.numbers`), actions grouped by purpose. Live actions
+  fall back to plain commands when the helper plugin is not there.
+- Checked on the emulator (arm64 translation, made-up player data, server stopped): first-start pages,
+  server list, player list incl. choosing several and German texts, all four tabs of the player page,
+  the level dialog and that it writes the save file. Not checked anywhere: everything that needs a
+  running server (live actions, crash/heat/storage notifications, start at boot), the release APK on a
+  device, the rail layout.

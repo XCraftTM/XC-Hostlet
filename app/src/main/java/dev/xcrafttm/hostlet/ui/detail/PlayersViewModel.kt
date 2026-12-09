@@ -393,7 +393,10 @@ class PlayersViewModel @Inject constructor(
                 @Suppress("UNCHECKED_CAST")
                 val nbt = (dev.xcrafttm.hostlet.servers.Nbt.read(file) ?: error("the save file cannot be read")) as MutableMap<String, Any?>
                 edit(nbt)
+                // The file's time is when the player was last on the server; an edit here is not a visit.
+                val seen = file.lastModified()
                 dev.xcrafttm.hostlet.servers.Nbt.write(file, nbt)
+                file.setLastModified(seen)
             }
         })
     }

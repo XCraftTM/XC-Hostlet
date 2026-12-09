@@ -375,6 +375,11 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                             if (s == null || (s.health == null && s.inventory.isEmpty())) {
                                 Text(stringResource(R.string.player_source_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else {
+                                // What the tapped slot holds, above the grids so it stays in view next to them.
+                                Text(
+                                    chosenItem?.let { (if (it.count > 1) "${it.count} × " else "") + it.label + "  ·  " + it.id.substringBefore('[').substringBefore('{') } ?: stringResource(if (s.inventory.isEmpty() && s.armor.isEmpty() && s.enderChest.isEmpty()) R.string.player_inventory_empty else R.string.player_slot_empty),
+                                    style = MaterialTheme.typography.bodyMedium, color = if (chosenItem != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                                 Panel(stringResource(R.string.player_armor)) {
                                     // Head, chest, legs, feet, then what the other hand holds.
                                     val worn = listOf(103, 102, 101, 100, -106).map { slot -> s.armor.firstOrNull { it.slot == slot } }
@@ -397,10 +402,6 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                                 if (s.enderChest.isNotEmpty()) Panel(stringResource(R.string.player_ender)) {
                                     SlotGrid(s.enderChest, first = 0, rows = 3, selectedSlot = null, chosen = chosenItem) { chosenItem = it }
                                 }
-                                Text(
-                                    chosenItem?.let { (if (it.count > 1) "${it.count} × " else "") + it.label + "  ·  " + it.id.substringBefore('[').substringBefore('{') } ?: stringResource(if (s.inventory.isEmpty() && s.armor.isEmpty() && s.enderChest.isEmpty()) R.string.player_inventory_empty else R.string.player_slot_empty),
-                                    style = MaterialTheme.typography.bodyMedium, color = if (chosenItem != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                                 if (live || offline) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     val q = stringResource(R.string.player_clear_inventory_confirm, name)
                                     if (live) Act(Icons.Rounded.Add, stringResource(R.string.player_give)) { ask = Ask.Give }
