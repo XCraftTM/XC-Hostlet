@@ -112,14 +112,15 @@ interface ServerDao {
 }
 
 @Database(
-    entities = [ServerEntity::class, ScheduleEntity::class],
-    version = 11,
+    entities = [ServerEntity::class, ScheduleEntity::class, StatEntity::class],
+    version = 12,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5, spec = HostletDatabase.DropPlayit::class), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
 )
 abstract class HostletDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
     abstract fun schedules(): ScheduleDao
+    abstract fun stats(): StatDao
 
     @androidx.room.DeleteColumn(tableName = "servers", columnName = "playitTunnelId")
     class DropPlayit : androidx.room.migration.AutoMigrationSpec

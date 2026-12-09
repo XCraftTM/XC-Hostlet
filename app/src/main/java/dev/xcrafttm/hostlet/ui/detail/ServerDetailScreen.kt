@@ -98,6 +98,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import dev.xcrafttm.hostlet.ui.common.formatUptime
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
@@ -157,17 +158,19 @@ internal enum class Tab(val icon: ImageVector, val label: Int) {
     Automation(Icons.Rounded.Schedule, R.string.tab_automation),
     Gameplay(Icons.Rounded.SportsEsports, R.string.tab_gameplay),
     Map(Icons.Rounded.Map, R.string.map_title),
+    /** Resources over time and what the players did. */
+    Stats(Icons.Rounded.BarChart, R.string.tab_stats),
     /** Apps only: start command, dependencies, environment, runtime. */
     Startup(Icons.Rounded.Tune, R.string.tab_startup),
     ;
 
     companion object {
         /** Tabs the user can put into the bottom bar next to the console: what players touch first, then the technical parts. */
-        val pinnable = listOf(Players, Content, Files, Worlds, Map, Gameplay, Network, Automation, Backups)
+        val pinnable = listOf(Players, Content, Files, Worlds, Map, Gameplay, Stats, Network, Automation, Backups)
         /** What an app (Node.js, Python) has instead: no players, worlds or plugins. */
-        val forApps = listOf(Startup, Files, Backups)
+        val forApps = listOf(Startup, Files, Stats, Backups)
         /** A proxy has no players of its own, no worlds and no map; its "game" tab holds its own settings. */
-        val forProxies = listOf(Content, Files, Gameplay, Network, Automation, Backups)
+        val forProxies = listOf(Content, Files, Gameplay, Stats, Network, Automation, Backups)
     }
 }
 
@@ -295,7 +298,7 @@ fun ServerDetailScreen(
         // consumeWindowInsets: the keyboard padding of the tabs must not add to the bottom bar's.
         Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
             when (tab) {
-                Tab.Console -> ConsoleTab(vm, s, running) { fix -> if (fix == dev.xcrafttm.hostlet.servers.Problem.Fix.Content) tab = Tab.Content else onSettings(s.id) }
+                Tab.Console -> ConsoleTab(vm, s, running, { tab = Tab.Stats }) { fix -> if (fix == dev.xcrafttm.hostlet.servers.Problem.Fix.Content) tab = Tab.Content else onSettings(s.id) }
                 Tab.Players -> PlayersTab(s.proxy)
                 Tab.Content -> if (dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(s.software)) PumpkinContentTab(running) else ContentTab(running)
                 Tab.Files -> FilesTab()
@@ -306,6 +309,7 @@ fun ServerDetailScreen(
                 Tab.Automation -> AutomationTab(s)
                 Tab.Gameplay -> if (s.proxy) ProxyTab(running) else GameplayTab(false)
                 Tab.Startup -> StartupTab(vm, s, running)
+                Tab.Stats -> StatsTab(s)
             }
         }
     }
@@ -316,7 +320,7 @@ fun ServerDetailScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean, onFix: (dev.xcrafttm.hostlet.servers.Problem.Fix) -> Unit) {
+private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean, onStats: () -> Unit, onFix: (dev.xcrafttm.hostlet.servers.Problem.Fix) -> Unit) {
     val console by vm.console.collectAsStateWithLifecycle()
     val install by vm.install.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -328,7 +332,6 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
     val recent by vm.recent.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var problemsOnly by rememberSaveable { mutableStateOf(false) }
-    var charts by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
         // A button with the short facts; it opens cards with the numbers and their course.
@@ -357,7 +360,7 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
         // While the keyboard is open the console needs the room; the cards come back with it gone.
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         val typing = androidx.compose.foundation.layout.WindowInsets.isImeVisible
-        androidx.compose.animation.AnimatedVisibility(stats && !typing) { StatCards(vm, s, running) { charts = true } }
+        androidx.compose.animation.AnimatedVisibility(stats && !typing) { StatCards(vm, s, running, onStats) }
         filter?.let { query ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                 OutlinedTextField(
@@ -424,7 +427,6 @@ private fun ConsoleTab(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         )
     }
-    if (charts) HistorySheet(vm, s) { charts = false }
 }
 
 private val PROBLEM = Regex("""WARN|ERROR|SEVERE|FATAL|Exception|\tat """)

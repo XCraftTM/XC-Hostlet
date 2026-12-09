@@ -56,6 +56,7 @@ class ServerManager @Inject constructor(
     val gateway: Gateway,
     val addons: Addons,
     private val schedules: dev.xcrafttm.hostlet.data.ScheduleDao,
+    private val statDao: dev.xcrafttm.hostlet.data.StatDao,
     private val modpacks: dev.xcrafttm.hostlet.content.Modpacks,
     val pumpkinBuilds: PumpkinBuilds,
     val packaged: dev.xcrafttm.hostlet.runtime.PackagedRuntimes,
@@ -491,6 +492,7 @@ class ServerManager @Inject constructor(
         endSleep(id)
         if (isRunning(id)) stop(id)
         schedules.deleteFor(id)
+        statDao.deleteFor(id)
         withContext(Dispatchers.IO) {
             server.directory(context).deleteRecursively()
             File(context.filesDir, "backups/$id").deleteRecursively()

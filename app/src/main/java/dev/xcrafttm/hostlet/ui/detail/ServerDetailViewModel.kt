@@ -147,9 +147,6 @@ class ServerDetailViewModel @Inject constructor(
     val recent: StateFlow<List<String>> = _recent
     val online = automation.players.map { it[id].orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     val history = automation.history.map { it[id].orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    /** The last day, minute by minute; read from the phone when the history is opened. */
-    val minutes = automation.minutes.map { it[id].orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    fun loadMinutes() = viewModelScope.launch { automation.loadMinutes(id) }
     private val _working = MutableStateFlow(false)
     /** An export or copy of the whole server is being made. */
     val working: StateFlow<Boolean> = _working

@@ -671,4 +671,17 @@
     <string name="history_peak_short">Spitze</string>
     <string name="history_average">Durchschnitt</string>
     <string name="history_state">Wann er lief</string>
+    <string name="tab_stats">Statistik</string>
+    <string name="stats_earlier">Früher</string>
+    <string name="stats_later">Später</string>
+    <string name="stats_now">Zu jetzt</string>
+    <string name="stats_live">live</string>
+    <string name="stats_pick">Tag und Uhrzeit wählen</string>
+    <string name="stats_pick_time">Ab welcher Uhrzeit?</string>
+    <string name="stats_show">Anzeigen</string>
+    <string name="stats_empty">In dieser Zeit wurde nichts aufgezeichnet: Der Server lief nicht, oder die App war nicht offen.</string>
+    <string name="stats_touch_hint">Berühre einen Graphen, um die Werte zu diesem Zeitpunkt abzulesen.</string>
+    <string name="stats_players">Spieler</string>
+    <string name="stats_players_empty">Noch keine Spieler-Statistiken. Der Server schreibt sie, wenn Spieler ihn verlassen.</string>
+    <string name="stats_player_line">%1$d Tode · %2$d Kills · %3$d Blöcke abgebaut · %4$s zurückgelegt</string>
 </resources>

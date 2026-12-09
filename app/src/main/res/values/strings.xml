@@ -676,4 +676,17 @@
     <string name="history_peak_short">peak</string>
     <string name="history_average">average</string>
     <string name="history_state">When it ran</string>
+    <string name="tab_stats">Stats</string>
+    <string name="stats_earlier">Earlier</string>
+    <string name="stats_later">Later</string>
+    <string name="stats_now">To now</string>
+    <string name="stats_live">live</string>
+    <string name="stats_pick">Choose day and time</string>
+    <string name="stats_pick_time">From what time?</string>
+    <string name="stats_show">Show</string>
+    <string name="stats_empty">Nothing recorded in this time: the server did not run, or the app was not open.</string>
+    <string name="stats_touch_hint">Touch a chart to read the values at that moment.</string>
+    <string name="stats_players">Players</string>
+    <string name="stats_players_empty">No player statistics yet. The server writes them when players leave.</string>
+    <string name="stats_player_line">%1$d deaths · %2$d kills · %3$d blocks mined · %4$s travelled</string>
 </resources>

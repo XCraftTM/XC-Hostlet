@@ -359,3 +359,9 @@ chosen in the wizard, Node.js "Current", packages that need native builds.
 - APK size (2026-12-09, user decision): Java runtimes are downloaded on demand again (like other launchers
   do); `HOSTLET_BUNDLE_JAVA=1 ./build.sh ...` still builds an APK that carries them. x86_64 dropped
   (runtimes exist for arm64 only). Debug APK: 159 MB -> 35 MB. R8/minify waits for the first release.
+- Statistics (2026-12-09): table `stats` (DB 12): one row per minute a server runs (CPU/RAM average and
+  peak, traffic of the app, players); minutes older than two days are merged into quarter hours, a year is
+  kept (`Automation.collect/compact`). Tab "Stats" for every kind of server: ranges 1 h to 1 y, window moved
+  by arrows or set to a day and time, summary tiles, "when it ran" bar, charts with touch-to-read
+  (`ui/detail/Charts.kt`, `StatsTab.kt`), player statistics from the game's stats files. Console: stat cards
+  with 30-second gliding graphs; a tap opens the Stats tab.

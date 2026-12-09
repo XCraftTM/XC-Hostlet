@@ -37,18 +37,6 @@ data class Sample(
     val rx: Long = 0, val tx: Long = 0,
 )
 
-/** One minute of a running server, kept for a day: averages, peaks and the bytes that went through. */
-data class Minute(val time: Long, val cpu: Float, val cpuPeak: Float, val memoryMb: Int, val memoryPeakMb: Int, val rxBytes: Long, val txBytes: Long, val players: Int) {
-    fun line() = "$time,$cpu,$cpuPeak,$memoryMb,$memoryPeakMb,$rxBytes,$txBytes,$players"
-
-    companion object {
-        fun parse(line: String): Minute? = runCatching {
-            val p = line.split(',')
-            Minute(p[0].toLong(), p[1].toFloat(), p[2].toFloat(), p[3].toInt(), p[4].toInt(), p[5].toLong(), p[6].toLong(), p[7].toInt())
-        }.getOrNull()
-    }
-}
-
 /**
  * What servers do on their own while they run: scheduled tasks, sleeping when empty, and telling
  * the host who joins or knocks. It follows each active server's console for that.
@@ -61,6 +49,7 @@ class Automation @Inject constructor(
     private val schedules: ScheduleDao,
     private val manager: ServerManager,
     private val backups: Backups,
+    private val statDao: dev.xcrafttm.hostlet.data.StatDao,
 ) {
     private val _players = MutableStateFlow<Map<Long, Set<String>>>(emptyMap())
     /** Who is online, per running server. */
@@ -71,44 +60,65 @@ class Automation @Inject constructor(
     val history: StateFlow<Map<Long, List<Sample>>> = _history
     private val stats = ConcurrentHashMap<Long, dev.xcrafttm.hostlet.server.ProcessStats>()
 
-    private val _minutes = MutableStateFlow<Map<Long, List<Minute>>>(emptyMap())
-    /** The last day of each server, minute by minute (see [loadMinutes]). */
-    val minutes: StateFlow<Map<Long, List<Minute>>> = _minutes
     private val pending = ConcurrentHashMap<Long, MutableList<Sample>>()
-    private val loaded = ConcurrentHashMap.newKeySet<Long>()
-    private fun minuteFile(id: Long) = java.io.File(context.filesDir, "history/$id.csv")
     private var trafficAt = 0L
     private var trafficRx = 0L
     private var trafficTx = 0L
+    private var compactedAt = 0L
 
-    /** Reads a server's kept minutes from its file (once); older than a day is dropped. */
-    suspend fun loadMinutes(id: Long) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        if (!loaded.add(id)) return@withContext
-        val file = minuteFile(id)
-        val from = System.currentTimeMillis() - DAY_MS
-        val kept = if (file.isFile) file.readLines().mapNotNull(Minute::parse).filter { it.time >= from } else emptyList()
-        // The file only grows while the app runs; here it is cut back to what still counts.
-        if (file.isFile) runCatching { file.writeText(kept.joinToString("") { it.line() + "\n" }) }
-        _minutes.update { all -> all + (id to (kept + all[id].orEmpty()).distinctBy { it.time }.sortedBy { it.time }) }
-    }
-
-    /** Adds [sample] to the server's current minute and closes the minute before it. */
-    private fun collect(id: Long, sample: Sample) {
+    /** Adds [sample] to the server's current minute and stores the minute before it. */
+    private suspend fun collect(id: Long, sample: Sample) {
         val list = pending.getOrPut(id) { mutableListOf() }
         val first = list.firstOrNull()
         if (first != null && first.time / 60_000 != sample.time / 60_000) {
             val seconds = 15
-            val minute = Minute(
-                first.time / 60_000 * 60_000, list.map { it.cpuPercent }.average().toFloat(), list.maxOf { it.cpuPercent },
-                list.map { it.memoryMb }.average().toInt(), list.maxOf { it.memoryMb },
-                list.sumOf { it.rx } * seconds, list.sumOf { it.tx } * seconds, list.maxOf { it.players },
+            statDao.insert(
+                dev.xcrafttm.hostlet.data.StatEntity(
+                    serverId = id, time = first.time / 60_000 * 60_000, spanSeconds = 60,
+                    cpu = list.map { it.cpuPercent }.average().toFloat(), cpuPeak = list.maxOf { it.cpuPercent },
+                    memoryMb = list.map { it.memoryMb }.average().toInt(), memoryPeakMb = list.maxOf { it.memoryMb },
+                    rxBytes = list.sumOf { it.rx } * seconds, txBytes = list.sumOf { it.tx } * seconds, players = list.maxOf { it.players },
+                ),
             )
             list.clear()
-            val from = System.currentTimeMillis() - DAY_MS
-            _minutes.update { all -> all + (id to (all[id].orEmpty().filter { it.time >= from } + minute)) }
-            runCatching { minuteFile(id).apply { parentFile?.mkdirs() }.appendText(minute.line() + "\n") }
         }
         list += sample
+    }
+
+    /**
+     * Keeps the history small: minutes older than two days become quarters of an hour, and what
+     * is older than a year goes. Minutes an older version kept in files are taken over once.
+     */
+    private suspend fun compact(now: Long) {
+        if (now - compactedAt < HOUR_MS) return
+        compactedAt = now
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            java.io.File(context.filesDir, "history").takeIf { it.isDirectory }?.let { dir ->
+                dir.listFiles().orEmpty().forEach { file ->
+                    val id = file.name.removeSuffix(".csv").toLongOrNull() ?: return@forEach
+                    val rows = file.readLines().mapNotNull { line ->
+                        runCatching {
+                            val p = line.split(',')
+                            dev.xcrafttm.hostlet.data.StatEntity(serverId = id, time = p[0].toLong(), spanSeconds = 60, cpu = p[1].toFloat(), cpuPeak = p[2].toFloat(), memoryMb = p[3].toInt(), memoryPeakMb = p[4].toInt(), rxBytes = p[5].toLong(), txBytes = p[6].toLong(), players = p[7].toInt())
+                        }.getOrNull()
+                    }
+                    if (rows.isNotEmpty()) statDao.insertAll(rows)
+                }
+                dir.deleteRecursively()
+            }
+        }
+        val before = (now - 2 * DAY_MS) / QUARTER_MS * QUARTER_MS
+        val merged = statDao.finerThan(QUARTER_SECONDS, before).groupBy { it.serverId to it.time / QUARTER_MS }.map { (key, rows) ->
+            val weight = rows.sumOf { it.spanSeconds }.coerceAtLeast(1)
+            dev.xcrafttm.hostlet.data.StatEntity(
+                serverId = key.first, time = key.second * QUARTER_MS, spanSeconds = weight.coerceAtMost(QUARTER_SECONDS),
+                cpu = (rows.sumOf { (it.cpu * it.spanSeconds).toDouble() } / weight).toFloat(), cpuPeak = rows.maxOf { it.cpuPeak },
+                memoryMb = (rows.sumOf { it.memoryMb.toLong() * it.spanSeconds } / weight).toInt(), memoryPeakMb = rows.maxOf { it.memoryPeakMb },
+                rxBytes = rows.sumOf { it.rxBytes }, txBytes = rows.sumOf { it.txBytes }, players = rows.maxOf { it.players },
+            )
+        }
+        if (merged.isNotEmpty()) { statDao.deleteFinerThan(QUARTER_SECONDS, before); statDao.insertAll(merged) }
+        statDao.deleteBefore(now - 365 * DAY_MS)
     }
 
     private val emptySince = ConcurrentHashMap<Long, Long>()
@@ -200,6 +210,7 @@ class Automation @Inject constructor(
         val calendar = Calendar.getInstance()
         val minute = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
         val day = calendar.get(Calendar.DAY_OF_YEAR)
+        runCatching { compact(now) }
         // Traffic since the last tick, as a rate. It is the app's own: all servers together.
         val uid = android.os.Process.myUid()
         val rxNow = android.net.TrafficStats.getUidRxBytes(uid)
@@ -284,6 +295,9 @@ class Automation @Inject constructor(
         /** Two hours at one sample per tick (15 s). */
         private const val MAX_SAMPLES = 480
         private const val DAY_MS = 24 * 60 * 60 * 1000L
+        private const val HOUR_MS = 60 * 60 * 1000L
+        private const val QUARTER_SECONDS = 15 * 60
+        private const val QUARTER_MS = QUARTER_SECONDS * 1000L
         private const val KEEP_BACKUPS = 10
         private val ANSI = Regex("\u001B\\[[;\\d]*m")
         private val NAME = Regex("^[A-Za-z0-9_.*]{1,17}$")

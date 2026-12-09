@@ -48,7 +48,7 @@ class UiPrefs @Inject constructor(@ApplicationContext context: Context) {
         /** The stored language without the injected instance (the activity needs it before Hilt is ready). */
         fun language(context: Context): String = context.getSharedPreferences("ui", Context.MODE_PRIVATE).getString("language", "") ?: ""
 
-        const val DEFAULT_BAR = "Players,Content,Files,Worlds,Map,Gameplay,Network,Automation,Backups"
-        const val MAX_BAR = 9
+        const val DEFAULT_BAR = "Players,Content,Files,Worlds,Map,Gameplay,Stats,Network,Automation,Backups"
+        const val MAX_BAR = 10
     }
 }
