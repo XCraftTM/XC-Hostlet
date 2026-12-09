@@ -141,7 +141,7 @@ internal fun StatCards(vm: ServerDetailViewModel, s: ServerEntity, running: Bool
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (!running || last == null) StatCard("RAM", formatMb(s.memoryMb), Modifier.weight(1f))
+            if (!running || last == null) StatCard(stringResource(R.string.stat_ram_limit), formatMb(s.memoryMb), Modifier.weight(1f))
             StatCard(stringResource(R.string.stat_storage), size?.let { dev.xcrafttm.hostlet.servers.ServerSizes.format(it) } ?: "–", Modifier.weight(1f))
             usage?.takeIf { running }?.let { StatCard(stringResource(R.string.card_uptime), dev.xcrafttm.hostlet.ui.common.formatUptime(now - it.second), Modifier.weight(1f)) }
         }

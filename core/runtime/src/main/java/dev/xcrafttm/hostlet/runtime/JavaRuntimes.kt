@@ -105,6 +105,7 @@ class JavaRuntimes(private val context: Context) {
         val tmp = File(root, "jre$major.tmp").apply { deleteRecursively() }
         val asset = "java/${archiveName(major)}"
         val packaged = runCatching { context.assets.openFd(asset).use { it.length } }.getOrNull()
+        var source = "packaged $asset"
         if (packaged != null) {
             // Progress counts the packed bytes read, like a download would.
             var done = 0L
@@ -114,11 +115,14 @@ class JavaRuntimes(private val context: Context) {
             counting.use { extractTarXz(it, tmp) }
         } else {
             val archive = File(context.cacheDir, "jre$major.tar.xz")
-            download(downloadUrl(major), archive, progress)
-            archive.inputStream().use { extractTarXz(it, tmp) }
-            archive.delete()
+            source = fetchVerified(major, archive, progress)
+            try {
+                archive.inputStream().use { extractTarXz(it, tmp) }
+            } finally {
+                archive.delete()
+            }
         }
-        File(tmp, ".complete").writeText(if (packaged != null) "packaged $asset" else downloadUrl(major))
+        File(tmp, ".complete").writeText(source)
         val home = File(root, "jre$major").apply { deleteRecursively() }
         if (!tmp.renameTo(home)) throw IOException("cannot move runtime into place")
         return installed(major) ?: throw IOException("runtime $major has no libjli.so")
@@ -133,11 +137,54 @@ class JavaRuntimes(private val context: Context) {
         return "jre$major-android-$arch.tar.xz"
     }
 
-    // Prebuilt OpenJDK for Android (GPLv2 with Classpath Exception).
-    private fun downloadUrl(major: Int): String =
-        "https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre$major/${archiveName(major)}"
+    /**
+     * Downloads runtime [major] and checks it against the pinned SHA-256, so only the exact files
+     * this version of the app was tested with are ever unpacked and run. The project's own mirror
+     * comes first (its files never change); the original publisher is the fallback. Returns the
+     * address used.
+     */
+    private fun fetchVerified(major: Int, archive: File, progress: DownloadProgress): String {
+        val name = archiveName(major)
+        val expected = CHECKSUMS[name] ?: throw IOException("no checksum known for $name")
+        var failure: Exception? = null
+        for (url in listOf("$MIRROR/$name", "$UPSTREAM/download_jre$major/$name")) {
+            try {
+                download(url, archive, progress)
+                val actual = sha256(archive)
+                if (actual == expected) return url
+                failure = IOException("Java $major from ${URL(url).host} does not match its checksum (expected $expected, got $actual)")
+            } catch (e: IOException) {
+                // Keep a checksum failure: it says more than "not found" from the other address.
+                if (failure == null || failure.message?.contains("checksum") != true) failure = e
+            }
+            archive.delete()
+        }
+        throw failure ?: IOException("cannot download Java $major")
+    }
 
     companion object {
+        // Prebuilt OpenJDK for Android (GPLv2 with Classpath Exception) by AngelAuraMC; the mirror
+        // holds unmodified copies (release "runtimes-1" of this project).
+        private const val MIRROR = "https://github.com/XCraftTM/XC-Hostlet/releases/download/runtimes-1"
+        private const val UPSTREAM = "https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download"
+
+        /** SHA-256 of every runtime archive; the same list as runtimes/checksums.sha256. */
+        private val CHECKSUMS = mapOf(
+            "jre8-android-arm64.tar.xz" to "9a59124d9791957d55c68be664ab76831f336cf2e1e1cd4414220c6fdbf0e06d",
+            "jre17-android-arm64.tar.xz" to "e162c860fe05ee4a4e4af7606437419879f6c748386a7b09fa77d10db6a64091",
+            "jre21-android-arm64.tar.xz" to "8d41ec401ee59f7722df60ed991f81ad146e130452804bfdd8a05d3436f7bbfe",
+            "jre25-android-arm64.tar.xz" to "d3eb7afe2240c26728a1bb440502c5f18ac3883e932d202dd7f0c9bcbbce4c37",
+        )
+
+        fun sha256(file: File): String {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buf = ByteArray(64 * 1024)
+                while (true) { val n = input.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+
         fun findLibJli(home: File): File? =
             home.walkTopDown().maxDepth(5).firstOrNull { it.isFile && it.name == "libjli.so" }
 

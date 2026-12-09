@@ -689,4 +689,23 @@
     <string name="stats_players">Players</string>
     <string name="stats_players_empty">No player statistics yet. The server writes them when players leave.</string>
     <string name="stats_player_line">%1$d deaths · %2$d kills · %3$d blocks mined · %4$s travelled</string>
+    <string name="error_not_installed">This server is not installed yet.</string>
+    <string name="error_memory">Not enough memory: running servers use %1$s, and %2$s more would exceed the %3$s this phone can spare. Stop another server or give this one less memory.</string>
+    <string name="error_no_jar">The server folder has no server file (.jar). Reinstall the server from its menu.</string>
+    <string name="error_crash_loop">Crashed %1$d times in 10 minutes. It is not restarted again; the console shows why.</string>
+    <string name="error_offline">No internet connection: %1$s could not be reached.</string>
+    <string name="error_timeout">The download took too long. Check the connection and try again.</string>
+    <string name="error_storage">The phone\'s storage is full.</string>
+    <string name="error_pumpkin_device">This phone cannot run Pumpkin.</string>
+    <string name="error_build_missing">Build %1$s of %2$s %3$s no longer exists. Choose another build in the settings.</string>
+    <string name="problem_killed">Android ended the server, most likely because the phone ran out of memory. Give the server less memory or close other apps.</string>
+    <string name="channel_problems">Problems</string>
+    <string name="notify_crashed">Crashed. Restarting…</string>
+    <string name="notify_crashed_stopped">Crashed and stays off.</string>
+    <string name="notify_storage_title">Storage is running out</string>
+    <string name="notify_storage">Only %1$s free. Servers can lose data when the storage is full: delete old backups or worlds.</string>
+    <string name="note_update_failed">Update check failed (%1$s); starting build %2$s.</string>
+    <string name="boot_title">Start when the phone starts</string>
+    <string name="boot_help">Starts this server after the phone was switched on or restarted.</string>
+    <string name="stat_ram_limit">RAM limit</string>
 </resources>

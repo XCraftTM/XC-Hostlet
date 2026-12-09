@@ -72,6 +72,7 @@ class AutomationViewModel @Inject constructor(
     fun setAutoRestart(on: Boolean) = server { it.copy(autoRestart = on) }
     fun setSleep(minutes: Int) = server { it.copy(sleepMinutes = minutes) }
     fun setNotifyJoins(on: Boolean) = server { it.copy(notifyJoins = on) }
+    fun setStartOnBoot(on: Boolean) = server { it.copy(startOnBoot = on) }
 
     fun add(task: ScheduleEntity) = viewModelScope.launch { schedules.insert(task.copy(serverId = id)) }
     fun setEnabled(task: ScheduleEntity, on: Boolean) = viewModelScope.launch { schedules.update(task.copy(enabled = on)) }
@@ -116,6 +117,7 @@ internal fun AutomationTab(s: ServerEntity, vm: AutomationViewModel = hiltViewMo
         ElevatedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 SwitchRow(stringResource(R.string.auto_restart), stringResource(R.string.auto_restart_help), s.autoRestart, vm::setAutoRestart)
+                SwitchRow(stringResource(R.string.boot_title), stringResource(R.string.boot_help), s.startOnBoot, vm::setStartOnBoot)
                 if (!s.proxy) {
                     SwitchRow(stringResource(R.string.sleep_title), stringResource(R.string.sleep_help), s.sleepMinutes > 0) { vm.setSleep(if (it) 10 else 0) }
                     if (s.sleepMinutes > 0) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

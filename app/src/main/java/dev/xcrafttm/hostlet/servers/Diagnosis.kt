@@ -24,6 +24,8 @@ object Diagnosis {
         Rule(Regex("""Can't keep up! Is the server overloaded\?"""), R.string.problem_overloaded, Problem.Fix.Settings),
     )
 
+    private val KILLED = Regex("""^> process exited with code (137|9)$""")
+
     /** The most recent known problem in [console] (its newest lines), or null. */
     fun find(console: List<String>): Problem? {
         for (line in console.takeLast(300).asReversed()) {
@@ -32,6 +34,9 @@ object Diagnosis {
                 return Problem(rule.text, if (rule.group > 0) m.groupValues.getOrNull(rule.group).orEmpty() else "", rule.fix, line)
             }
         }
+        // Nothing in the output explains it: a process that was killed (signal 9) went to Android's
+        // low-memory killer, which leaves no message.
+        console.takeLast(3).lastOrNull { KILLED.containsMatchIn(it) }?.let { return Problem(R.string.problem_killed, "", Problem.Fix.Settings, it) }
         return null
     }
 }

@@ -141,8 +141,10 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item(key = "system") { dev.xcrafttm.hostlet.ui.system.SystemCard(onSystem) }
-                item(key = "exit") {
+                // One item for everything above the servers: empty items of their own would each add a gap.
+                item(key = "system") {
+                  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    dev.xcrafttm.hostlet.ui.system.SystemCard(onSystem)
                     val exit by vm.lastExit.collectAsStateWithLifecycle()
                     exit?.let { (reason, names) ->
                         ElevatedCard(Modifier.fillMaxWidth()) {
@@ -153,8 +155,9 @@ fun ServersScreen(onCreate: () -> Unit, onOpen: (Long) -> Unit, onConnector: () 
                             }
                         }
                     }
+                    BackgroundSetupCard()
+                  }
                 }
-                item(key = "setup") { BackgroundSetupCard() }
                 items(items, key = { it.server.id }) { item ->
                     val id = item.server.id
                     ServerCard(

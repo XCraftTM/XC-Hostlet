@@ -684,4 +684,23 @@
     <string name="stats_players">Spieler</string>
     <string name="stats_players_empty">Noch keine Spieler-Statistiken. Der Server schreibt sie, wenn Spieler ihn verlassen.</string>
     <string name="stats_player_line">%1$d Tode · %2$d Kills · %3$d Blöcke abgebaut · %4$s zurückgelegt</string>
+    <string name="error_not_installed">Dieser Server ist noch nicht installiert.</string>
+    <string name="error_memory">Zu wenig Arbeitsspeicher: Laufende Server belegen %1$s, weitere %2$s wären mehr als die %3$s, die dieses Handy abgeben kann. Stoppe einen anderen Server oder gib diesem weniger Speicher.</string>
+    <string name="error_no_jar">Im Serverordner fehlt die Serverdatei (.jar). Installiere den Server über sein Menü neu.</string>
+    <string name="error_crash_loop">%1$d Abstürze in 10 Minuten. Der Server wird nicht erneut gestartet; die Konsole zeigt den Grund.</string>
+    <string name="error_offline">Keine Internetverbindung: %1$s war nicht erreichbar.</string>
+    <string name="error_timeout">Der Download hat zu lange gedauert. Prüfe die Verbindung und versuche es noch einmal.</string>
+    <string name="error_storage">Der Speicher des Handys ist voll.</string>
+    <string name="error_pumpkin_device">Dieses Handy kann Pumpkin nicht ausführen.</string>
+    <string name="error_build_missing">Build %1$s von %2$s %3$s gibt es nicht mehr. Wähle in den Einstellungen einen anderen Build.</string>
+    <string name="problem_killed">Android hat den Server beendet, vermutlich weil dem Handy der Arbeitsspeicher ausging. Gib dem Server weniger Speicher oder schließe andere Apps.</string>
+    <string name="channel_problems">Probleme</string>
+    <string name="notify_crashed">Abgestürzt. Startet neu…</string>
+    <string name="notify_crashed_stopped">Abgestürzt und bleibt aus.</string>
+    <string name="notify_storage_title">Der Speicher wird knapp</string>
+    <string name="notify_storage">Nur noch %1$s frei. Bei vollem Speicher können Server Daten verlieren: Lösche alte Backups oder Welten.</string>
+    <string name="note_update_failed">Update-Prüfung fehlgeschlagen (%1$s); starte Build %2$s.</string>
+    <string name="boot_title">Beim Einschalten des Handys starten</string>
+    <string name="boot_help">Startet diesen Server, nachdem das Handy eingeschaltet oder neu gestartet wurde.</string>
+    <string name="stat_ram_limit">RAM-Limit</string>
 </resources>

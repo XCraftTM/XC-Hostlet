@@ -211,6 +211,7 @@ class Automation @Inject constructor(
         val minute = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
         val day = calendar.get(Calendar.DAY_OF_YEAR)
         runCatching { compact(now) }
+        runCatching { checkStorage(now) }
         // Traffic since the last tick, as a rate. It is the app's own: all servers together.
         val uid = android.os.Process.myUid()
         val rxNow = android.net.TrafficStats.getUidRxBytes(uid)
@@ -246,6 +247,32 @@ class Automation @Inject constructor(
                 manager.requestSleep(id)
             }
         }
+    }
+
+    private var storageCheckedAt = 0L
+    private var storageWarned = false
+
+    /** Warns once when the phone's storage runs low while servers run (a full disk damages worlds). */
+    private fun checkStorage(now: Long) {
+        if (manager.active.value.isEmpty() || now - storageCheckedAt < 10 * 60_000L) return
+        storageCheckedAt = now
+        val free = context.filesDir.usableSpace
+        if (free >= LOW_STORAGE_BYTES) { storageWarned = false; return }
+        if (storageWarned) return
+        storageWarned = true
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(ServerManager.PROBLEMS, context.getString(R.string.channel_problems), NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val text = context.getString(R.string.notify_storage, ServerSizes.format(free))
+        nm.notify(
+            "storage".hashCode(),
+            NotificationCompat.Builder(context, ServerManager.PROBLEMS).setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.getString(R.string.notify_storage_title)).setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build(),
+        )
     }
 
     private fun run(id: Long, s: ScheduleEntity, empty: Boolean) {
@@ -299,6 +326,7 @@ class Automation @Inject constructor(
         private const val QUARTER_SECONDS = 15 * 60
         private const val QUARTER_MS = QUARTER_SECONDS * 1000L
         private const val KEEP_BACKUPS = 10
+        private const val LOW_STORAGE_BYTES = 1024L * 1024 * 1024
         private val ANSI = Regex("\u001B\\[[;\\d]*m")
         private val NAME = Regex("^[A-Za-z0-9_.*]{1,17}$")
         internal val JOIN = Regex("""(?:\]:|\]|\bINFO) +(?:\[[^\]]*\] )?(?:System chat: )?([A-Za-z0-9_.*]{1,17}) joined the game$""")

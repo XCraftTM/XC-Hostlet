@@ -186,7 +186,7 @@ class ServerManager @Inject constructor(
 
     private suspend fun onCrash(id: Long) {
         val server = dao.get(id) ?: return
-        if (!server.autoRestart) return
+        if (!server.autoRestart) { notifyCrash(server, restarting = false); return }
         val now = System.currentTimeMillis()
         val recent = synchronized(crashes) {
             crashes.getOrPut(id) { ArrayDeque() }.apply {
@@ -195,12 +195,41 @@ class ServerManager @Inject constructor(
             }.size
         }
         if (recent > MAX_RESTARTS) {
-            _errors.update { it + (id to "crashed $recent times in 10 minutes, not restarting") }
+            _errors.update { it + (id to context.getString(R.string.error_crash_loop, recent)) }
+            notifyCrash(server, restarting = false)
             return
         }
+        notifyCrash(server, restarting = true)
         delay(5_000)
         if (process(id).state.value == ServerState.Crashed) start(id)
     }
+
+    /** An error in words a player-turned-host understands, where the cause is a common one. */
+    private fun describe(e: Throwable): String = when {
+        e is java.net.UnknownHostException -> context.getString(R.string.error_offline, e.message ?: "the server")
+        e is java.net.ConnectException || e is java.nio.channels.UnresolvedAddressException -> context.getString(R.string.error_offline, e.message ?: "the server")
+        e is java.net.SocketTimeoutException -> context.getString(R.string.error_timeout)
+        e.message?.contains("ENOSPC") == true || e.message?.contains("No space left") == true -> context.getString(R.string.error_storage)
+        else -> e.message ?: e.toString()
+    }
+
+    /** Tells about a crash when the app is not in front: what happened, and the reason when it is a known one. */
+    private fun notifyCrash(server: ServerEntity, restarting: Boolean) { runCatching {
+        val reason = Diagnosis.find(process(server.id).console.value)?.let { context.getString(it.text, it.detail) }
+        val text = context.getString(if (restarting) R.string.notify_crashed else R.string.notify_crashed_stopped) + (reason?.let { " $it" } ?: "")
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel(PROBLEMS, context.getString(R.string.channel_problems), android.app.NotificationManager.IMPORTANCE_DEFAULT))
+        val open = android.app.PendingIntent.getActivity(
+            context, 0, android.content.Intent(context, dev.xcrafttm.hostlet.MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        nm.notify(
+            "crash/${server.id}".hashCode(),
+            androidx.core.app.NotificationCompat.Builder(context, PROBLEMS).setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(server.name).setContentText(text).setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(open).setAutoCancel(true).build(),
+        )
+    } }
 
     fun isRunning(id: Long) = process(id).state.value.let { it != ServerState.Stopped && it != ServerState.Crashed }
 
@@ -227,7 +256,7 @@ class ServerManager @Inject constructor(
         try {
             if (Pumpkin.isPumpkin(server.software)) {
                 // Pumpkin is one program file; the server's folder fills itself on the first start.
-                check(Pumpkin.available(context)) { "this device cannot run Pumpkin" }
+                check(Pumpkin.available(context)) { context.getString(R.string.error_pumpkin_device) }
                 progress(id, InstallProgress(InstallProgress.Phase.Files, "Pumpkin"))
                 val build = pumpkinBuilds.resolve(server.buildName)
                 pumpkinBuilds.ensure(build, fresh = true) { done, total ->
@@ -265,7 +294,7 @@ class ServerManager @Inject constructor(
             }
             progress(id, InstallProgress(InstallProgress.Phase.Files, "mcjars.app"))
             val build = mcJars.builds(server.software, server.version).firstOrNull { it.uuid == server.buildUuid }
-                ?: throw IOException("build ${server.buildName} of ${server.software} ${server.version} not found")
+                ?: throw IOException(context.getString(R.string.error_build_missing, server.buildName, server.software, server.version))
 
             val major = runtimes.majorFor(server.requiredJava)
             runtimes.ensure(major) { done, total ->
@@ -292,7 +321,7 @@ class ServerManager @Inject constructor(
             withContext(Dispatchers.IO) { configure(server, dir) }
             dao.setInstallState(id, InstallState.Ready, null)
         } catch (e: Exception) {
-            dao.setInstallState(id, InstallState.Failed, e.message ?: e.toString())
+            dao.setInstallState(id, InstallState.Failed, describe(e))
         } finally {
             _installs.update { it - id }
         }
@@ -356,7 +385,7 @@ class ServerManager @Inject constructor(
             dao.update(updated)
             updated
         }.getOrElse { e ->
-            process.note("update failed (${e.message ?: e}); starting build ${server.buildName}")
+            process.note(context.getString(R.string.note_update_failed, describe(e), server.buildName))
             server
         }
     }
@@ -369,7 +398,8 @@ class ServerManager @Inject constructor(
         var running = 0
         for (id in active.value) if (id != server.id) running += dao.get(id)?.memoryMb ?: 0
         check(running + server.memoryMb <= budget.coerceAtLeast(768)) {
-            "not enough memory: ${running} MB are used by running servers, ${server.memoryMb} MB more would exceed the ${budget} MB this device can spare"
+            fun mb(v: Int) = dev.xcrafttm.hostlet.ui.common.formatMb(v)
+            context.getString(R.string.error_memory, mb(running), mb(server.memoryMb), mb(budget.coerceAtLeast(768)))
         }
     }
 
@@ -380,7 +410,7 @@ class ServerManager @Inject constructor(
         endSleep(id)
         _errors.update { it - id }
         try {
-            check(server.installState == InstallState.Ready) { "server is not installed" }
+            check(server.installState == InstallState.Ready) { context.getString(R.string.error_not_installed) }
             checkMemory(server)
             // The service keeps the app (and so the server) alive in the background. The server
             // counts as active from now on, or the service would stop itself before it runs.
@@ -408,7 +438,7 @@ class ServerManager @Inject constructor(
             val runtime = runtimes.ensure(runtimes.majorFor(server.requiredJava))
             withContext(Dispatchers.IO) { configure(server, dir) }
             val connected = connect(server, dir)
-            val jar = ServerProcess.pickJar(dir) ?: error("no server jar in the server folder")
+            val jar = ServerProcess.pickJar(dir) ?: error(context.getString(R.string.error_no_jar))
             val jvm = JvmSettings(
                 memoryMb = server.memoryMb,
                 preset = runCatching { JvmFlagPreset.valueOf(server.jvmPreset) }.getOrDefault(JvmFlagPreset.Aikar),
@@ -432,7 +462,7 @@ class ServerManager @Inject constructor(
                 }
             }
         } catch (e: Exception) {
-            _errors.update { it + (id to (e.message ?: e.toString())) }
+            _errors.update { it + (id to describe(e)) }
         } finally {
             preparing -= id
             refreshActive(id)
@@ -521,11 +551,13 @@ class ServerManager @Inject constructor(
 
     private fun progress(id: Long, p: InstallProgress) = _installs.update { it + (id to p) }
 
-    private companion object {
-        const val MAX_RESTARTS = 3
-        const val CRASH_WINDOW_MS = 10 * 60_000L
+    companion object {
+        /** Notification channel for crashes and low storage. */
+        const val PROBLEMS = "problems"
+        private const val MAX_RESTARTS = 3
+        private const val CRASH_WINDOW_MS = 10 * 60_000L
         /** A modpack that still has to be put into a freshly created server. */
-        const val PENDING_PACK = ".hostlet/pack.mrpack"
+        private const val PENDING_PACK = ".hostlet/pack.mrpack"
     }
 }
 
