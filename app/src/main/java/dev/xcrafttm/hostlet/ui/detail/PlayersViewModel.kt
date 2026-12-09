@@ -31,6 +31,12 @@ data class Player(
     val op: Boolean = false,
     val whitelisted: Boolean = false,
     val banned: Boolean = false,
+    val uuid: String? = null,
+    /** When their save file was last written: the last time they were on the server. */
+    val lastSeen: Long? = null,
+    /** Time played, from the game's statistics; null when it has none for them yet. */
+    val playSeconds: Long? = null,
+    val banReason: String? = null,
 )
 
 data class PlayersUi(
@@ -39,6 +45,23 @@ data class PlayersUi(
     val helper: Boolean = false,
     val tps: Double? = null, val mspt: Double? = null,
     val message: String? = null,
+    val maxPlayers: Int? = null,
+    /** False until the lists were read once (the difference between "loading" and "nobody yet"). */
+    val loaded: Boolean = false,
+)
+
+/** A status effect on a player: [level] starts at 1, [seconds] is null for an endless one. */
+data class PlayerEffect(val id: String, val level: Int, val seconds: Int?) {
+    val label: String get() = id.substringAfter(':').replace('_', ' ')
+}
+
+/** What the game counted for one player (its statistics file). */
+data class PlayerNumbers(
+    val playSeconds: Long, val deaths: Long, val mobKills: Long, val playerKills: Long,
+    val distanceMeters: Long, val jumps: Long, val damageDealt: Long, val damageTaken: Long,
+    val blocksMined: Long, val itemsCrafted: Long, val itemsUsed: Long,
+    /** The biggest numbers of each kind, as item or mob id and count. */
+    val mined: List<Pair<String, Long>>, val crafted: List<Pair<String, Long>>, val killed: List<Pair<String, Long>>, val killedBy: List<Pair<String, Long>>,
 )
 
 /** An item stack as the helper reports it. */
@@ -59,6 +82,10 @@ data class PlayerState(
     val firstPlayed: Long? = null, val lastSeen: Long? = null,
     val frozen: Boolean = false, val muted: Boolean = false, val mayFly: Boolean = false, val invulnerable: Boolean = false,
     val effects: Int = 0,
+    val effectList: List<PlayerEffect> = emptyList(),
+    val xpTotal: Int? = null, val score: Int? = null, val selectedSlot: Int? = null,
+    /** Where they died last and where they respawn: position and dimension. */
+    val death: Pair<Triple<Int, Int, Int>, String?>? = null, val spawn: Pair<Triple<Int, Int, Int>, String?>? = null,
     val inventory: List<PlayerItem> = emptyList(), val armor: List<PlayerItem> = emptyList(), val enderChest: List<PlayerItem> = emptyList(),
 )
 
@@ -107,9 +134,24 @@ class PlayersViewModel @Inject constructor(
             val banned = names("banned-players.json")
             val known = names("usercache.json")
             val all = (known + ops + whitelist + banned + online).sortedWith(compareBy({ it !in online }, { it.lowercase() }))
-            val whitelistOn = runCatching { File(dir, "server.properties").readLines().any { it.trim() == "white-list=true" } }.getOrDefault(false) ||
+            val props = runCatching { properties() }.getOrDefault(emptyMap())
+            val whitelistOn = props["white-list"] == "true" ||
                 dev.xcrafttm.hostlet.servers.Pumpkin.read(File(dir, "pumpkin.toml"), "", "white_list") == "true"
-            PlayersUi(all.map { Player(it, it in online, it in ops, it in whitelist, it in banned) }, running, whitelistOn)
+            val ids = userCache()
+            val reasons = banReasons()
+            val world = worldDir()
+            val saves = listOf(File(world, "players/data"), File(world, "playerdata"))
+            PlayersUi(
+                all.map { name ->
+                    val uuid = liveUuids[name] ?: ids[name.lowercase()]
+                    Player(
+                        name, name in online, name in ops, name in whitelist, name in banned, uuid,
+                        lastSeen = uuid?.let { u -> saves.map { File(it, "$u.dat") }.firstOrNull { it.isFile }?.lastModified() },
+                        playSeconds = uuid?.let(::playSeconds), banReason = reasons[name.lowercase()],
+                    )
+                },
+                running, whitelistOn, maxPlayers = props["max-players"]?.toIntOrNull(), loaded = true,
+            )
         }
         // The helper knows the server's tick rate, and its list of who is online is exact.
         val server = if (running && bridge.available(dir)) runCatching { bridge.request(dir, "players").jsonObject }.getOrNull() else null
@@ -131,6 +173,64 @@ class PlayersViewModel @Inject constructor(
     }
 
     private val liveUuids = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Lower-case name to id, from the server's own cache of who joined. */
+    private fun userCache(): Map<String, String> = runCatching {
+        Json.parseToJsonElement(File(dir, "usercache.json").readText()).jsonArray.mapNotNull { e ->
+            val o = e.jsonObject
+            (o["name"]?.jsonPrimitive?.content?.lowercase() ?: return@mapNotNull null) to (o["uuid"]?.jsonPrimitive?.content ?: return@mapNotNull null)
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
+    private fun banReasons(): Map<String, String> = runCatching {
+        Json.parseToJsonElement(File(lists, "banned-players.json").readText()).jsonArray.mapNotNull { e ->
+            val o = e.jsonObject
+            (o["name"]?.jsonPrimitive?.content?.lowercase() ?: return@mapNotNull null) to (o["reason"]?.jsonPrimitive?.content ?: "")
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
+    private fun worldDir() = File(dir, runCatching { properties()["level-name"] }.getOrNull()?.takeIf { it.isNotBlank() } ?: "world")
+
+    /** The player's statistics file: `players/stats` since Minecraft 26, `stats` before. */
+    private fun statsFile(uuid: String): File? = worldDir().let { w -> listOf(File(w, "players/stats/$uuid.json"), File(w, "stats/$uuid.json")).firstOrNull { it.isFile } }
+
+    /** Play time per statistics file, read again only when the file changed (the list refreshes often). */
+    private val playCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Long>>()
+
+    private fun playSeconds(uuid: String): Long? {
+        val file = statsFile(uuid) ?: return null
+        playCache[uuid]?.takeIf { it.first == file.lastModified() }?.let { return it.second }
+        val seconds = runCatching {
+            val custom = Json.parseToJsonElement(file.readText()).jsonObject["stats"]?.jsonObject?.get("minecraft:custom")?.jsonObject
+            fun n(k: String) = custom?.get("minecraft:$k")?.jsonPrimitive?.content?.toLongOrNull() ?: 0
+            // Counted in game ticks, 20 a second ("play_one_minute" in old versions, despite its name).
+            (n("play_time").takeIf { it > 0 } ?: n("play_one_minute")) / 20
+        }.getOrNull() ?: return null
+        playCache[uuid] = file.lastModified() to seconds
+        return seconds
+    }
+
+    /** Everything the game counted for [name]; null when it has no statistics for them yet. */
+    suspend fun numbers(name: String): PlayerNumbers? = withContext(Dispatchers.IO) {
+        val file = uuidOf(name)?.let(::statsFile) ?: return@withContext null
+        runCatching {
+            val all = Json.parseToJsonElement(file.readText()).jsonObject["stats"]?.jsonObject ?: return@withContext null
+            fun group(kind: String): Map<String, Long> = all["minecraft:$kind"]?.jsonObject.orEmpty().mapNotNull { (k, v) -> v.jsonPrimitive.content.toLongOrNull()?.let { k.substringAfter(':') to it } }.toMap()
+            val custom = group("custom")
+            fun c(k: String) = custom[k] ?: 0
+            fun top(m: Map<String, Long>) = m.entries.sortedByDescending { it.value }.take(8).map { it.key to it.value }
+            val mined = group("mined"); val crafted = group("crafted"); val killed = group("killed"); val killedBy = group("killed_by")
+            PlayerNumbers(
+                playSeconds = (c("play_time").takeIf { it > 0 } ?: c("play_one_minute")) / 20,
+                deaths = c("deaths"), mobKills = c("mob_kills"), playerKills = c("player_kills"),
+                // Every way of moving is counted on its own, in centimetres.
+                distanceMeters = custom.filterKeys { it.endsWith("_one_cm") }.values.sum() / 100,
+                jumps = c("jump"), damageDealt = c("damage_dealt") / 10, damageTaken = c("damage_taken") / 10,
+                blocksMined = mined.values.sum(), itemsCrafted = crafted.values.sum(), itemsUsed = group("used").values.sum(),
+                mined = top(mined), crafted = top(crafted), killed = top(killed), killedBy = top(killedBy),
+            )
+        }.getOrNull()
+    }
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun cachedUuid(name: String): String? = runCatching {
@@ -180,6 +280,12 @@ class PlayersViewModel @Inject constructor(
                 frozen = text("frozen") == "true", muted = text("muted") == "true",
                 mayFly = abilities?.get("may_fly")?.jsonPrimitive?.content == "true", invulnerable = abilities?.get("invulnerable")?.jsonPrimitive?.content == "true",
                 effects = o["effects"]?.jsonArray?.size ?: 0,
+                effectList = o["effects"]?.jsonArray.orEmpty().mapNotNull { e ->
+                    val f = runCatching { e.jsonObject }.getOrNull() ?: return@mapNotNull null
+                    val ticks = f["duration"]?.jsonPrimitive?.content?.toIntOrNull()
+                    PlayerEffect(f["id"]?.jsonPrimitive?.content ?: f["type"]?.jsonPrimitive?.content ?: return@mapNotNull null, (f["amplifier"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) + 1, ticks?.takeIf { it >= 0 }?.div(20))
+                },
+                xpTotal = num("xp_total")?.toInt(), score = num("score")?.toInt(), selectedSlot = num("selected_slot")?.toInt(),
                 inventory = items(o["inventory"]),
                 armor = listOf("head", "chest", "legs", "feet", "offhand").mapNotNull { k -> eq?.get(k)?.let { items(kotlinx.serialization.json.JsonArray(listOf(it))).firstOrNull() } },
                 enderChest = items(o["ender_chest"]),
@@ -193,11 +299,35 @@ class PlayersViewModel @Inject constructor(
             PlayerItem((m["Slot"] as? Number)?.toInt(), m["id"] as? String ?: return@mapNotNull null, ((m["count"] ?: m["Count"]) as? Number)?.toInt() ?: 1)
         }
         val all = stacks("Inventory")
+        // Since 1.21.5 what is worn sits in its own compound, no longer in the inventory's high slots.
+        val worn = (nbt["equipment"] as? Map<*, *>)?.let { eq ->
+            listOf("head" to 103, "chest" to 102, "legs" to 101, "feet" to 100, "offhand" to -106).mapNotNull { (key, slot) ->
+                val m = eq[key] as? Map<*, *> ?: return@mapNotNull null
+                PlayerItem(slot, m["id"] as? String ?: return@mapNotNull null, ((m["count"] ?: m["Count"]) as? Number)?.toInt() ?: 1)
+            }
+        }.orEmpty()
+        fun place(pos: Any?, dimension: Any?): Pair<Triple<Int, Int, Int>, String?>? {
+            val p = when (pos) { is IntArray -> pos.toList(); is List<*> -> pos.mapNotNull { (it as? Number)?.toInt() }; else -> null }?.takeIf { it.size == 3 } ?: return null
+            return Triple(p[0], p[1], p[2]) to (dimension as? String)?.substringAfter(':')
+        }
+        val effects = ((nbt["active_effects"] ?: nbt["ActiveEffects"]) as? List<*>).orEmpty().mapNotNull { e ->
+            val m = e as? Map<*, *> ?: return@mapNotNull null
+            val ticks = ((m["duration"] ?: m["Duration"]) as? Number)?.toInt()
+            PlayerEffect((m["id"] ?: m["Id"])?.toString() ?: return@mapNotNull null, (((m["amplifier"] ?: m["Amplifier"]) as? Number)?.toInt() ?: 0) + 1, ticks?.takeIf { it >= 0 }?.div(20))
+        }
+        val respawn = nbt["respawn"] as? Map<*, *>
+        val lastDeath = nbt["LastDeathLocation"] as? Map<*, *>
         PlayerState(
+            effects = effects.size, effectList = effects,
+            xpTotal = (nbt["XpTotal"] as? Number)?.toInt(), score = (nbt["Score"] as? Number)?.toInt(), selectedSlot = (nbt["SelectedItemSlot"] as? Number)?.toInt(),
+            death = place(lastDeath?.get("pos"), lastDeath?.get("dimension")),
+            spawn = place(respawn?.get("pos"), respawn?.get("dimension")) ?: (nbt["SpawnX"] as? Number)?.let { x -> place(listOf(x, nbt["SpawnY"], nbt["SpawnZ"]), nbt["SpawnDimension"]) },
+            mayFly = ((nbt["abilities"] as? Map<*, *>)?.get("mayfly") as? Number)?.toInt() == 1,
+            invulnerable = ((nbt["abilities"] as? Map<*, *>)?.get("invulnerable") as? Number)?.toInt() == 1,
             live = false, uuid = uuid, health = (nbt["Health"] as? Number)?.toDouble(), maxHealth = 20.0, food = (nbt["foodLevel"] as? Number)?.toInt(),
             level = (nbt["XpLevel"] as? Number)?.toInt(), gamemode = (nbt["playerGameType"] as? Number)?.toInt(),
             position = pos?.let { Triple(it[0], it[1], it[2]) }, dimension = (nbt["Dimension"] as? String)?.substringAfter(':'), lastSeen = file.lastModified(),
-            inventory = all.filter { (it.slot ?: 0) in 0..35 }, armor = all.filter { (it.slot ?: 0) !in 0..35 }, enderChest = stacks("EnderItems"),
+            inventory = all.filter { (it.slot ?: 0) in 0..35 }, armor = worn.ifEmpty { all.filter { (it.slot ?: 0) !in 0..35 } }, enderChest = stacks("EnderItems"),
         )
     }
 
@@ -325,6 +455,72 @@ class PlayersViewModel @Inject constructor(
             }
         }
     }
+
+    /** The world's spawn point from level.dat. */
+    private fun worldSpawn(): Triple<Int, Int, Int>? = runCatching {
+        val data = (dev.xcrafttm.hostlet.servers.Nbt.read(File(worldDir(), "level.dat"))?.get("Data") as? Map<*, *>) ?: return null
+        val spawn = (data["spawn"] as? Map<*, *>)?.get("pos") as? IntArray
+        Triple(
+            spawn?.getOrNull(0) ?: (data["SpawnX"] as? Number)?.toInt() ?: return null,
+            spawn?.getOrNull(1) ?: (data["SpawnY"] as? Number)?.toInt() ?: 80,
+            spawn?.getOrNull(2) ?: (data["SpawnZ"] as? Number)?.toInt() ?: return null,
+        )
+    }.getOrNull()
+
+    // --------------------------------------------- things done to players who are on the server
+    // With the helper plugin these are its own, exact actions; without it plain commands do the same.
+
+    fun heal(name: String) = if (_ui.value.helper) action(name, "heal") else viewModelScope.launch { command("effect give $name minecraft:instant_health 1 10 true") }
+    fun feed(name: String) = if (_ui.value.helper) action(name, "feed") else viewModelScope.launch { command("effect give $name minecraft:saturation 1 20 true") }
+    fun strike(name: String) = if (_ui.value.helper) action(name, "strike") else viewModelScope.launch { command("execute at $name run summon minecraft:lightning_bolt ~ ~ ~") }
+
+    fun toSpawn(name: String) = if (_ui.value.helper) action(name, "teleport_to_spawn") else viewModelScope.launch {
+        val spawn = withContext(Dispatchers.IO) { worldSpawn() } ?: return@launch report(Result.failure<Unit>(IllegalStateException("the world's spawn point is unknown")))
+        command("execute in minecraft:overworld run tp $name ${spawn.first} ${spawn.second + 1} ${spawn.third}")
+    }
+
+    /** Chat text as a JSON string, safe to put into a command. */
+    private fun quoted(text: String) = Json.encodeToString(kotlinx.serialization.json.JsonPrimitive.serializer(), kotlinx.serialization.json.JsonPrimitive(text.replace("\n", " ").trim()))
+
+    /** A private line in the player's chat ([name] may be `@a` for everyone). */
+    fun message(name: String, text: String) = command("""tellraw $name ["",{"text":"[Server] ","color":"aqua"},{"text":${quoted(text)}}]""")
+    /** Big text in the middle of the screen. */
+    fun title(name: String, text: String) = command("""title $name title {"text":${quoted(text)}}""")
+    /** A line above the hotbar. */
+    fun actionBar(name: String, text: String) = command("""title $name actionbar {"text":${quoted(text)}}""")
+
+    fun teleport(name: String, x: Int, y: Int, z: Int, dimension: String?) =
+        command((dimension?.let { "execute in minecraft:$it run " } ?: "") + "tp $name $x $y $z")
+    fun teleportTo(name: String, other: String) = command("tp $name $other")
+    fun give(name: String, item: String, count: Int) = command("give $name ${item.trim().lowercase().replace(' ', '_')} ${count.coerceIn(1, 6400)}")
+    fun effect(name: String, id: String, seconds: Int, level: Int) = command("effect give $name minecraft:${id.trim().lowercase().replace(' ', '_').substringAfter(':')} ${seconds.coerceIn(1, 1_000_000)} ${(level - 1).coerceIn(0, 255)}")
+
+    /** While the server is stopped: moves the player in their save file. */
+    fun offlineTeleport(name: String, x: Int, y: Int, z: Int, dimension: String?) = editSave(name) { nbt ->
+        nbt["Pos"] = listOf(x + 0.5, y.toDouble(), z + 0.5)
+        if (dimension != null) nbt["Dimension"] = "minecraft:$dimension"
+        if ("Motion" in nbt) nbt["Motion"] = listOf(0.0, 0.0, 0.0)
+        if ("FallDistance" in nbt) nbt["FallDistance"] = 0f
+    }
+
+    /** Switches the whitelist on or off: a command while the server runs, its settings file otherwise. */
+    fun setWhitelistOn(on: Boolean) = viewModelScope.launch {
+        if (manager.isRunning(id)) {
+            manager.requestSend(id, if (on) "whitelist on" else "whitelist off")
+        } else report(runCatching {
+            withContext(Dispatchers.IO) {
+                val pumpkin = File(dir, "pumpkin.toml")
+                if (pumpkin.isFile) dev.xcrafttm.hostlet.servers.Pumpkin.configure(pumpkin, mapOf("" to mapOf("white_list" to on.toString())))
+                else dev.xcrafttm.hostlet.servers.ServerProperties.update(File(dir, "server.properties"), mapOf("white-list" to on.toString()))
+            }
+        })
+        delay(800); refresh()
+    }
+
+    /** One step for several players at once (kick, op, whitelist, ban, ...). */
+    fun bulk(names: Collection<String>, each: (String) -> Unit) = names.forEach(each)
+
+    fun kick(name: String, reason: String) = command("kick $name ${reason.trim()}".trim())
 
     fun command(command: String) {
         manager.requestSend(id, command)

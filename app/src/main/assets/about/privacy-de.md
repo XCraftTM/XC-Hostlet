@@ -32,6 +32,8 @@ Die App ruft Daten nur ab, wenn eine Funktion sie braucht. Dabei sieht der jewei
 | Bedrock-Unterstützung | GeyserMC |
 | Pumpkin-Plugins | market.pumpkinmc.org |
 | Spielerköpfe in der Spielerliste (übermittelt wird der Spielername) | mc-heads.net |
+| Bilder von Items im Inventar und in der Statistik eines Spielers (übermittelt wird der Item-Name) | raw.githubusercontent.com (GitHub) |
+| Java-Laufzeiten (aus den eigenen Releases des Projekts, sonst von ihrem Herausgeber) | github.com (GitHub) |
 | Anmeldung der Spieler, Spieler-IDs | Mojang / Microsoft (durch den Minecraft-Server selbst) |
 
 Für die Inhalte und die Datenverarbeitung dieser Anbieter gelten deren eigene Datenschutzerklärungen.

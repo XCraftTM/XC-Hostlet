@@ -1,90 +1,222 @@
 package dev.xcrafttm.hostlet.ui.detail
 
+import android.content.ClipData
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
 import dev.xcrafttm.hostlet.R
+import dev.xcrafttm.hostlet.ui.common.formatUptime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
+// ------------------------------------------------------------------------------------ pieces
+
+/** A card with a title: one topic of the page. */
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        content()
+private fun Panel(title: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            content()
+        }
     }
 }
 
 @Composable
-private fun Info(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(110.dp))
-        Text(value, style = MaterialTheme.typography.bodySmall)
+private fun Fact(label: String, value: String, onCopy: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().then(if (onCopy != null) Modifier.clickable(onClick = onCopy) else Modifier).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(128.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (onCopy != null) Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** A filled bar with its reading, like the game's own health and hunger bars. */
 @Composable
-private fun Items(title: String, items: List<PlayerItem>) {
-    if (items.isEmpty()) return
-    Text("$title (${items.size})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        items.forEach {
-            Text(
-                if (it.count > 1) "${it.count}× ${it.label}" else it.label, style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.small).padding(horizontal = 6.dp, vertical = 3.dp),
+private fun Vital(icon: ImageVector, label: String, text: String, fraction: Float, color: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(18.dp), tint = color)
+            Spacer(Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(text, style = MaterialTheme.typography.titleSmall)
+        }
+        LinearProgressIndicator(
+            progress = { fraction.coerceIn(0f, 1f) }, color = color, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)), gapSize = 0.dp, drawStopIndicator = {},
+        )
+    }
+}
+
+private const val TEXTURES = "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.4/assets/minecraft/textures"
+
+/**
+ * The game's own picture of an item or mob. Items have one picture; blocks are tried by their
+ * side, front and top. What has none (or no connection) shows the start of its name instead.
+ */
+@Composable
+internal fun ItemIcon(id: String, modifier: Modifier = Modifier) {
+    val name = id.substringBefore('[').substringBefore('{').substringAfter(':')
+    val candidates = remember(name) {
+        listOf("item/$name", "block/$name", "block/${name}_side", "block/${name}_front", "block/${name}_top", "item/${name}_spawn_egg").map { "$TEXTURES/$it.png" }
+    }
+    var index by remember(name) { mutableIntStateOf(0) }
+    if (index < candidates.size) {
+        AsyncImage(model = candidates[index], contentDescription = name.replace('_', ' '), filterQuality = FilterQuality.None, onError = { index++ }, modifier = modifier)
+    } else {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Text(name.replace('_', ' ').take(6), style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** One slot of an inventory grid, as in the game: the item's picture with its count. */
+@Composable
+private fun Slot(item: PlayerItem?, highlighted: Boolean, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier.aspectRatio(1f).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .then(if (chosen) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else if (highlighted) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier)
+            .then(if (item != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        if (item != null) {
+            ItemIcon(item.id, Modifier.fillMaxSize().padding(4.dp))
+            if (item.count > 1) Text(
+                "${item.count}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.align(Alignment.BottomEnd).background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f), RoundedCornerShape(topStart = 4.dp)).padding(horizontal = 2.dp),
             )
         }
     }
 }
+
+/** A grid of [rows] rows of nine slots starting at slot [first]. */
+@Composable
+private fun SlotGrid(items: List<PlayerItem>, first: Int, rows: Int, selectedSlot: Int?, chosen: PlayerItem?, onChoose: (PlayerItem) -> Unit) {
+    val bySlot = remember(items) { items.associateBy { it.slot } }
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        repeat(rows) { r ->
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(9) { c ->
+                    val slot = first + r * 9 + c
+                    val item = bySlot[slot]
+                    Slot(item, highlighted = slot == selectedSlot, chosen = item != null && item == chosen, modifier = Modifier.weight(1f)) { item?.let(onChoose) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NumberTile(label: String, value: String, modifier: Modifier) {
+    Column(modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large).padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The biggest numbers of one kind (mined, killed, ...) as bars. */
+@Composable
+private fun TopList(title: String, rows: List<Pair<String, Long>>) {
+    if (rows.isEmpty()) return
+    val max = rows.maxOf { it.second }.coerceAtLeast(1)
+    Panel(title) {
+        rows.forEach { (id, count) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ItemIcon(id, Modifier.size(26.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row {
+                        Text(id.replace('_', ' '), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("%,d".format(count), style = MaterialTheme.typography.labelLarge)
+                    }
+                    LinearProgressIndicator(
+                        progress = { count.toFloat() / max }, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), gapSize = 0.dp, drawStopIndicator = {},
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A button of the actions page; when it cannot be used right now it says why instead of just being grey. */
+@Composable
+private fun Act(icon: ImageVector, label: String, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
+    val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    FilledTonalButton(onClick = onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+        Icon(icon, null, Modifier.size(18.dp), tint = if (enabled) color else LocalContentColor.current)
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = if (enabled) color else LocalContentColor.current)
+    }
+}
+
+/** Asks for one line of text. The current value is selected, so typing replaces it. */
+@Composable
+private fun TextDialog(title: String, label: String, initial: String = "", number: Boolean = false, confirm: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onDismiss, title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value, { v -> value = if (number) v.copy(text = v.text.filter(Char::isDigit).take(5)) else v.copy(text = v.text.take(200)) }, singleLine = number, maxLines = 3,
+                label = { Text(label) }, keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+        },
+        confirmButton = { TextButton(enabled = value.text.isNotBlank(), onClick = { onConfirm(value.text.trim()); onDismiss() }) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+private val DIMENSIONS = listOf("overworld" to R.string.player_dimension_overworld, "the_nether" to R.string.player_dimension_nether, "the_end" to R.string.player_dimension_end)
+
+@Composable
+private fun dimensionName(id: String?): String = DIMENSIONS.firstOrNull { it.first == id }?.let { stringResource(it.second) } ?: (id ?: stringResource(R.string.player_dimension_overworld))
+
+private enum class PageTab(val label: Int) {
+    Overview(R.string.player_tab_overview), Inventory(R.string.player_tab_inventory), Stats(R.string.player_tab_stats), Actions(R.string.player_tab_actions),
+}
+
+/** Which input the page is asking for. */
+private enum class Ask { Message, Title, ActionBar, Level, Teleport, TeleportTo, Give, Effect, Kick, Ban, BanIp }
+
+// --------------------------------------------------------------------------------------- page
 
 /**
  * One player's own page: what is known about them and everything that can be done with them.
@@ -97,150 +229,265 @@ private fun Items(title: String, items: List<PlayerItem>) {
 internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onClose: () -> Unit) {
     val name = player.name
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    fun copy(text: String) { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("text", text))) } }
     var state by remember(name) { mutableStateOf<PlayerState?>(null) }
+    var numbers by remember(name) { mutableStateOf<PlayerNumbers?>(null) }
+    var numbersRead by remember(name) { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(name, player.online, ui.helper, tick) { state = vm.state(name) }
+    LaunchedEffect(name, tick) { numbers = vm.numbers(name); numbersRead = true }
     // While the page is open on an online player the numbers follow the game.
     LaunchedEffect(name, player.online, ui.helper) { while (player.online && ui.helper) { delay(3000); tick++ } }
     /** Runs something and looks at the result a moment later. */
     fun act(block: () -> Unit) { block(); scope.launch { delay(700); tick++ } }
-    var text by remember(name) { mutableStateOf("") }
+    var tab by rememberSaveable(name) { mutableStateOf(PageTab.Overview) }
+    var ask by remember { mutableStateOf<Ask?>(null) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
-    var level by remember { mutableStateOf(false) }
+    var chosenItem by remember(name) { mutableStateOf<PlayerItem?>(null) }
 
     val live = player.online && ui.running
     val helper = live && ui.helper
     // The save file can be changed whenever the player is not on the server and has one.
     val offline = !live && state?.health != null
     val s = state
+    val date = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(name) },
+                    title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
-                    actions = { IconButton(onClick = { tick++ }) { Icon(Icons.Rounded.Refresh, stringResource(R.string.player_refresh)) } },
+                    actions = { IconButton(onClick = { tick++; vm.reload() }) { Icon(Icons.Rounded.Refresh, stringResource(R.string.player_refresh)) } },
                 )
             },
         ) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PlayerHead(name, player.online, 60)
+            Column(Modifier.fillMaxSize().padding(pad)) {
+                // ---- who this is, always in view
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PlayerHead(name, player.online, 64)
                     Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(name, style = MaterialTheme.typography.titleLarge)
-                        Text(playerTags(player), style = MaterialTheme.typography.bodySmall, color = if (player.banned) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                        s?.uuid?.let { id ->
-                            Text(id, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.clickable { clipboard.setText(AnnotatedString(id)) })
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Badge(stringResource(if (player.online) R.string.players_online else R.string.players_offline), if (player.online) OnlineColor else MaterialTheme.colorScheme.outline)
+                            PlayerBadges(player)
+                            if (s?.frozen == true) Badge(stringResource(R.string.player_freeze), Color(0xFF06B6D4))
+                            if (s?.muted == true) Badge(stringResource(R.string.player_mute), Color(0xFFF97316))
                         }
+                        Text(
+                            when {
+                                player.online -> listOfNotNull(s?.ping?.let { "$it ms" }, s?.client).joinToString(" · ").ifEmpty { stringResource(R.string.players_online) }
+                                player.lastSeen != null -> stringResource(R.string.player_last) + ": " + ago(player.lastSeen)
+                                else -> stringResource(R.string.players_never)
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            stringResource(when { helper && s?.live == true -> R.string.player_source_live; live -> R.string.player_source_saved; offline -> R.string.player_source_offline; else -> R.string.player_source_none }),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 2,
+                        )
                     }
                 }
+                if (player.banned && !player.banReason.isNullOrBlank()) Text(stringResource(R.string.player_ban_reason, player.banReason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
                 ui.message?.let { m ->
-                    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.medium).clickable { vm.clearMessage() }.padding(10.dp)) {
-                        Text(m, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
-                    }
+                    Text(
+                        m, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.errorContainer).clickable { vm.clearMessage() }.padding(10.dp),
+                    )
                 }
-                Text(
-                    stringResource(when { helper && s?.live == true -> R.string.player_source_live; live -> R.string.player_source_saved; offline -> R.string.player_source_offline; else -> R.string.player_source_none }),
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
-                )
+                PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+                    PageTab.entries.forEach { t -> androidx.compose.material3.Tab(selected = tab == t, onClick = { tab = t }, text = { Text(stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis) }) }
+                }
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (tab) {
+                        // ------------------------------------------------------------ overview
+                        PageTab.Overview -> {
+                            if (s?.health != null) Panel(null) {
+                                val max = (s.maxHealth ?: 20.0).coerceAtLeast(1.0)
+                                Vital(Icons.Rounded.Favorite, stringResource(R.string.players_health), "%.0f / %.0f".format(s.health, max), (s.health / max).toFloat(), Color(0xFFE5484D))
+                                s.food?.let { Vital(Icons.Rounded.Restaurant, stringResource(R.string.players_food), "$it / 20", it / 20f, Color(0xFFC77D2E)) }
+                                s.level?.let { lv -> Vital(Icons.Rounded.AutoAwesome, stringResource(R.string.player_xp), stringResource(R.string.players_level) + " $lv", (lv / 30f), Color(0xFF7BC043)) }
+                            } else if (s != null) Text(stringResource(R.string.player_source_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                if (s?.health != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        @Composable
-                        fun tile(label: String, value: String) = Column(
-                            Modifier.weight(1f).background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.medium).padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(value, style = MaterialTheme.typography.titleSmall)
+                            if (live || offline) Panel(stringResource(R.string.players_mode)) {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(
+                                        Triple("survival", R.string.gamemode_survival, Icons.Rounded.Shield), Triple("creative", R.string.gamemode_creative, Icons.Rounded.Brush),
+                                        Triple("adventure", R.string.gamemode_adventure, Icons.Rounded.Explore), Triple("spectator", R.string.gamemode_spectator, Icons.Rounded.Visibility),
+                                    ).forEachIndexed { i, (mode, label, icon) ->
+                                        FilterChip(
+                                            selected = s?.gamemode == i, onClick = { act { if (live) vm.command("gamemode $mode $name") else vm.offlineGamemode(name, i) } },
+                                            label = { Text(stringResource(label)) }, leadingIcon = { Icon(icon, null, Modifier.size(18.dp)) },
+                                        )
+                                    }
+                                }
+                            }
+
+                            Panel(stringResource(R.string.player_facts)) {
+                                Column {
+                                    s?.position?.let { (x, y, z) -> Fact(stringResource(R.string.player_position), "$x, $y, $z · ${dimensionName(s.dimension)}") { copy("$x $y $z") } }
+                                    s?.death?.let { (p, d) -> Fact(stringResource(R.string.player_death), "${p.first}, ${p.second}, ${p.third} · ${dimensionName(d)}") { copy("${p.first} ${p.second} ${p.third}") } }
+                                    s?.spawn?.let { (p, d) -> Fact(stringResource(R.string.player_respawn), "${p.first}, ${p.second}, ${p.third} · ${dimensionName(d)}") { copy("${p.first} ${p.second} ${p.third}") } }
+                                    player.playSeconds?.takeIf { it > 0 }?.let { Fact(stringResource(R.string.player_playtime), formatUptime(it * 1000, seconds = false)) }
+                                    s?.firstPlayed?.let { Fact(stringResource(R.string.player_first), date.format(Date(it))) }
+                                    if (!player.online) player.lastSeen?.let { Fact(stringResource(R.string.player_last), date.format(Date(it))) }
+                                    s?.xpTotal?.let { Fact(stringResource(R.string.player_xp), "%,d".format(it)) }
+                                    s?.score?.takeIf { it > 0 }?.let { Fact(stringResource(R.string.player_score), "%,d".format(it)) }
+                                    s?.client?.let { Fact(stringResource(R.string.player_client), it) }
+                                    s?.locale?.let { Fact(stringResource(R.string.player_locale), it) }
+                                    s?.ip?.let { ip -> Fact(stringResource(R.string.player_ip), ip) { copy(ip) } }
+                                    (s?.uuid ?: player.uuid)?.let { id -> Fact("UUID", id) { copy(id) } }
+                                }
+                            }
+
+                            if (s != null && (live || offline)) Panel(stringResource(R.string.player_effects_title)) {
+                                if (s.effectList.isEmpty()) Text(stringResource(if (s.effects > 0) R.string.player_effects else R.string.player_effects_none) + if (s.effects > 0) ": ${s.effects}" else "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                s.effectList.forEach { e ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(e.label + if (e.level > 1) " ${e.level}" else "", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                        Text(e.seconds?.let { "%d:%02d".format(it / 60, it % 60) } ?: stringResource(R.string.player_effect_endless), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                if (live) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Act(Icons.Rounded.Add, stringResource(R.string.player_effect_add)) { ask = Ask.Effect }
+                                    if (s.effects > 0) Act(Icons.Rounded.CleaningServices, stringResource(R.string.player_clear_effects)) { act { vm.command("effect clear $name") } }
+                                }
+                            }
+
+                            if (helper && s != null) Panel(stringResource(R.string.player_abilities)) {
+                                @Composable
+                                fun toggle(label: String, on: Boolean, set: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clickable { set(!on) }, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                    Switch(checked = on, onCheckedChange = set)
+                                }
+                                toggle(stringResource(R.string.player_fly), s.mayFly) { v -> act { vm.patch(name, "may_fly" to v) } }
+                                toggle(stringResource(R.string.player_invulnerable), s.invulnerable) { v -> act { vm.patch(name, "invulnerable" to v) } }
+                                toggle(stringResource(R.string.player_freeze), s.frozen) { v -> act { vm.action(name, "freeze", "enabled" to v) } }
+                                toggle(stringResource(R.string.player_mute), s.muted) { v -> act { vm.action(name, "mute", "enabled" to v) } }
+                            }
                         }
-                        tile(stringResource(R.string.players_health), "%.0f / %.0f".format(s.health, s.maxHealth ?: 20.0))
-                        s.food?.let { tile(stringResource(R.string.players_food), "$it / 20") }
-                        s.level?.let { tile(stringResource(R.string.players_level), "$it") }
-                        s.ping?.let { tile(stringResource(R.string.player_ping), "$it ms") }
-                    }
-                }
 
-                if (s != null) Section(stringResource(R.string.player_about)) {
-                    Column {
-                        s.position?.let { (x, y, z) -> Info(stringResource(R.string.player_position), "$x, $y, $z · ${s.dimension ?: "overworld"}") }
-                        s.client?.let { Info(stringResource(R.string.player_client), it) }
-                        s.ip?.let { Info(stringResource(R.string.player_ip), it) }
-                        s.locale?.let { Info(stringResource(R.string.player_locale), it) }
-                        val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-                        s.firstPlayed?.let { Info(stringResource(R.string.player_first), date.format(Date(it))) }
-                        if (!s.live) s.lastSeen?.let { Info(stringResource(R.string.player_last), date.format(Date(it))) }
-                        if (s.effects > 0) Info(stringResource(R.string.player_effects), "${s.effects}")
-                    }
-                }
+                        // ----------------------------------------------------------- inventory
+                        PageTab.Inventory -> {
+                            if (s == null || (s.health == null && s.inventory.isEmpty())) {
+                                Text(stringResource(R.string.player_source_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                Panel(stringResource(R.string.player_armor)) {
+                                    // Head, chest, legs, feet, then what the other hand holds.
+                                    val worn = listOf(103, 102, 101, 100, -106).map { slot -> s.armor.firstOrNull { it.slot == slot } }
+                                    val loose = s.armor.filter { it.slot == null || it.slot !in listOf(103, 102, 101, 100, -106) }
+                                    // Nine wide like the grids below, so the slots have the same size.
+                                    val row: List<PlayerItem?> = (worn + loose).take(9)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        repeat(9) { i ->
+                                            val item = row.getOrNull(i)
+                                            if (i < 5 || item != null) Slot(item, highlighted = false, chosen = item != null && item == chosenItem, modifier = Modifier.weight(1f)) { chosenItem = item }
+                                            else Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                                Panel(stringResource(R.string.player_items)) {
+                                    SlotGrid(s.inventory, first = 9, rows = 3, selectedSlot = null, chosen = chosenItem) { chosenItem = it }
+                                    Text(stringResource(R.string.player_hotbar), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    SlotGrid(s.inventory, first = 0, rows = 1, selectedSlot = s.selectedSlot, chosen = chosenItem) { chosenItem = it }
+                                }
+                                if (s.enderChest.isNotEmpty()) Panel(stringResource(R.string.player_ender)) {
+                                    SlotGrid(s.enderChest, first = 0, rows = 3, selectedSlot = null, chosen = chosenItem) { chosenItem = it }
+                                }
+                                Text(
+                                    chosenItem?.let { (if (it.count > 1) "${it.count} × " else "") + it.label + "  ·  " + it.id.substringBefore('[').substringBefore('{') } ?: stringResource(if (s.inventory.isEmpty() && s.armor.isEmpty() && s.enderChest.isEmpty()) R.string.player_inventory_empty else R.string.player_slot_empty),
+                                    style = MaterialTheme.typography.bodyMedium, color = if (chosenItem != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (live || offline) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val q = stringResource(R.string.player_clear_inventory_confirm, name)
+                                    if (live) Act(Icons.Rounded.Add, stringResource(R.string.player_give)) { ask = Ask.Give }
+                                    if (s.inventory.isNotEmpty() || s.armor.isNotEmpty()) Act(Icons.Rounded.Delete, stringResource(R.string.player_clear_inventory), danger = true) { confirm = q to { chosenItem = null; act { if (live) vm.command("clear $name") else vm.offlineClear(name, false) } } }
+                                    if (s.enderChest.isNotEmpty() && (helper || offline)) Act(Icons.Rounded.Delete, stringResource(R.string.player_clear_ender), danger = true) { confirm = q to { chosenItem = null; act { if (helper) vm.clearInventory(name, "ender_chest") else vm.offlineClear(name, true) } } }
+                                }
+                            }
+                        }
 
-                // ---- game mode: a command while they play, their save file while the server is stopped
-                if (live || offline) Section(stringResource(R.string.players_mode)) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("survival" to R.string.gamemode_survival, "creative" to R.string.gamemode_creative, "adventure" to R.string.gamemode_adventure, "spectator" to R.string.gamemode_spectator).forEachIndexed { i, (mode, label) ->
-                            FilterChip(selected = s?.gamemode == i, onClick = { act { if (live) vm.command("gamemode $mode $name") else vm.offlineGamemode(name, i) } }, label = { Text(stringResource(label)) })
+                        // ---------------------------------------------------------- statistics
+                        PageTab.Stats -> {
+                            val n = numbers
+                            if (n == null) {
+                                if (numbersRead) Text(stringResource(R.string.player_stats_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                            } else {
+                                fun km(m: Long) = if (m >= 1000) "%.1f km".format(m / 1000f) else "$m m"
+                                val tiles = listOf(
+                                    R.string.player_playtime to formatUptime(n.playSeconds * 1000, seconds = false), R.string.player_stat_distance to km(n.distanceMeters),
+                                    R.string.player_stat_deaths to "%,d".format(n.deaths), R.string.player_stat_mob_kills to "%,d".format(n.mobKills),
+                                    R.string.player_stat_player_kills to "%,d".format(n.playerKills), R.string.player_stat_jumps to "%,d".format(n.jumps),
+                                    R.string.player_stat_mined to "%,d".format(n.blocksMined), R.string.player_stat_crafted to "%,d".format(n.itemsCrafted),
+                                    R.string.player_stat_damage_dealt to "%,d ♥".format(n.damageDealt / 2), R.string.player_stat_damage_taken to "%,d ♥".format(n.damageTaken / 2),
+                                )
+                                tiles.chunked(2).forEach { pair ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        pair.forEach { (label, value) -> NumberTile(stringResource(label), value, Modifier.weight(1f)) }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                                TopList(stringResource(R.string.player_top_mined), n.mined)
+                                TopList(stringResource(R.string.player_top_crafted), n.crafted)
+                                TopList(stringResource(R.string.player_top_killed), n.killed)
+                                TopList(stringResource(R.string.player_top_killed_by), n.killedBy)
+                            }
+                        }
+
+                        // ------------------------------------------------------------- actions
+                        PageTab.Actions -> {
+                            Panel(stringResource(R.string.player_group_talk)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Act(Icons.Rounded.Chat, stringResource(R.string.players_message), enabled = live) { ask = Ask.Message }
+                                    Act(Icons.Rounded.Title, stringResource(R.string.player_title), enabled = live) { ask = Ask.Title }
+                                    Act(Icons.Rounded.Notes, stringResource(R.string.player_action_bar), enabled = live) { ask = Ask.ActionBar }
+                                }
+                                if (!live) Text(stringResource(R.string.player_needs_online), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Panel(stringResource(R.string.player_group_care)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Act(Icons.Rounded.Favorite, stringResource(R.string.player_heal), enabled = live || offline) { act { if (live) { vm.heal(name) } else vm.offlineHeal(name) } }
+                                    Act(Icons.Rounded.Restaurant, stringResource(R.string.player_feed), enabled = live || offline) { act { if (live) { vm.feed(name) } else vm.offlineHeal(name) } }
+                                    Act(Icons.Rounded.AutoAwesome, stringResource(R.string.player_set_level), enabled = live || offline) { ask = Ask.Level }
+                                    Act(Icons.Rounded.CleaningServices, stringResource(R.string.player_clear_effects), enabled = live) { act { vm.command("effect clear $name") } }
+                                }
+                                if (!live && !offline) Text(stringResource(R.string.player_needs_file), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Panel(stringResource(R.string.player_group_move)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Act(Icons.Rounded.Home, stringResource(R.string.player_to_spawn), enabled = live || offline) { act { if (live) { vm.toSpawn(name) } else vm.offlineToSpawn(name) } }
+                                    Act(Icons.Rounded.Place, stringResource(R.string.player_teleport_coords), enabled = live || offline) { ask = Ask.Teleport }
+                                    Act(Icons.Rounded.Person, stringResource(R.string.player_teleport_to), enabled = live && ui.players.count { it.online } > 1) { ask = Ask.TeleportTo }
+                                }
+                            }
+                            Panel(stringResource(R.string.player_group_access)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Act(Icons.Rounded.Star, stringResource(if (player.op) R.string.players_deop else R.string.players_make_op)) { act { vm.setOp(name, !player.op) } }
+                                    Act(Icons.Rounded.PlaylistAddCheck, stringResource(if (player.whitelisted) R.string.players_unwhitelist else R.string.players_whitelist)) { act { vm.setWhitelisted(name, !player.whitelisted) } }
+                                }
+                            }
+                            Panel(stringResource(R.string.player_group_punish)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Act(Icons.Rounded.Logout, stringResource(R.string.players_kick), enabled = live) { ask = Ask.Kick }
+                                    if (player.banned) Act(Icons.Rounded.LockOpen, stringResource(R.string.players_pardon)) { act { vm.setBanned(name, false, "") } }
+                                    else Act(Icons.Rounded.Block, stringResource(R.string.players_ban), danger = true) { ask = Ask.Ban }
+                                    Act(Icons.Rounded.Public, stringResource(R.string.player_ban_ip), enabled = live, danger = true) { ask = Ask.BanIp }
+                                    Act(Icons.Rounded.Bolt, stringResource(R.string.player_strike), enabled = live) { act { vm.strike(name) } }
+                                    val kill = stringResource(R.string.player_kill_confirm, name)
+                                    Act(Icons.Rounded.Dangerous, stringResource(R.string.player_kill), enabled = live, danger = true) { confirm = kill to { act { vm.command("kill $name") } } }
+                                }
+                            }
+                            if (offline) Panel(stringResource(R.string.player_danger)) {
+                                val q = stringResource(R.string.player_reset_confirm, name)
+                                Act(Icons.Rounded.RestartAlt, stringResource(R.string.player_reset), danger = true) { confirm = q to { act { vm.offlineReset(name) } } }
+                                Text(stringResource(R.string.player_reset_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
-                }
-
-                if (live || offline) Section(stringResource(R.string.player_actions)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (helper) {
-                            FilledTonalButton(onClick = { act { vm.action(name, "heal") } }) { Text(stringResource(R.string.player_heal)) }
-                            FilledTonalButton(onClick = { act { vm.action(name, "feed") } }) { Text(stringResource(R.string.player_feed)) }
-                        } else if (offline) FilledTonalButton(onClick = { act { vm.offlineHeal(name) } }) { Text(stringResource(R.string.player_heal)) }
-                        if (helper || offline) FilledTonalButton(onClick = { act { if (helper) vm.action(name, "teleport_to_spawn") else vm.offlineToSpawn(name) } }) { Text(stringResource(R.string.player_to_spawn)) }
-                        FilledTonalButton(onClick = { level = true }) { Text(stringResource(R.string.player_set_level)) }
-                        if (live) OutlinedButton(onClick = { act { vm.command("effect clear $name") } }) { Text(stringResource(R.string.player_clear_effects)) }
-                        if (helper) OutlinedButton(onClick = { act { vm.action(name, "strike") } }) { Text(stringResource(R.string.player_strike)) }
-                        val kill = stringResource(R.string.player_kill_confirm, name)
-                        if (live) OutlinedButton(onClick = { confirm = kill to { act { vm.command("kill $name") } } }) { Text(stringResource(R.string.player_kill), color = MaterialTheme.colorScheme.error) }
-                    }
-                    if (helper && s != null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = s.frozen, onClick = { act { vm.action(name, "freeze", "enabled" to !s.frozen) } }, label = { Text(stringResource(R.string.player_freeze)) })
-                        FilterChip(selected = s.muted, onClick = { act { vm.action(name, "mute", "enabled" to !s.muted) } }, label = { Text(stringResource(R.string.player_mute)) })
-                        FilterChip(selected = s.mayFly, onClick = { act { vm.patch(name, "may_fly" to !s.mayFly) } }, label = { Text(stringResource(R.string.player_fly)) })
-                        FilterChip(selected = s.invulnerable, onClick = { act { vm.patch(name, "invulnerable" to !s.invulnerable) } }, label = { Text(stringResource(R.string.player_invulnerable)) })
-                    }
-                }
-
-                if (s != null && (s.inventory.isNotEmpty() || s.armor.isNotEmpty() || s.enderChest.isNotEmpty() || live || offline)) Section(stringResource(R.string.player_inventory)) {
-                    if (s.inventory.isEmpty() && s.armor.isEmpty() && s.enderChest.isEmpty()) Text(stringResource(R.string.player_inventory_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Items(stringResource(R.string.player_armor), s.armor)
-                    Items(stringResource(R.string.player_items), s.inventory)
-                    Items(stringResource(R.string.player_ender), s.enderChest)
-                    if (live || offline) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val q = stringResource(R.string.player_clear_inventory_confirm, name)
-                        if (s.inventory.isNotEmpty() || s.armor.isNotEmpty()) OutlinedButton(onClick = { confirm = q to { act { if (live) vm.command("clear $name") else vm.offlineClear(name, false) } } }) { Text(stringResource(R.string.player_clear_inventory)) }
-                        if (s.enderChest.isNotEmpty() && (helper || offline)) OutlinedButton(onClick = { confirm = q to { act { if (helper) vm.clearInventory(name, "ender_chest") else vm.offlineClear(name, true) } } }) { Text(stringResource(R.string.player_clear_ender)) }
-                    }
-                }
-
-                Section(stringResource(R.string.player_moderation)) {
-                    // One field serves the private message and the reason of a kick or ban.
-                    OutlinedTextField(value = text, onValueChange = { text = it.take(120) }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text(stringResource(if (live) R.string.players_text_hint else R.string.player_reason_hint)) })
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (live) {
-                            FilledTonalButton(enabled = text.isNotBlank(), onClick = { vm.command("tell $name ${text.trim()}"); text = "" }) { Text(stringResource(R.string.players_message)) }
-                            OutlinedButton(onClick = { vm.command("kick $name ${text.trim()}".trim()); onClose() }) { Text(stringResource(R.string.players_kick)) }
-                        }
-                        OutlinedButton(onClick = { act { vm.setOp(name, !player.op) } }) { Text(stringResource(if (player.op) R.string.players_deop else R.string.players_make_op)) }
-                        OutlinedButton(onClick = { act { vm.setWhitelisted(name, !player.whitelisted) } }) { Text(stringResource(if (player.whitelisted) R.string.players_unwhitelist else R.string.players_whitelist)) }
-                        val ban = stringResource(R.string.player_ban_confirm, name)
-                        OutlinedButton(onClick = { if (player.banned) act { vm.setBanned(name, false, "") } else confirm = ban to { act { vm.setBanned(name, true, text.trim()) } } }) {
-                            Text(stringResource(if (player.banned) R.string.players_pardon else R.string.players_ban), color = MaterialTheme.colorScheme.error)
-                        }
-                        if (live) OutlinedButton(onClick = { confirm = ban to { act { vm.command("ban-ip $name ${text.trim()}".trim()) } } }) { Text(stringResource(R.string.player_ban_ip), color = MaterialTheme.colorScheme.error) }
-                    }
-                }
-
-                if (offline) Section(stringResource(R.string.player_danger)) {
-                    val q = stringResource(R.string.player_reset_confirm, name)
-                    OutlinedButton(onClick = { confirm = q to { act { vm.offlineReset(name) } } }) { Text(stringResource(R.string.player_reset), color = MaterialTheme.colorScheme.error) }
-                    Text(stringResource(R.string.player_reset_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -252,20 +499,93 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                 dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel)) } },
             )
         }
-        if (level) {
-            var value by remember { mutableStateOf(s?.level?.toString() ?: "") }
-            AlertDialog(
-                onDismissRequest = { level = false }, title = { Text(stringResource(R.string.player_set_level)) },
-                text = { OutlinedTextField(value, { v -> value = v.filter(Char::isDigit).take(5) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)) },
-                confirmButton = {
-                    TextButton(enabled = value.isNotEmpty(), onClick = {
-                        val n = value.toInt()
-                        act { if (live) vm.command("xp set $name $n levels") else vm.offlineLevel(name, n) }
-                        level = false
-                    }) { Text(stringResource(R.string.save)) }
+
+        val send = stringResource(R.string.players_send)
+        val save = stringResource(R.string.save)
+        when (ask) {
+            Ask.Message -> TextDialog(stringResource(R.string.player_message_title, name), stringResource(R.string.players_broadcast_hint), confirm = send, onDismiss = { ask = null }) { vm.message(name, it) }
+            Ask.Title -> TextDialog(stringResource(R.string.player_title), stringResource(R.string.players_broadcast_hint), confirm = send, onDismiss = { ask = null }) { vm.title(name, it) }
+            Ask.ActionBar -> TextDialog(stringResource(R.string.player_action_bar), stringResource(R.string.players_broadcast_hint), confirm = send, onDismiss = { ask = null }) { vm.actionBar(name, it) }
+            Ask.Level -> TextDialog(stringResource(R.string.player_set_level), stringResource(R.string.players_level), initial = s?.level?.toString().orEmpty(), number = true, confirm = save, onDismiss = { ask = null }) { v ->
+                v.toIntOrNull()?.let { n -> act { if (live) vm.command("xp set $name $n levels") else vm.offlineLevel(name, n) } }
+            }
+            Ask.Kick -> ReasonDialog(stringResource(R.string.players_kick_title, name), null, stringResource(R.string.players_kick), { ask = null }) { vm.kick(name, it); onClose() }
+            Ask.Ban -> ReasonDialog(stringResource(R.string.players_ban_title, name), stringResource(R.string.players_ban_help), stringResource(R.string.players_ban), { ask = null }) { r -> act { vm.setBanned(name, true, r) } }
+            Ask.BanIp -> ReasonDialog(stringResource(R.string.player_ban_ip), stringResource(R.string.players_ban_help), stringResource(R.string.players_ban), { ask = null }) { r -> act { vm.command("ban-ip $name $r".trim()) } }
+            Ask.TeleportTo -> AlertDialog(
+                onDismissRequest = { ask = null }, title = { Text(stringResource(R.string.player_teleport_to)) },
+                text = {
+                    Column {
+                        ui.players.filter { it.online && it.name != name }.forEach { other ->
+                            Row(Modifier.fillMaxWidth().clickable { act { vm.teleportTo(name, other.name) }; ask = null }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                PlayerHead(other.name, true, 32)
+                                Spacer(Modifier.width(12.dp))
+                                Text(other.name, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                    }
                 },
-                dismissButton = { TextButton(onClick = { level = false }) { Text(stringResource(R.string.cancel)) } },
+                confirmButton = {}, dismissButton = { TextButton(onClick = { ask = null }) { Text(stringResource(R.string.cancel)) } },
             )
+            Ask.Teleport -> {
+                var x by remember { mutableStateOf(s?.position?.first?.toString().orEmpty()) }
+                var y by remember { mutableStateOf(s?.position?.second?.toString().orEmpty()) }
+                var z by remember { mutableStateOf(s?.position?.third?.toString().orEmpty()) }
+                var dimension by remember { mutableStateOf(DIMENSIONS.firstOrNull { it.first == s?.dimension }?.first ?: "overworld") }
+                fun clean(v: String) = v.filterIndexed { i, c -> c.isDigit() || (c == '-' && i == 0) }.take(9)
+                val ok = listOf(x, y, z).all { it.toIntOrNull() != null }
+                AlertDialog(
+                    onDismissRequest = { ask = null }, title = { Text(stringResource(R.string.player_teleport_coords)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val keys = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                OutlinedTextField(x, { x = clean(it) }, label = { Text("X") }, singleLine = true, keyboardOptions = keys, modifier = Modifier.weight(1f))
+                                OutlinedTextField(y, { y = clean(it) }, label = { Text("Y") }, singleLine = true, keyboardOptions = keys, modifier = Modifier.weight(1f))
+                                OutlinedTextField(z, { z = clean(it) }, label = { Text("Z") }, singleLine = true, keyboardOptions = keys, modifier = Modifier.weight(1f))
+                            }
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                DIMENSIONS.forEach { (id, label) -> FilterChip(selected = dimension == id, onClick = { dimension = id }, label = { Text(stringResource(label)) }) }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = ok, onClick = {
+                            act { if (live) vm.teleport(name, x.toInt(), y.toInt(), z.toInt(), dimension) else vm.offlineTeleport(name, x.toInt(), y.toInt(), z.toInt(), dimension) }
+                            ask = null
+                        }) { Text(stringResource(R.string.player_teleport)) }
+                    },
+                    dismissButton = { TextButton(onClick = { ask = null }) { Text(stringResource(R.string.cancel)) } },
+                )
+            }
+            Ask.Give, Ask.Effect -> {
+                val give = ask == Ask.Give
+                var id by remember(give) { mutableStateOf("") }
+                var first by remember(give) { mutableStateOf(if (give) "1" else "60") }
+                var level by remember(give) { mutableStateOf("1") }
+                val ok = Regex("^[a-z0-9_:. ]{2,60}$").matches(id.trim().lowercase()) && first.toIntOrNull() != null && level.toIntOrNull() != null
+                AlertDialog(
+                    onDismissRequest = { ask = null }, title = { Text(stringResource(if (give) R.string.player_give else R.string.player_effect_add)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(id, { id = it.take(60) }, label = { Text(stringResource(if (give) R.string.player_give_id else R.string.player_effect_id)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val keys = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                OutlinedTextField(first, { first = it.filter(Char::isDigit).take(6) }, label = { Text(stringResource(if (give) R.string.player_give_count else R.string.player_effect_seconds)) }, singleLine = true, keyboardOptions = keys, modifier = Modifier.weight(1f))
+                                if (!give) OutlinedTextField(level, { level = it.filter(Char::isDigit).take(3) }, label = { Text(stringResource(R.string.player_effect_level)) }, singleLine = true, keyboardOptions = keys, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = ok, onClick = {
+                            act { if (give) vm.give(name, id, first.toInt()) else vm.effect(name, id, first.toInt(), level.toInt().coerceAtLeast(1)) }
+                            ask = null
+                        }) { Text(stringResource(if (give) R.string.player_give else R.string.player_effect_add)) }
+                    },
+                    dismissButton = { TextButton(onClick = { ask = null }) { Text(stringResource(R.string.cancel)) } },
+                )
+            }
+            null -> Unit
         }
     }
 }

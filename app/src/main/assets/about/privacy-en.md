@@ -32,6 +32,8 @@ The app only fetches data when a feature needs it. As with any internet access, 
 | Bedrock support | GeyserMC |
 | Pumpkin plugins | market.pumpkinmc.org |
 | Player heads in the player list (the player name is sent) | mc-heads.net |
+| Pictures of items in a player's inventory and statistics (the item name is sent) | raw.githubusercontent.com (GitHub) |
+| Java runtimes (from the project's own releases, else from their publisher) | github.com (GitHub) |
 | Player sign-in and player ids | Mojang / Microsoft (by the Minecraft server itself) |
 
 These providers' own privacy policies apply to what they do with it.

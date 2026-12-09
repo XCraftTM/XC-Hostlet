@@ -27,8 +27,8 @@ the phone is a comfortable start for a small Paper server.
 - **Reachable from anywhere:** every server can get an address of its own through the XC Hostlet
   gateway; in the same Wi-Fi it works without.
 - **Content:** plugins, mods and modpacks from Modrinth, with updates.
-- **Players:** who is online, whitelist, operators and bans, inventories, statistics, and what
-  each player did.
+- **Players:** who is online, whitelist, operators and bans; each player's health, inventory,
+  position and statistics; kick, teleport, give items and more, also for several at once.
 - **Worlds and backups:** several worlds per server, import and export, scheduled backups, a
   live world map (BlueMap).
 - **On its own:** restart after a crash, sleep while nobody plays and wake on the first join,

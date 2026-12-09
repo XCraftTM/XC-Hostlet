@@ -79,6 +79,7 @@ private val SERVICES = listOf(
     Credit("Modrinth", R.string.credit_modrinth, "", "https://modrinth.com"),
     Credit("Pumpkin Market", R.string.credit_market, "", "https://market.pumpkinmc.org"),
     Credit("MC Heads", R.string.credit_heads, "", "https://mc-heads.net"),
+    Credit("minecraft-assets", R.string.credit_item_pictures, "", "https://github.com/InventivetalentDev/minecraft-assets"),
 )
 
 @Composable
