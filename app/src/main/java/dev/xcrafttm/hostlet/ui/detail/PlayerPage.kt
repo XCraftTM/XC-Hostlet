@@ -211,8 +211,9 @@ private val DIMENSIONS = listOf("overworld" to R.string.player_dimension_overwor
 @Composable
 private fun dimensionName(id: String?): String = DIMENSIONS.firstOrNull { it.first == id }?.let { stringResource(it.second) } ?: (id ?: stringResource(R.string.player_dimension_overworld))
 
-private enum class PageTab(val label: Int) {
-    Overview(R.string.player_tab_overview), Inventory(R.string.player_tab_inventory), Stats(R.string.player_tab_stats), Actions(R.string.player_tab_actions),
+private enum class PageTab(val label: Int, val icon: ImageVector) {
+    Overview(R.string.player_tab_overview, Icons.Rounded.Person), Inventory(R.string.player_tab_inventory, Icons.Rounded.Backpack),
+    Stats(R.string.player_tab_stats, Icons.Rounded.BarChart), Actions(R.string.player_tab_actions, Icons.Rounded.Bolt),
 }
 
 /** Which input the page is asking for. */
@@ -299,7 +300,14 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                     )
                 }
                 PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-                    PageTab.entries.forEach { t -> androidx.compose.material3.Tab(selected = tab == t, onClick = { tab = t }, text = { Text(stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis) }) }
+                    // An icon with a small word under it: four words side by side do not fit a phone at a readable size.
+                    PageTab.entries.forEach { t ->
+                        androidx.compose.material3.Tab(
+                            selected = tab == t, onClick = { tab = t },
+                            icon = { Icon(t.icon, null) },
+                            text = { Text(stringResource(t.label), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible) },
+                        )
+                    }
                 }
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (tab) {
