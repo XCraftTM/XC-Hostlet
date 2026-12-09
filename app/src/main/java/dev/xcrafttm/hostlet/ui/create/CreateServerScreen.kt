@@ -245,11 +245,10 @@ private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit
             item(key = "c-$category") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(categoryLabel(category), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-                    // One container per group, a row per software.
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large) {
-                        Column {
-                            types.entries.forEachIndexed { i, (id, type) ->
-                                if (i > 0) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    // One connected block per group, a segment per software.
+                    Column(verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap)) {
+                        types.entries.forEachIndexed { i, (id, type) ->
+                            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = dev.xcrafttm.hostlet.ui.common.Expressive.segment(i, types.size)) {
                                 SoftwareRow(id, type, recommended = id == "PAPER") { pick(id) }
                             }
                         }
