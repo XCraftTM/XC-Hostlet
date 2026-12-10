@@ -121,11 +121,11 @@ class LogicTest {
         val blocks = dev.xcrafttm.hostlet.ui.common.MarkdownParser.parse(md)
         assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Heading(1, "Title"), blocks[0])
         assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Paragraph("Some **bold** text with a second line."), blocks[1])
-        assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Image("https://x/y.png"), blocks[2])
+        assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Image("https://x/y.png", maxWidthDp = 300), blocks[2])
         assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Item(0, "•", "one"), blocks[3])
         assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Table(listOf("A", "B"), listOf(listOf("1", "2"))), blocks[5])
         assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Code("code"), blocks[6])
-        assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Image("https://b/i.png"), blocks[7])
+        assertEquals(dev.xcrafttm.hostlet.ui.common.MdBlock.Image("https://b/i.png", linkUrl = "https://link"), blocks[7])
     }
 
     @Test
@@ -196,5 +196,25 @@ class LogicTest {
         assertTrue(script.contains("pip install -r requirements.txt && touch .hostlet-deps"))
         // A command with shell syntax is not handed to exec.
         assertTrue(apps.script(server.copy(serverArgs = "cd bot && python main.py", appInstall = false), dir) == "cd bot && python main.py")
+    }
+
+    @Test
+    fun gamemodeParsingAndLiveConsoleTracking() {
+        val vm = dev.xcrafttm.hostlet.ui.detail.PlayersViewModel
+        assertEquals(0, vm.parseGamemode("survival"))
+        assertEquals(1, vm.parseGamemode("CREATIVE"))
+        assertEquals(2, vm.parseGamemode("2"))
+        assertEquals(3, vm.parseGamemode("Spectator"))
+        assertNull(vm.parseGamemode("unknown"))
+
+        val log = listOf(
+            "[09:10:01 INFO]: Alex joined the game",
+            "[09:10:05 INFO]: Set Alex's game mode to Creative Mode",
+            "[09:10:08 INFO]: [Steve: Set own game mode to Spectator Mode]",
+            "[09:10:12 INFO]: [Alex: Set own game mode to Adventure Mode]",
+        )
+        assertEquals(2, vm.liveGamemodeFrom(log, "Alex"))
+        assertEquals(3, vm.liveGamemodeFrom(log, "steve"))
+        assertNull(vm.liveGamemodeFrom(log, "Notch"))
     }
 }

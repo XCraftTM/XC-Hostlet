@@ -18,6 +18,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,13 +46,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.xcrafttm.hostlet.R
 import dev.xcrafttm.hostlet.ui.common.Choice
 import dev.xcrafttm.hostlet.ui.common.Expressive
+import dev.xcrafttm.hostlet.ui.common.GroupRow
 import dev.xcrafttm.hostlet.ui.common.GroupScope
 import dev.xcrafttm.hostlet.ui.common.GroupSwitch
 import dev.xcrafttm.hostlet.ui.common.Grouped
+import dev.xcrafttm.hostlet.ui.common.Tone
 import dev.xcrafttm.hostlet.ui.common.formatUptime
 import dev.xcrafttm.hostlet.ui.common.jelly
 import dev.xcrafttm.hostlet.ui.common.softSpring
@@ -221,6 +229,15 @@ private fun TextDialog(title: String, label: String, initial: String = "", numbe
 
 private val DIMENSIONS = listOf("overworld" to R.string.player_dimension_overworld, "the_nether" to R.string.player_dimension_nether, "the_end" to R.string.player_dimension_end)
 
+private data class ModeOption(val id: Int, val label: Int, val icon: ImageVector, val tone: Tone)
+
+private val GAMEMODE_OPTIONS = listOf(
+    ModeOption(0, R.string.gamemode_survival, Icons.Rounded.Favorite, Tone.Primary),
+    ModeOption(1, R.string.gamemode_creative, Icons.Rounded.AutoAwesome, Tone.Tertiary),
+    ModeOption(2, R.string.gamemode_adventure, Icons.Rounded.Explore, Tone.Secondary),
+    ModeOption(3, R.string.gamemode_spectator, Icons.Rounded.Visibility, Tone.Secondary),
+)
+
 @Composable
 private fun dimensionName(id: String?): String = DIMENSIONS.firstOrNull { it.first == id }?.let { stringResource(it.second) } ?: (id ?: stringResource(R.string.player_dimension_overworld))
 
@@ -250,13 +267,30 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
     var state by remember(name) { mutableStateOf<PlayerState?>(null) }
     var numbers by remember(name) { mutableStateOf<PlayerNumbers?>(null) }
     var numbersRead by remember(name) { mutableStateOf(false) }
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(name, player.online, ui.helper, tick) { state = vm.state(name) }
-    LaunchedEffect(name, tick) { numbers = vm.numbers(name); numbersRead = true }
-    // While the page is open on an online player the numbers follow the game.
-    LaunchedEffect(name, player.online, ui.helper) { while (player.online && ui.helper) { delay(3000); tick++ } }
+    var stateTick by remember { mutableIntStateOf(0) }
+    var numbersTick by remember { mutableIntStateOf(0) }
+    val console by vm.console.collectAsStateWithLifecycle()
+    val consoleGamemode = remember(console, name, ui.running) {
+        if (ui.running) PlayersViewModel.liveGamemodeFrom(console, name) else null
+    }
+    LaunchedEffect(name, player.online, ui.helper, stateTick) { state = vm.state(name) }
+    LaunchedEffect(name, numbersTick) { numbers = vm.numbers(name); numbersRead = true }
+    // Keep live state synced with the server: fast bridge poll with helper, console fallback without.
+    LaunchedEffect(name, player.online, ui.helper) {
+        var n = 0
+        while (player.online && ui.helper) {
+            delay(1500)
+            stateTick++
+            if (++n % 4 == 0) numbersTick++
+        }
+    }
+    LaunchedEffect(consoleGamemode, player.online, ui.helper) {
+        if (player.online && !ui.helper && consoleGamemode != null) {
+            state = (state ?: PlayerState(live = false)).copy(gamemode = consoleGamemode)
+        }
+    }
     /** Runs something and looks at the result a moment later. */
-    fun act(block: () -> Unit) { block(); scope.launch { delay(700); tick++ } }
+    fun act(block: () -> Unit) { block(); scope.launch { delay(700); stateTick++; numbersTick++ } }
     var tab by rememberSaveable(name) { mutableStateOf(PageTab.Overview) }
     var ask by remember { mutableStateOf<Ask?>(null) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
@@ -295,7 +329,7 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                         }
                     },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
-                    actions = { IconButton(onClick = { tick++; vm.reload() }) { Icon(Icons.Rounded.Refresh, stringResource(R.string.player_refresh)) } },
+                    actions = { IconButton(onClick = { stateTick++; numbersTick++; vm.reload() }) { Icon(Icons.Rounded.Refresh, stringResource(R.string.player_refresh)) } },
                 )
             },
             // The page's four places: a bar at the bottom of an upright phone, a rail at the side of a wide screen.
@@ -333,19 +367,47 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                                         s.level?.let { lv -> Vital(Icons.Rounded.AutoAwesome, stringResource(R.string.player_xp), stringResource(R.string.players_level) + " $lv", (lv / 30f), Color(0xFF7BC043)) }
                                     } else if (s != null) Text(stringResource(R.string.player_source_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                                    if (live || offline) Panel(stringResource(R.string.players_mode)) {
-                                        val modes = listOf(
-                                            0 to ("survival" to R.string.gamemode_survival),
-                                            1 to ("creative" to R.string.gamemode_creative),
-                                            2 to ("adventure" to R.string.gamemode_adventure),
-                                            3 to ("spectator" to R.string.gamemode_spectator),
-                                        )
-                                        Choice(
-                                            modes.map { it.first }, s?.gamemode ?: -1,
-                                            label = { i -> stringResource(modes.first { it.first == i }.second.second) },
-                                        ) { i ->
-                                            val mode = modes.first { it.first == i }.second.first
-                                            act { if (live) vm.command("gamemode $mode $name") else vm.offlineGamemode(name, i) }
+                                    if (live || offline) {
+                                        var modeMenu by remember { mutableStateOf(false) }
+                                        val current = GAMEMODE_OPTIONS.firstOrNull { it.id == s?.gamemode }
+                                        Grouped(title = stringResource(R.string.players_mode)) {
+                                            row(onClick = { modeMenu = true }) {
+                                                Box(Modifier.fillMaxWidth()) {
+                                                    GroupRow(
+                                                        icon = current?.icon ?: Icons.Rounded.SportsEsports,
+                                                        title = current?.let { stringResource(it.label) } ?: "–",
+                                                        tone = current?.tone ?: Tone.Secondary,
+                                                        active = current != null,
+                                                        trailing = {
+                                                            Icon(
+                                                                if (modeMenu) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                                                null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            )
+                                                        },
+                                                    )
+                                                    DropdownMenu(expanded = modeMenu, onDismissRequest = { modeMenu = false }) {
+                                                        GAMEMODE_OPTIONS.forEach { opt ->
+                                                            val selected = s?.gamemode == opt.id
+                                                            DropdownMenuItem(
+                                                                leadingIcon = { Icon(opt.icon, null, tint = if (selected) MaterialTheme.colorScheme.primary else LocalContentColor.current) },
+                                                                text = { Text(stringResource(opt.label), color = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified) },
+                                                                trailingIcon = { if (selected) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                                                                onClick = {
+                                                                    modeMenu = false
+                                                                    if (selected) return@DropdownMenuItem
+                                                                    // Update immediately in the UI, then apply and re-read from the server/save.
+                                                                    state = (state ?: PlayerState(live = live)).copy(gamemode = opt.id)
+                                                                    scope.launch {
+                                                                        vm.setGamemode(name, opt.id, live, helper)
+                                                                        val refreshed = vm.state(name)
+                                                                        if (refreshed != null) state = refreshed
+                                                                    }
+                                                                },
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
 
@@ -405,10 +467,10 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                                     }
 
                                     if (helper && s != null) Grouped(title = stringResource(R.string.player_abilities)) {
-                                        row { GroupSwitch(stringResource(R.string.player_fly), checked = s.mayFly) { v -> act { vm.patch(name, "may_fly" to v) } } }
-                                        row { GroupSwitch(stringResource(R.string.player_invulnerable), checked = s.invulnerable) { v -> act { vm.patch(name, "invulnerable" to v) } } }
-                                        row { GroupSwitch(stringResource(R.string.player_freeze), checked = s.frozen) { v -> act { vm.action(name, "freeze", "enabled" to v) } } }
-                                        row { GroupSwitch(stringResource(R.string.player_mute), checked = s.muted) { v -> act { vm.action(name, "mute", "enabled" to v) } } }
+                                        row { GroupSwitch(stringResource(R.string.player_fly), checked = s.mayFly, icon = Icons.Rounded.Flight, tone = Tone.Primary) { v -> act { vm.patch(name, "may_fly" to v) } } }
+                                        row { GroupSwitch(stringResource(R.string.player_invulnerable), checked = s.invulnerable, icon = Icons.Rounded.Shield, tone = Tone.Secondary) { v -> act { vm.patch(name, "invulnerable" to v) } } }
+                                        row { GroupSwitch(stringResource(R.string.player_freeze), checked = s.frozen, icon = Icons.Rounded.AcUnit, tone = Tone.Tertiary) { v -> act { vm.action(name, "freeze", "enabled" to v) } } }
+                                        row { GroupSwitch(stringResource(R.string.player_mute), checked = s.muted, icon = Icons.AutoMirrored.Rounded.VolumeOff, tone = Tone.Danger) { v -> act { vm.action(name, "mute", "enabled" to v) } } }
                                     }
                                 }
 
@@ -486,9 +548,9 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                                 PageTab.Actions -> {
                                     Panel(stringResource(R.string.player_group_talk)) {
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Act(Icons.Rounded.Chat, stringResource(R.string.players_message), enabled = live) { ask = Ask.Message }
+                                            Act(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.players_message), enabled = live) { ask = Ask.Message }
                                             Act(Icons.Rounded.Title, stringResource(R.string.player_title), enabled = live) { ask = Ask.Title }
-                                            Act(Icons.Rounded.Notes, stringResource(R.string.player_action_bar), enabled = live) { ask = Ask.ActionBar }
+                                            Act(Icons.AutoMirrored.Rounded.Notes, stringResource(R.string.player_action_bar), enabled = live) { ask = Ask.ActionBar }
                                         }
                                         if (!live) Text(stringResource(R.string.player_needs_online), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -511,12 +573,12 @@ internal fun PlayerPage(player: Player, ui: PlayersUi, vm: PlayersViewModel, onC
                                     Panel(stringResource(R.string.player_group_access)) {
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Act(Icons.Rounded.Star, stringResource(if (player.op) R.string.players_deop else R.string.players_make_op)) { act { vm.setOp(name, !player.op) } }
-                                            Act(Icons.Rounded.PlaylistAddCheck, stringResource(if (player.whitelisted) R.string.players_unwhitelist else R.string.players_whitelist)) { act { vm.setWhitelisted(name, !player.whitelisted) } }
+                                            Act(Icons.AutoMirrored.Rounded.PlaylistAddCheck, stringResource(if (player.whitelisted) R.string.players_unwhitelist else R.string.players_whitelist)) { act { vm.setWhitelisted(name, !player.whitelisted) } }
                                         }
                                     }
                                     Panel(stringResource(R.string.player_group_punish)) {
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Act(Icons.Rounded.Logout, stringResource(R.string.players_kick), enabled = live) { ask = Ask.Kick }
+                                            Act(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.players_kick), enabled = live) { ask = Ask.Kick }
                                             if (player.banned) Act(Icons.Rounded.LockOpen, stringResource(R.string.players_pardon)) { act { vm.setBanned(name, false, "") } }
                                             else Act(Icons.Rounded.Block, stringResource(R.string.players_ban), danger = true) { ask = Ask.Ban }
                                             Act(Icons.Rounded.Public, stringResource(R.string.player_ban_ip), enabled = live, danger = true) { ask = Ask.BanIp }

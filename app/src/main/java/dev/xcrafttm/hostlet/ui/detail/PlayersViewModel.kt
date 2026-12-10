@@ -105,6 +105,9 @@ class PlayersViewModel @Inject constructor(
     private val _ui = MutableStateFlow(PlayersUi())
     val ui: StateFlow<PlayersUi> = _ui
 
+    /** Live console lines of this server, used to react to in-game gamemode changes without the helper. */
+    val console: StateFlow<List<String>> get() = manager.process(id).console
+
     init {
         viewModelScope.launch {
             while (isActive) {
@@ -273,7 +276,7 @@ class PlayersViewModel @Inject constructor(
             val eq = o["equipment"]?.jsonObject
             return@withContext PlayerState(
                 live = true, uuid = uuid, health = num("health"), maxHealth = num("max_health"), food = num("food")?.toInt(), level = num("xp_level")?.toInt(),
-                gamemode = listOf("survival", "creative", "adventure", "spectator").indexOf(text("gamemode")).takeIf { it >= 0 },
+                gamemode = parseGamemode(text("gamemode")),
                 position = pos?.takeIf { it.size == 3 }?.let { Triple(it[0], it[1], it[2]) }, dimension = text("dimension")?.substringAfter(':'),
                 ping = num("ping")?.toInt(), ip = text("ip"), client = text("client_brand"), locale = text("locale"),
                 firstPlayed = num("first_played")?.toLong()?.takeIf { it > 0 }, lastSeen = System.currentTimeMillis(),
@@ -291,8 +294,10 @@ class PlayersViewModel @Inject constructor(
                 enderChest = items(o["ender_chest"]),
             )
         }
-        val file = uuid?.let(::playerFile)?.takeIf { it.isFile } ?: return@withContext uuid?.let { PlayerState(live = false, uuid = it) }
-        val nbt = dev.xcrafttm.hostlet.servers.Nbt.read(file) ?: return@withContext PlayerState(live = false, uuid = uuid)
+        val file = uuid?.let(::playerFile)?.takeIf { it.isFile }
+        val consoleMode = if (_ui.value.running) liveGamemodeFrom(console.value, name) else null
+        if (file == null) return@withContext uuid?.let { PlayerState(live = false, uuid = it, gamemode = consoleMode) }
+        val nbt = dev.xcrafttm.hostlet.servers.Nbt.read(file) ?: return@withContext PlayerState(live = false, uuid = uuid, gamemode = consoleMode)
         val pos = (nbt["Pos"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.takeIf { it.size == 3 }
         fun stacks(key: String) = (nbt[key] as? List<*>).orEmpty().mapNotNull { e ->
             val m = e as? Map<*, *> ?: return@mapNotNull null
@@ -327,7 +332,7 @@ class PlayersViewModel @Inject constructor(
             // Bukkit servers note when the player first and last played; the file's time is the fallback.
             firstPlayed = ((nbt["bukkit"] as? Map<*, *>)?.get("firstPlayed") as? Number)?.toLong()?.takeIf { it > 0 },
             live = false, uuid = uuid, health = (nbt["Health"] as? Number)?.toDouble(), maxHealth = 20.0, food = (nbt["foodLevel"] as? Number)?.toInt(),
-            level = (nbt["XpLevel"] as? Number)?.toInt(), gamemode = (nbt["playerGameType"] as? Number)?.toInt(),
+            level = (nbt["XpLevel"] as? Number)?.toInt(), gamemode = consoleMode ?: (nbt["playerGameType"] as? Number)?.toInt(),
             position = pos?.let { Triple(it[0], it[1], it[2]) }, dimension = (nbt["Dimension"] as? String)?.substringAfter(':'),
             lastSeen = ((nbt["bukkit"] as? Map<*, *>)?.get("lastPlayed") as? Number)?.toLong()?.takeIf { it > 0 } ?: file.lastModified(),
             inventory = all.filter { (it.slot ?: 0) in 0..35 }, armor = worn.ifEmpty { all.filter { (it.slot ?: 0) !in 0..35 } }, enderChest = stacks("EnderItems"),
@@ -360,7 +365,11 @@ class PlayersViewModel @Inject constructor(
 
     /** Changes values of an online player through the helper (game mode, flying, ...). */
     fun patch(name: String, vararg values: Pair<String, Any>) = viewModelScope.launch {
-        val uuid = withContext(Dispatchers.IO) { uuidOf(name) } ?: return@launch
+        patchNow(name, *values)
+    }
+
+    private suspend fun patchNow(name: String, vararg values: Pair<String, Any>) {
+        val uuid = withContext(Dispatchers.IO) { uuidOf(name) } ?: return
         report(runCatching {
             bridge.request(dir, "player.update", kotlinx.serialization.json.buildJsonObject {
                 put("uuid", kotlinx.serialization.json.JsonPrimitive(uuid))
@@ -369,6 +378,23 @@ class PlayersViewModel @Inject constructor(
                 })
             })
         })
+    }
+
+    /**
+     * Changes a player's game mode and waits until the change is applied so the caller can refresh
+     * immediately: uses the helper plugin when online with helper, console command otherwise, or
+     * edits the player's save file directly when offline.
+     */
+    suspend fun setGamemode(name: String, modeIndex: Int, live: Boolean, helper: Boolean) {
+        val mode = GAMEMODES.getOrNull(modeIndex) ?: return
+        when {
+            helper -> patchNow(name, "gamemode" to mode)
+            live -> {
+                manager.requestSend(id, "gamemode $mode $name")
+                delay(400)
+            }
+            else -> editSaveNow(name) { it["playerGameType"] = modeIndex }
+        }
     }
 
     fun clearInventory(name: String, target: String) = viewModelScope.launch {
@@ -388,6 +414,10 @@ class PlayersViewModel @Inject constructor(
      * would overwrite it). [edit] changes the data in place and must keep every value's type.
      */
     fun editSave(name: String, edit: (MutableMap<String, Any?>) -> Unit) = viewModelScope.launch {
+        editSaveNow(name, edit)
+    }
+
+    private suspend fun editSaveNow(name: String, edit: (MutableMap<String, Any?>) -> Unit) {
         report(runCatching {
             withContext(Dispatchers.IO) {
                 // A server only reads the file when the player joins, and writes it while they play.
@@ -537,6 +567,31 @@ class PlayersViewModel @Inject constructor(
         private val ANSI = Regex("\u001B\\[[;\\d]*m")
         private val JOIN = Regex("""(?:\]:|\]|\bINFO) +(?:\[[^\]]*\] )?(?:System chat: )?([A-Za-z0-9_.*]{1,17}) joined the game""")
         private val LEAVE = Regex("""(?:\]:|\]|\bINFO) +(?:\[[^\]]*\] )?(?:System chat: )?([A-Za-z0-9_.*]{1,17}) left the game""")
+        private val GAMEMODES = listOf("survival", "creative", "adventure", "spectator")
+        private val GM_OTHER = Regex("""Set ([A-Za-z0-9_.*]{1,17})'s game mode to (Survival|Creative|Adventure|Spectator)\b""", RegexOption.IGNORE_CASE)
+        private val GM_OWN = Regex("""\[([A-Za-z0-9_.*]{1,17}): Set own game mode to (Survival|Creative|Adventure|Spectator)\b""", RegexOption.IGNORE_CASE)
+
         fun validName(name: String) = Regex("^[A-Za-z0-9_.*]{1,17}$").matches(name)
+
+        /** Parses a game mode name (case-insensitive) or numeric id (0..3). */
+        fun parseGamemode(raw: String?): Int? {
+            val s = raw?.trim()?.lowercase() ?: return null
+            return GAMEMODES.indexOf(s).takeIf { it >= 0 } ?: s.toIntOrNull()?.takeIf { it in 0..3 }
+        }
+
+        /** Most recent game mode logged in the server console for [name] during this session. */
+        fun liveGamemodeFrom(console: List<String>, name: String): Int? {
+            var mode: Int? = null
+            for (raw in console) {
+                val line = raw.replace(ANSI, "")
+                GM_OTHER.find(line)?.let { m ->
+                    if (m.groupValues[1].equals(name, ignoreCase = true)) mode = parseGamemode(m.groupValues[2])
+                }
+                GM_OWN.find(line)?.let { m ->
+                    if (m.groupValues[1].equals(name, ignoreCase = true)) mode = parseGamemode(m.groupValues[2])
+                }
+            }
+            return mode
+        }
     }
 }
