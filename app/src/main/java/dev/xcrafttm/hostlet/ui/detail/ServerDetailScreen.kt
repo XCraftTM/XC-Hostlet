@@ -66,6 +66,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -130,6 +131,8 @@ internal enum class Tab(val icon: ImageVector, val label: Int) {
         val forApps = listOf(Startup, Files, Stats, Backups)
         /** A proxy has no players of its own, no worlds and no map; its "game" tab holds its own settings. */
         val forProxies = listOf(Content, Files, Gameplay, Stats, Network, Automation, Backups)
+        /** A limbo has no worlds, plugins or gameplay settings — just files, stats, network and backups. */
+        val forLimbos = listOf(Files, Stats, Network, Automation, Backups)
     }
 }
 
@@ -144,6 +147,7 @@ fun ServerDetailScreen(
     val server by vm.server.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val sleeping by vm.sleeping.collectAsStateWithLifecycle()
+    val restartNeeded by vm.restartNeeded.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Console) }
     val pinned by vm.barTabs.collectAsStateWithLifecycle()
     val worlds: WorldsViewModel = hiltViewModel()
@@ -151,10 +155,16 @@ fun ServerDetailScreen(
     // Areas of a feature that is switched off do not exist.
     val isApp = server?.software?.let(Apps::isApp) == true
     val isProxy = server?.proxy == true
-    val areas = if (isApp) Tab.forApps else if (isProxy) Tab.forProxies else Tab.pinnable.filter { it != Tab.Map || mapOn }
+    val isLimbo = server?.software?.let { dev.xcrafttm.hostlet.mcjars.Software.isLimbo(it) } == true
+    val areas = when {
+        isApp -> Tab.forApps
+        isLimbo -> Tab.forLimbos
+        isProxy -> Tab.forProxies
+        else -> Tab.pinnable.filter { it != Tab.Map || mapOn }
+    }
     // The bottom bar: Console and the user's choice (app-wide). The rest is in the menu at the top right.
     val bar = listOf(Tab.Console) + if (isApp) areas else pinned.mapNotNull { n -> areas.firstOrNull { it.name == n } }
-    LaunchedEffect(isProxy, isApp) { if (tab != Tab.Console && tab !in areas) tab = Tab.Console }
+    LaunchedEffect(isProxy, isApp, isLimbo) { if (tab != Tab.Console && tab !in areas) tab = Tab.Console }
     val manage = remember { ManageState() }
     var mapFull by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(mapOn) { if (!mapOn && tab == Tab.Map) tab = Tab.Console }
@@ -163,6 +173,8 @@ fun ServerDetailScreen(
     val running = state == ServerState.Running || state == ServerState.Starting || state == ServerState.Stopping
     val ready = s.installState == InstallState.Ready
     val files: FilesViewModel = hiltViewModel()
+    val filesUi by files.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(tab) { if (tab == Tab.Files) files.refresh() }
     // Back leaves a folder first, then returns to the console, then leaves the server.
     val back = {
         when {
@@ -258,33 +270,57 @@ fun ServerDetailScreen(
             if (!full && !rail) ScrollingBar(bar, selected = tab) { tab = it }
         },
     ) { pad ->
-        Row(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
-            if (rail && !full) ScrollingRail(bar, selected = tab) { tab = it }
-            // consumeWindowInsets: the keyboard padding of the tabs must not add to the bottom bar's.
-            AnimatedContent(
-                targetState = tab, modifier = Modifier.weight(1f).fillMaxSize(), label = "tab",
-                transitionSpec = {
-                    (fadeIn(tween(160)) + scaleIn(softSpring(), initialScale = 0.96f)) togetherWith
-                        fadeOut(tween(90))
-                },
-            ) { shown ->
-                when (shown) {
-                    Tab.Console -> ConsoleTab(vm, s, running, { tab = Tab.Stats }) { fix -> if (fix == Problem.Fix.Content) tab = Tab.Content else onSettings(s.id) }
-                    Tab.Players -> PlayersTab(s.proxy)
-                    Tab.Content -> if (Pumpkin.isPumpkin(s.software)) PumpkinContentTab(running) else ContentTab(running)
-                    Tab.Files -> FilesTab()
-                    Tab.Network -> NetworkTab(vm, s, running) { manage.features = true }
-                    Tab.Backups -> BackupsTab()
-                    Tab.Worlds -> WorldsTab(s.proxy)
-                    Tab.Map -> MapTab(s.proxy, state == ServerState.Running, full, phoneLandscape, onFull = { mapFull = !mapFull })
-                    Tab.Automation -> AutomationTab(s)
-                    Tab.Gameplay -> if (s.proxy) ProxyTab(running) else GameplayTab(false)
-                    Tab.Startup -> StartupTab(vm, s, running)
-                    Tab.Stats -> StatsTab(s)
+        Column(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
+            androidx.compose.animation.AnimatedVisibility(visible = state == ServerState.Running && restartNeeded && !full) {
+                Surface(color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.RestartAlt, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            stringResource(R.string.restart_banner_text),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = vm::restart) { Text(stringResource(R.string.restart)) }
+                        IconButton(onClick = vm::dismissRestartBanner) {
+                            Icon(Icons.Rounded.Close, stringResource(R.string.close), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                if (rail && !full) ScrollingRail(bar, selected = tab) { tab = it }
+                // consumeWindowInsets: the keyboard padding of the tabs must not add to the bottom bar's.
+                AnimatedContent(
+                    targetState = tab, modifier = Modifier.weight(1f).fillMaxSize(), label = "tab",
+                    transitionSpec = {
+                        (fadeIn(tween(160)) + scaleIn(softSpring(), initialScale = 0.96f)) togetherWith
+                            fadeOut(tween(90))
+                    },
+                ) { shown ->
+                    when (shown) {
+                        Tab.Console -> ConsoleTab(vm, s, running, { tab = Tab.Stats }) { fix -> if (fix == Problem.Fix.Content) tab = Tab.Content else onSettings(s.id) }
+                        Tab.Players -> PlayersTab(s.proxy)
+                        Tab.Content -> if (Pumpkin.isPumpkin(s.software)) PumpkinContentTab(running) else ContentTab(running, onOpenConfig = { files.openPath(it) })
+                        Tab.Files -> FilesTab()
+                        Tab.Network -> NetworkTab(vm, s, running) { manage.features = true }
+                        Tab.Backups -> BackupsTab()
+                        Tab.Worlds -> WorldsTab(s.proxy)
+                        Tab.Map -> MapTab(s.proxy, state == ServerState.Running, full, phoneLandscape, onFull = { mapFull = !mapFull })
+                        Tab.Automation -> AutomationTab(s)
+                        Tab.Gameplay -> if (s.proxy) ProxyTab(running) else GameplayTab(false, onProperties = if (!Pumpkin.isPumpkin(s.software)) ({ onProperties(s.id) }) else null)
+                        Tab.Startup -> StartupTab(vm, s, running)
+                        Tab.Stats -> StatsTab(s)
+                    }
                 }
             }
         }
     }
+    if (tab != Tab.Files) filesUi.open?.let { EditorDialog(it, files) }
     ManageDialogs(manage, vm, worlds, s, running, bar, onBack)
 }
 

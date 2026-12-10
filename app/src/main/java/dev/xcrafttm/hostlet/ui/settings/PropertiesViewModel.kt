@@ -28,10 +28,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import javax.inject.Inject
 
+enum class PropertyCategory { All, Gameplay, World, Access, Performance, Advanced }
+
 /** What the extension's docs say about a key. */
 data class PropertyDoc(val description: String?, val choices: List<String>?, val min: Int?, val max: Int?)
 
-data class PropertyRow(val key: String, val value: String, val original: String, val doc: PropertyDoc?) {
+data class PropertyRow(val key: String, val value: String, val original: String, val doc: PropertyDoc?, val category: PropertyCategory = PropertyCategory.Advanced) {
     val changed get() = value != original
     val isBoolean get() = original == "true" || original == "false"
 }
@@ -39,12 +41,16 @@ data class PropertyRow(val key: String, val value: String, val original: String,
 data class PropertiesUi(
     val rows: List<PropertyRow> = emptyList(),
     val search: String = "",
+    val category: PropertyCategory = PropertyCategory.All,
     val loaded: Boolean = false,
     val missing: Boolean = false,
     val saved: Boolean = false,
 ) {
     val changed get() = rows.any { it.changed }
-    val visible get() = rows.filter { search.isBlank() || it.key.contains(search.trim(), true) || it.doc?.description?.contains(search.trim(), true) == true }
+    val visible get() = rows.filter { row ->
+        (category == PropertyCategory.All || row.category == category) &&
+            (search.isBlank() || row.key.contains(search.trim(), true) || row.doc?.description?.contains(search.trim(), true) == true)
+    }
 }
 
 @HiltViewModel
@@ -72,10 +78,11 @@ class PropertiesViewModel @Inject constructor(
         val values = withContext(Dispatchers.IO) { ServerProperties.read(file(server.directory(context))) }
         _ui.update {
             PropertiesUi(
-                rows = values.map { (k, v) -> PropertyRow(k, v, v, docs[k]) },
+                rows = values.map { (k, v) -> PropertyRow(k, v, v, docs[k], categorize(k)) },
                 loaded = true,
                 missing = values.isEmpty(),
                 search = it.search,
+                category = it.category,
             )
         }
     }
@@ -97,6 +104,10 @@ class PropertiesViewModel @Inject constructor(
     }.getOrDefault(emptyMap())
 
     fun setSearch(q: String) = _ui.update { it.copy(search = q) }
+    fun setCategory(c: PropertyCategory) = _ui.update { it.copy(category = c) }
+    fun reset(key: String) = _ui.update { ui ->
+        ui.copy(rows = ui.rows.map { if (it.key == key) it.copy(value = it.original) else it }, saved = false)
+    }
 
     fun set(key: String, value: String) = _ui.update { ui ->
         ui.copy(rows = ui.rows.map { if (it.key == key) it.copy(value = value) else it }, saved = false)
@@ -107,6 +118,17 @@ class PropertiesViewModel @Inject constructor(
         val changes = _ui.value.rows.filter { it.changed && it.key !in managed }.associate { it.key to it.value }
         if (changes.isEmpty()) return@launch
         withContext(Dispatchers.IO) { ServerProperties.update(file(server.directory(context)), changes) }
+        manager.markRestartNeeded(id)
         _ui.update { ui -> ui.copy(rows = ui.rows.map { it.copy(original = it.value) }, saved = true) }
+    }
+
+    companion object {
+        fun categorize(key: String): PropertyCategory = when {
+            key in setOf("difficulty", "gamemode", "force-gamemode", "hardcore", "pvp", "allow-flight", "enable-command-block", "motd", "player-idle-timeout", "pause-when-empty-seconds") -> PropertyCategory.Gameplay
+            key in setOf("level-name", "level-seed", "level-type", "generator-settings", "generate-structures", "allow-nether", "max-world-size", "spawn-animals", "spawn-monsters", "spawn-npcs", "spawn-protection") -> PropertyCategory.World
+            key in setOf("online-mode", "white-list", "enforce-whitelist", "max-players", "op-permission-level", "function-permission-level", "enforce-secure-profile", "hide-online-players", "prevent-proxy-connections", "resource-pack", "resource-pack-id", "resource-pack-prompt", "resource-pack-sha1", "require-resource-pack") -> PropertyCategory.Access
+            key in setOf("view-distance", "simulation-distance", "entity-broadcast-range-percentage", "max-tick-time", "network-compression-threshold", "rate-limit", "sync-chunk-writes", "region-file-compression", "max-chained-neighbor-updates") -> PropertyCategory.Performance
+            else -> PropertyCategory.Advanced
+        }
     }
 }

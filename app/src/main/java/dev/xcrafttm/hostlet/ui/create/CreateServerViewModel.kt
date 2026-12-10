@@ -35,6 +35,9 @@ enum class Step { Software, Modpack, Version, Build, App, Basics, Game, Features
 /** A modpack picked in the wizard: its file is downloaded, the server software follows from it. */
 data class PickedPack(val title: String, val file: java.io.File)
 
+/** Quick-start templates for common server setups (Leaf-first for phone performance). */
+enum class ServerPreset { FriendsSmp, CrossPlay, CreativeBuild, ModdedCoop }
+
 /** Something loaded from mcjars. */
 sealed interface Load<out T> {
     data object Loading : Load<Nothing>
@@ -78,6 +81,10 @@ data class Settings(
     val allowFlight: Boolean = false,
     val seed: String = "",
     val viewDistance: Int = 8,
+    /** Optional Minecraft username added to ops.json (and whitelist.json if enabled) on creation. */
+    val adminName: String = "",
+    /** True keeps vanilla 16-block spawn protection; false sets spawn-protection=0 so friends can build everywhere. */
+    val spawnProtection: Boolean = false,
     /** Pumpkin: "" for the newest release, or the tag of a development build (`nightly`, `canary`). */
     val pumpkinBuild: String = "",
     // --- apps (Node.js, Python)
@@ -128,6 +135,7 @@ data class CreateUi(
             app -> listOf(Step.Software, Step.App, Step.Basics, Step.Review)
             pumpkin -> listOf(Step.Software, Step.Basics, Step.Features, Step.Review)
             pack != null -> listOf(Step.Software, Step.Modpack, Step.Basics, Step.Game, Step.Features, Step.Review)
+            limbo -> listOf(Step.Software, Step.Version, Step.Basics, Step.Review)
             proxy -> listOf(Step.Software, Step.Version, Step.Basics, Step.Features, Step.Review)
             else -> listOf(Step.Software, Step.Version, Step.Basics, Step.Game, Step.Features, Step.Review)
         }
@@ -136,11 +144,12 @@ data class CreateUi(
         .firstOrNull { it.indexOf('=') <= 0 || !dev.xcrafttm.hostlet.servers.Apps.validEnvName(it.substringBefore('=').trim()) }
     val type: SoftwareType? get() = (types as? Load.Ready)?.value?.values?.firstNotNullOfOrNull { it[software] }
     val proxy: Boolean get() = software?.let { Software.isProxy(it, type) } ?: false
+    val limbo: Boolean get() = software?.let { Software.isLimbo(it, type) } ?: false
     val portValue: Int? get() = settings.port.toIntOrNull()?.takeIf { it in 1024..65535 }
     val flagsError: String? get() = JvmArgs.validateCustom(JvmArgs.split(settings.customFlags))
     val canCreate: Boolean
         get() = (build != null || bundled != null || app) && settings.name.isNotBlank() && portValue != null && flagsError == null &&
-            (proxy || app || settings.eula) && (app || proxy || pumpkin || maxPlayersValue != null) && envError == null && !creating
+            (proxy || app || limbo || settings.eula) && (app || proxy || limbo || pumpkin || maxPlayersValue != null) && envError == null && !creating
 
     /** Whether the step's own fields are filled in well enough to go on. */
     fun stepValid(step: Step): Boolean = when (step) {
@@ -314,15 +323,64 @@ class CreateServerViewModel @Inject constructor(
     /** The step after the current one. */
     fun next() = _ui.update { ui -> ui.flow.getOrNull(ui.flow.indexOf(ui.step) + 1)?.let { ui.copy(step = it) } ?: ui }
 
-    val viaOffered: Boolean get() = _ui.value.software?.let { p -> dev.xcrafttm.hostlet.servers.Platform.of(p).let { it == dev.xcrafttm.hostlet.servers.Platform.Bukkit || it == dev.xcrafttm.hostlet.servers.Platform.Velocity } } ?: false
-    val mapOffered: Boolean get() = _ui.value.software?.let { p -> dev.xcrafttm.hostlet.servers.Platform.of(p).let { it == dev.xcrafttm.hostlet.servers.Platform.Bukkit || it == dev.xcrafttm.hostlet.servers.Platform.Fabric || it == dev.xcrafttm.hostlet.servers.Platform.Forge || it == dev.xcrafttm.hostlet.servers.Platform.NeoForge } } ?: false
+    val viaOffered: Boolean get() = _ui.value.software?.let { p ->
+        dev.xcrafttm.hostlet.servers.Platform.of(p).let {
+            it == dev.xcrafttm.hostlet.servers.Platform.Bukkit ||
+                it == dev.xcrafttm.hostlet.servers.Platform.Velocity ||
+                it == dev.xcrafttm.hostlet.servers.Platform.Bungee ||
+                it == dev.xcrafttm.hostlet.servers.Platform.Fabric
+        }
+    } ?: false
+    val mapOffered: Boolean get() = _ui.value.software?.let { p ->
+        dev.xcrafttm.hostlet.servers.Platform.of(p).let {
+            it == dev.xcrafttm.hostlet.servers.Platform.Bukkit ||
+                it == dev.xcrafttm.hostlet.servers.Platform.Fabric ||
+                it == dev.xcrafttm.hostlet.servers.Platform.Forge ||
+                it == dev.xcrafttm.hostlet.servers.Platform.NeoForge ||
+                it == dev.xcrafttm.hostlet.servers.Platform.Sponge
+        }
+    } ?: false
 
     fun pickSoftware(id: String) {
         _ui.update {
             it.copy(
                 pack = null, bundled = null, source = null, sourceName = null,
                 software = id, step = Step.Version, search = "", version = null, build = null,
-                settings = it.settings.copy(preset = if (Software.isProxy(id, it.type(id))) JvmFlagPreset.Velocity else JvmFlagPreset.Aikar),
+                settings = it.settings.copy(
+                    preset = when {
+                        Software.isProxy(id, it.type(id)) -> JvmFlagPreset.Velocity
+                        Software.isLimbo(id, it.type(id)) -> JvmFlagPreset.None
+                        else -> JvmFlagPreset.Aikar
+                    },
+                ),
+            )
+        }
+        loadVersions()
+    }
+
+    /** Applies a goal-based quick-start preset (prioritizing Leaf for phone performance) and jumps to version choice. */
+    fun applyPreset(preset: ServerPreset) {
+        val available = (_ui.value.types as? Load.Ready)?.value?.values?.flatMap { it.keys }?.toSet().orEmpty()
+        fun prefer(vararg ids: String): String = ids.firstOrNull { it in available } ?: ids.first()
+        val (software, transform) = when (preset) {
+            ServerPreset.FriendsSmp -> prefer("LEAF", "PAPER") to { s: Settings ->
+                s.copy(gamemode = "survival", difficulty = "easy", pvp = true, hardcore = false, allowFlight = false, whitelist = true, spawnProtection = false, share = true, sleepMinutes = 10, autoUpdate = true, viewDistance = 8)
+            }
+            ServerPreset.CrossPlay -> prefer("LEAF", "PAPER") to { s: Settings ->
+                s.copy(gamemode = "survival", difficulty = "easy", pvp = true, hardcore = false, allowFlight = false, bedrock = bedrockLibrary, via = true, spawnProtection = false, share = true, sleepMinutes = 10, autoUpdate = true, viewDistance = 8)
+            }
+            ServerPreset.CreativeBuild -> prefer("LEAF", "PAPER") to { s: Settings ->
+                s.copy(gamemode = "creative", difficulty = "peaceful", pvp = false, hardcore = false, allowFlight = true, spawnProtection = false, share = true, sleepMinutes = 10, viewDistance = 8)
+            }
+            ServerPreset.ModdedCoop -> prefer("FABRIC", "NEOFORGE") to { s: Settings ->
+                s.copy(gamemode = "survival", difficulty = "easy", pvp = true, hardcore = false, allowFlight = true, spawnProtection = false, share = true, sleepMinutes = 10, viewDistance = 8)
+            }
+        }
+        _ui.update {
+            it.copy(
+                pack = null, bundled = null, source = null, sourceName = null,
+                software = software, step = Step.Version, search = "", version = null, build = null,
+                settings = transform(it.settings).copy(preset = JvmFlagPreset.Aikar),
             )
         }
         loadVersions()
@@ -366,7 +424,9 @@ class CreateServerViewModel @Inject constructor(
 
     /** Which extras the chosen software can have. */
     val bedrockOffered: Boolean get() = _ui.value.software?.let { dev.xcrafttm.hostlet.servers.Pumpkin.isPumpkin(it) || (dev.xcrafttm.hostlet.servers.Platform.of(it).geyser != null && bedrockLibrary) } ?: false
-    val voiceOffered: Boolean get() = _ui.value.software?.let { dev.xcrafttm.hostlet.servers.Platform.of(it) != dev.xcrafttm.hostlet.servers.Platform.Other } ?: false
+    val voiceOffered: Boolean get() = _ui.value.software?.let { p ->
+        dev.xcrafttm.hostlet.servers.Platform.of(p).let { it != dev.xcrafttm.hostlet.servers.Platform.Other && it != dev.xcrafttm.hostlet.servers.Platform.Sponge }
+    } ?: false
     private val bedrockLibrary = java.io.File(context.applicationInfo.nativeLibraryDir, "libdatachannel-java.so").isFile
 
     fun loadBuilds() = viewModelScope.launch {
@@ -394,7 +454,11 @@ class CreateServerViewModel @Inject constructor(
                 step = Step.Basics,
                 settings = it.settings.copy(
                     name = it.settings.name.ifBlank { "${it.type?.name ?: it.software} ${it.version?.id}" },
-                    memoryMb = if (it.proxy) minOf(512, maxMemoryMb) else minOf(2048, maxMemoryMb),
+                    memoryMb = when {
+                        it.limbo -> minOf(256, maxMemoryMb)
+                        it.proxy -> minOf(512, maxMemoryMb)
+                        else -> minOf(2048, maxMemoryMb)
+                    },
                     port = port.toString(),
                 ),
             )
@@ -423,8 +487,22 @@ class CreateServerViewModel @Inject constructor(
         put("white-list", s.whitelist.toString()); put("enforce-whitelist", s.whitelist.toString())
         put("pvp", s.pvp.toString()); put("hardcore", s.hardcore.toString())
         put("enable-command-block", s.commandBlocks.toString()); put("allow-flight", s.allowFlight.toString())
+        put("spawn-protection", if (s.spawnProtection) "16" else "0")
         if (s.seed.isNotBlank()) put("level-seed", s.seed.trim())
         put("view-distance", s.viewDistance.toString()); put("simulation-distance", minOf(s.viewDistance, 8).toString())
+    }
+
+    private fun resolveUuid(name: String, onlineMode: Boolean): String = if (!onlineMode) {
+        java.util.UUID.nameUUIDFromBytes("OfflinePlayer:$name".toByteArray()).toString()
+    } else {
+        runCatching {
+            val c = java.net.URL("https://api.mojang.com/users/profiles/minecraft/$name").openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 5000; c.readTimeout = 5000
+            val id = kotlinx.serialization.json.Json.parseToJsonElement(c.inputStream.bufferedReader().readText())
+                .let { it as kotlinx.serialization.json.JsonObject }
+                .getValue("id").let { (it as kotlinx.serialization.json.JsonPrimitive).content }
+            "${id.substring(0, 8)}-${id.substring(8, 12)}-${id.substring(12, 16)}-${id.substring(16, 20)}-${id.substring(20)}"
+        }.getOrElse { java.util.UUID.nameUUIDFromBytes("OfflinePlayer:$name".toByteArray()).toString() }
     }
 
     /** Switches that live outside the server's entry, set once the server has its id. */
@@ -436,9 +514,30 @@ class CreateServerViewModel @Inject constructor(
             val name = dev.xcrafttm.hostlet.tunnel.Gateway.cleanName(server.name).let { if (dev.xcrafttm.hostlet.tunnel.Gateway.validName(it)) it else "server-$id" }
             dao.setGatewayName(id, name)
         }
-        if (!s.app && !s.proxy && !s.pumpkin) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val file = java.io.File(server.directory(appContext), "server.properties").apply { parentFile?.mkdirs() }
-            runCatching { dev.xcrafttm.hostlet.servers.ServerProperties.update(file, properties(s.settings)) }
+        if (!s.app && !s.proxy && !s.limbo && !s.pumpkin) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val dir = server.directory(appContext).apply { mkdirs() }
+            runCatching { dev.xcrafttm.hostlet.servers.ServerProperties.update(java.io.File(dir, "server.properties"), properties(s.settings)) }
+            val admin = s.settings.adminName.trim()
+            if (admin.isNotEmpty() && Regex("^[A-Za-z0-9_.*]{1,17}$").matches(admin)) {
+                runCatching {
+                    val uuid = resolveUuid(admin, s.settings.onlineMode)
+                    val pretty = kotlinx.serialization.json.Json { prettyPrint = true }
+                    val opEntry = kotlinx.serialization.json.buildJsonObject {
+                        put("uuid", kotlinx.serialization.json.JsonPrimitive(uuid))
+                        put("name", kotlinx.serialization.json.JsonPrimitive(admin))
+                        put("level", kotlinx.serialization.json.JsonPrimitive(4))
+                        put("bypassesPlayerLimit", kotlinx.serialization.json.JsonPrimitive(false))
+                    }
+                    java.io.File(dir, "ops.json").writeText(pretty.encodeToString(kotlinx.serialization.json.JsonArray.serializer(), kotlinx.serialization.json.JsonArray(listOf(opEntry))))
+                    if (s.settings.whitelist) {
+                        val wlEntry = kotlinx.serialization.json.buildJsonObject {
+                            put("uuid", kotlinx.serialization.json.JsonPrimitive(uuid))
+                            put("name", kotlinx.serialization.json.JsonPrimitive(admin))
+                        }
+                        java.io.File(dir, "whitelist.json").writeText(pretty.encodeToString(kotlinx.serialization.json.JsonArray.serializer(), kotlinx.serialization.json.JsonArray(listOf(wlEntry))))
+                    }
+                }
+            }
         }
     }
 

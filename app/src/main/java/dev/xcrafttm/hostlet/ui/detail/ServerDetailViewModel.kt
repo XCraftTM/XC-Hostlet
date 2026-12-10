@@ -50,6 +50,8 @@ class ServerDetailViewModel @Inject constructor(
     val server = dao.observe(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val state = manager.process(id).state
     val sleeping = manager.sleeping.map { id in it }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val restartNeeded = manager.restartNeeded.map { id in it }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun dismissRestartBanner() = manager.clearRestartNeeded(id)
     val console = manager.process(id).console
     val install = manager.installs.map { it[id] }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val error = manager.errors.map { it[id] }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -112,9 +114,9 @@ class ServerDetailViewModel @Inject constructor(
     /** Whether players with other Minecraft versions may join (ViaVersion managed by the app). */
     val via: StateFlow<Boolean> = _via
     init { viewModelScope.launch { dao.get(id)?.let { _via.value = manager.addons.viaEnabled(it) } } }
-    fun setVia(on: Boolean) = viewModelScope.launch { dao.get(id)?.let { manager.addons.setViaEnabled(it, on); _via.value = manager.addons.viaEnabled(it) } }
-    fun setBedrock(on: Boolean) = viewModelScope.launch { dao.get(id)?.let { dao.update(it.copy(bedrock = on)) } }
-    fun setVoiceChat(on: Boolean) = viewModelScope.launch { dao.get(id)?.let { dao.update(it.copy(voiceChat = on)) } }
+    fun setVia(on: Boolean) = viewModelScope.launch { dao.get(id)?.let { manager.addons.setViaEnabled(it, on); _via.value = manager.addons.viaEnabled(it); manager.markRestartNeeded(id) } }
+    fun setBedrock(on: Boolean) = viewModelScope.launch { dao.get(id)?.let { dao.update(it.copy(bedrock = on)); manager.markRestartNeeded(id) } }
+    fun setVoiceChat(on: Boolean) = viewModelScope.launch { dao.get(id)?.let { dao.update(it.copy(voiceChat = on)); manager.markRestartNeeded(id) } }
 
     fun setAutoRestart(on: Boolean) = viewModelScope.launch {
         dao.get(id)?.let { dao.update(it.copy(autoRestart = on)) }

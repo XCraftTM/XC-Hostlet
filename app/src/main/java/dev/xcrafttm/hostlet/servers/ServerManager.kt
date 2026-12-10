@@ -81,6 +81,12 @@ class ServerManager @Inject constructor(
     /** The last error per server when starting failed before the process ran. */
     val errors: StateFlow<Map<Long, String>> = _errors.asStateFlow()
 
+    private val _restartNeeded = MutableStateFlow<Set<Long>>(emptySet())
+    /** Running servers whose configuration or add-ons were changed and need a restart to apply. */
+    val restartNeeded: StateFlow<Set<Long>> = _restartNeeded.asStateFlow()
+    fun markRestartNeeded(id: Long) { if (isRunning(id)) _restartNeeded.update { it + id } }
+    fun clearRestartNeeded(id: Long) { _restartNeeded.update { it - id } }
+
     /** The process wrapper of [id] (created on first use, so its state can be observed). */
     @Synchronized
     fun process(id: Long): ServerProcess = processes.getOrPut(id) { ServerProcess(launcher, scope).also { watch(id, it) } }
@@ -249,15 +255,17 @@ class ServerManager @Inject constructor(
     /** (Re)installs the server's build into its folder; worlds and configs stay. */
     fun install(id: Long) = serverInstaller.install(id)
 
-    /** Applies the server connector: a proxy gets its backends, a backend its proxy's secret. */
+    /** Applies the server connector: a proxy gets its backends, a backend its proxy's forwarding config. */
     private suspend fun connect(server: ServerEntity, dir: File): Boolean {
         val all = dao.all()
         return withContext(Dispatchers.IO) {
             if (Connector.isProxy(server)) {
-                val backends = all.filter { it.proxyId == server.id }
-                if (backends.isEmpty()) true else Connector.applyProxy(dir, backends)
+                val backends = all.filter { it.proxyId == server.id && Connector.isCompatible(server, it) }
+                if (backends.isEmpty()) true else Connector.applyProxy(server, dir, backends)
             } else {
-                all.firstOrNull { it.id == server.proxyId }?.let { proxy -> Connector.applyBackend(dir, Connector.secret(proxy.directory(context))) }
+                all.firstOrNull { it.id == server.proxyId }?.let { proxy ->
+                    if (Connector.isCompatible(proxy, server)) Connector.applyBackend(server, dir, proxy, proxy.directory(context))
+                }
                 true
             }
         }
@@ -266,8 +274,12 @@ class ServerManager @Inject constructor(
     /** Puts a server behind a proxy (or makes it stand-alone again with null). */
     suspend fun setProxy(id: Long, proxyId: Long?) {
         val server = dao.get(id) ?: return
+        if (proxyId != null) {
+            val proxy = dao.get(proxyId) ?: return
+            if (!Connector.isCompatible(proxy, server)) return
+        }
         dao.setProxy(id, proxyId)
-        if (proxyId == null) withContext(Dispatchers.IO) { Connector.detachBackend(server.directory(context)) }
+        if (proxyId == null) withContext(Dispatchers.IO) { Connector.detachBackend(server, server.directory(context)) }
     }
 
     /** Refuses to start when the running servers and this one would need more memory than the device can spare. */
@@ -287,6 +299,7 @@ class ServerManager @Inject constructor(
         val process = process(id)
         if (isRunning(id)) return
         endSleep(id)
+        clearRestartNeeded(id)
         _errors.update { it - id }
         try {
             check(server.installState == InstallState.Ready) { context.getString(R.string.error_not_installed) }
@@ -321,6 +334,7 @@ class ServerManager @Inject constructor(
     private suspend fun startPumpkin(server: ServerEntity, process: ServerProcess) {
         val dir = server.directory(context)
         addons.preparePumpkin(server, dir, publicPorts(server))
+        connect(server, dir)
         val binary = pumpkinBuilds.binary(server.buildName).takeIf { it.isFile } ?: pumpkinBuilds.ensure(pumpkinBuilds.resolve(server.buildName))
         process.startNative(binary, dir, emptyList(), Pumpkin.DONE, loader = Pumpkin.LOADER)
     }
@@ -331,7 +345,7 @@ class ServerManager @Inject constructor(
         val runtime = serverInstaller.runtimes.ensure(serverInstaller.runtimes.majorFor(server.requiredJava))
         withContext(Dispatchers.IO) { configureServer(server, dir) }
         val connected = connect(server, dir)
-        val jar = ServerProcess.pickJar(dir) ?: error(context.getString(R.string.error_no_jar))
+        val jar = ServerProcess.pickJar(dir) ?: if (ServerProcess.forgeArgsFile(dir) != null) "" else error(context.getString(R.string.error_no_jar))
         val jvm = JvmSettings(
             memoryMb = server.memoryMb,
             preset = runCatching { JvmFlagPreset.valueOf(server.jvmPreset) }.getOrDefault(JvmFlagPreset.Aikar),
@@ -343,7 +357,8 @@ class ServerManager @Inject constructor(
         )
         val addonArgs = addons.prepare(server, dir, publicPorts(server))
         addons.takeNotes(id).forEach(process::note)
-        process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime) + compat.jvmArgs(dir) + addonArgs))
+        val appendNogui = !server.proxy && !dev.xcrafttm.hostlet.mcjars.Software.isLimbo(server.software)
+        process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime) + compat.jvmArgs(dir) + addonArgs, appendNogui = appendNogui))
         scope.launch { runCatching { addons.finishMap(server, dir) { command -> send(id, command) } } }
         if (Connector.isProxy(server)) {
             // A proxy brings its servers along.

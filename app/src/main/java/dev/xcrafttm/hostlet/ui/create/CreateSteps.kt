@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -240,7 +241,15 @@ internal fun GameStep(ui: CreateUi, update: Update, next: () -> Unit) {
         }
         Grouped(title = stringResource(R.string.game_who)) {
             row {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = s.adminName,
+                        onValueChange = { v -> update { it.copy(adminName = v.filter { c -> c.isLetterOrDigit() || c == '_' || c == '.' || c == '*' }.take(17)) } },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.wizard_admin_name)) },
+                        supportingText = { Text(stringResource(R.string.wizard_admin_name_help)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     OutlinedTextField(
                         value = s.maxPlayers, onValueChange = { v -> update { it.copy(maxPlayers = v.filter(Char::isDigit).take(4)) } }, singleLine = true,
                         label = { Text(stringResource(R.string.game_max_players)) }, isError = ui.maxPlayersValue == null,
@@ -250,6 +259,7 @@ internal fun GameStep(ui: CreateUi, update: Update, next: () -> Unit) {
             }
             row { GroupSwitch(stringResource(R.string.game_whitelist), stringResource(R.string.game_whitelist_help), s.whitelist, icon = Icons.AutoMirrored.Rounded.PlaylistAddCheck, tone = Tone.Primary) { v -> update { it.copy(whitelist = v) } } }
             row { GroupSwitch(stringResource(R.string.game_online), stringResource(R.string.game_online_help), s.onlineMode, icon = Icons.Rounded.VerifiedUser, tone = Tone.Primary) { v -> update { it.copy(onlineMode = v) } } }
+            row { GroupSwitch(stringResource(R.string.wizard_spawn_protection), stringResource(R.string.wizard_spawn_protection_help), s.spawnProtection, icon = Icons.Rounded.Security, tone = Tone.Secondary) { v -> update { it.copy(spawnProtection = v) } } }
         }
         Grouped(title = stringResource(R.string.game_world)) {
             row {
@@ -440,6 +450,6 @@ internal fun ReviewStep(ui: CreateUi, bedrock: Boolean, voice: Boolean, via: Boo
             Text(if (on.isEmpty()) stringResource(R.string.review_no_features) else on.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
         }
         Text(stringResource(R.string.review_change_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!ui.proxy && !ui.app) EulaSection(s.eula) { v -> update { it.copy(eula = v) } }
+        if (!ui.proxy && !ui.app && !ui.limbo) EulaSection(s.eula) { v -> update { it.copy(eula = v) } }
     }
 }

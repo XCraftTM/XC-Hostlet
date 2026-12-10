@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,12 +26,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Warning
@@ -119,7 +125,7 @@ fun CreateServerScreen(onClose: () -> Unit, onCreated: (Long) -> Unit, vm: Creat
             label = "step",
         ) { step ->
             when (step) {
-                Step.Software -> SoftwareStep(ui, vm::pickSoftware, vm::loadTypes, vm::openModpacks, if (vm.pumpkinAvailable) ({ vm.pickPumpkin(); Unit }) else null, if (vm.pumpkinAvailable) ({ kind -> vm.pickApp(kind); Unit }) else null) { uri -> vm.importServer(uri, onCreated) }
+                Step.Software -> SoftwareStep(ui, vm::pickSoftware, vm::applyPreset, vm::loadTypes, vm::openModpacks, if (vm.pumpkinAvailable) ({ vm.pickPumpkin(); Unit }) else null, if (vm.pumpkinAvailable) ({ kind -> vm.pickApp(kind); Unit }) else null) { uri -> vm.importServer(uri, onCreated) }
                 Step.Modpack -> ModpackStep(ui, vm::searchPacks, vm::pickPack)
                 Step.Version -> VersionStep(ui, vm::setSearch, vm::setSnapshots, { vm.pickVersion(it) }, { vm.loadVersions() })
                 Step.Build -> BuildStep(ui, vm::pickBuild, { vm.loadBuilds() }, { vm.toSettings() })
@@ -208,11 +214,54 @@ private fun StartTile(icon: @Composable () -> Unit, label: String, enabled: Bool
     }
 }
 
+/**
+ * Reorders mcjars categories so phone-friendly, actively maintained servers (Leaf, Paper, Purpur,
+ * Fabric, NeoForge, Vanilla, Velocity) appear first under Recommended and niche/legacy jars stay lower.
+ */
+internal fun prioritizeSoftwareCategories(raw: Map<String, Map<String, SoftwareType>>): List<Pair<String, Map<String, SoftwareType>>> {
+    val all = LinkedHashMap<String, SoftwareType>()
+    raw.values.forEach { all.putAll(it) }
+    val topOrder = listOf("LEAF", "PAPER", "PURPUR", "FABRIC", "NEOFORGE", "VANILLA", "VELOCITY")
+    val top = LinkedHashMap<String, SoftwareType>()
+    topOrder.forEach { id -> all[id]?.let { top[id] = it } }
+    val out = ArrayList<Pair<String, Map<String, SoftwareType>>>()
+    if (top.isNotEmpty()) out += "recommended" to top
+    raw.forEach { (category, types) ->
+        val rest = types.filterKeys { it !in top }
+        if (rest.isNotEmpty()) out += (if (category == "recommended") "established" else category) to rest
+    }
+    // Merge any duplicate category keys (e.g. remaining recommended items folded into established).
+    val merged = LinkedHashMap<String, LinkedHashMap<String, SoftwareType>>()
+    out.forEach { (cat, map) -> merged.getOrPut(cat) { LinkedHashMap() }.putAll(map) }
+    return merged.entries.map { it.key to it.value }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit, modpacks: () -> Unit, pumpkin: (() -> Unit)?, app: ((String) -> Unit)?, import: (android.net.Uri) -> Unit) = Loaded(ui.types, retry) { categories ->
+private fun SoftwareStep(
+    ui: CreateUi,
+    pick: (String) -> Unit,
+    preset: (ServerPreset) -> Unit,
+    retry: () -> Unit,
+    modpacks: () -> Unit,
+    pumpkin: (() -> Unit)?,
+    app: ((String) -> Unit)?,
+    import: (android.net.Uri) -> Unit,
+) = Loaded(ui.types, retry) { rawCategories ->
+    val categories = remember(rawCategories) { prioritizeSoftwareCategories(rawCategories) }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let(import) }
     androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "presets") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.wizard_presets_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PresetCard(Icons.Rounded.Group, Tone.Primary, stringResource(R.string.preset_smp_title), stringResource(R.string.preset_smp_sub), !ui.creating) { preset(ServerPreset.FriendsSmp) }
+                    PresetCard(Icons.Rounded.Devices, Tone.Tertiary, stringResource(R.string.preset_crossplay_title), stringResource(R.string.preset_crossplay_sub), !ui.creating) { preset(ServerPreset.CrossPlay) }
+                    PresetCard(Icons.Rounded.AutoAwesome, Tone.Secondary, stringResource(R.string.preset_creative_title), stringResource(R.string.preset_creative_sub), !ui.creating) { preset(ServerPreset.CreativeBuild) }
+                    PresetCard(Icons.Rounded.Extension, Tone.Primary, stringResource(R.string.preset_modded_title), stringResource(R.string.preset_modded_sub), !ui.creating) { preset(ServerPreset.ModdedCoop) }
+                }
+            }
+        }
         item(key = "start") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StartTile({ IconBadge(Icons.Rounded.Inventory2, tone = Tone.Tertiary, size = 44.dp) }, stringResource(R.string.start_modpack), !ui.creating, Modifier.weight(1f), modpacks)
@@ -240,7 +289,12 @@ private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit
                     Column(verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap)) {
                         types.entries.forEachIndexed { i, (id, type) ->
                             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = dev.xcrafttm.hostlet.ui.common.Expressive.segment(i, types.size)) {
-                                SoftwareRow(id, type, recommended = id == "PAPER") { pick(id) }
+                                val badge = when (id) {
+                                    "LEAF" -> stringResource(R.string.wizard_best_phone)
+                                    "PAPER" -> stringResource(R.string.category_recommended)
+                                    else -> null
+                                }
+                                SoftwareRow(id, type, badge = badge) { pick(id) }
                             }
                         }
                     }
@@ -251,7 +305,18 @@ private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit
 }
 
 @Composable
-private fun SoftwareRow(id: String, type: SoftwareType, recommended: Boolean, onClick: () -> Unit) {
+private fun PresetCard(icon: androidx.compose.ui.graphics.vector.ImageVector, tone: Tone, title: String, subtitle: String, enabled: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(22.dp), modifier = Modifier.width(196.dp).jelly(0.96f)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconBadge(icon, tone = tone, size = 38.dp)
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun SoftwareRow(id: String, type: SoftwareType, badge: String?, onClick: () -> Unit) {
     val info = Software.info(id, type)
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         SoftwareIcon(id, type, 34.dp)
@@ -259,7 +324,7 @@ private fun SoftwareRow(id: String, type: SoftwareType, recommended: Boolean, on
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(type.name, style = MaterialTheme.typography.titleSmall)
-                if (recommended) Text(stringResource(R.string.category_recommended), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                if (badge != null) Text(badge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 if (type.deprecated || type.experimental) Text(stringResource(if (type.deprecated) R.string.deprecated else R.string.experimental), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
             type.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }

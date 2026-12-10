@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
@@ -49,8 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.xcrafttm.hostlet.R
+import dev.xcrafttm.hostlet.ui.common.Choice
 import dev.xcrafttm.hostlet.ui.common.Expressive
 import dev.xcrafttm.hostlet.ui.common.segmentOf
+import dev.xcrafttm.hostlet.ui.detail.ConfigDocument
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,9 +88,31 @@ fun PropertiesScreen(onBack: () -> Unit, vm: PropertiesViewModel = hiltViewModel
                 placeholder = { Text(stringResource(R.string.search_settings)) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
+            Choice(
+                PropertyCategory.entries,
+                ui.category,
+                label = { c ->
+                    stringResource(
+                        when (c) {
+                            PropertyCategory.All -> R.string.props_cat_all
+                            PropertyCategory.Gameplay -> R.string.props_cat_gameplay
+                            PropertyCategory.World -> R.string.props_cat_world
+                            PropertyCategory.Access -> R.string.props_cat_access
+                            PropertyCategory.Performance -> R.string.props_cat_performance
+                            PropertyCategory.Advanced -> R.string.props_cat_advanced
+                        },
+                    )
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                onSelect = vm::setCategory,
+            )
             LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Expressive.Gap)) {
                 itemsIndexed(ui.visible, key = { _, row -> row.key }) { i, row ->
-                    PropertyItem(row, managed = row.key in vm.managed, modifier = Modifier.animateItem().segmentOf(i, ui.visible.size)) { vm.set(row.key, it) }
+                    PropertyItem(
+                        row, managed = row.key in vm.managed,
+                        modifier = Modifier.animateItem().segmentOf(i, ui.visible.size),
+                        onReset = { vm.reset(row.key) },
+                    ) { vm.set(row.key, it) }
                 }
             }
         }
@@ -96,19 +121,27 @@ fun PropertiesScreen(onBack: () -> Unit, vm: PropertiesViewModel = hiltViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PropertyItem(row: PropertyRow, managed: Boolean, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+private fun PropertyItem(row: PropertyRow, managed: Boolean, modifier: Modifier = Modifier, onReset: () -> Unit, onChange: (String) -> Unit) {
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    row.key, style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Monospace,
+                    ConfigDocument.humanLabel(row.key),
+                    style = MaterialTheme.typography.titleSmall,
                     color = if (row.changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    row.key, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.outline,
                 )
                 val desc = if (managed) stringResource(R.string.managed_by_app) else row.doc?.description
                 desc?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
+            if (row.changed && !managed) {
+                IconButton(onClick = onReset) { Icon(Icons.Rounded.RestartAlt, stringResource(R.string.props_reset), tint = MaterialTheme.colorScheme.primary) }
+            }
             if (row.isBoolean) {
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(4.dp))
                 Switch(checked = row.value == "true", onCheckedChange = { onChange(it.toString()) }, enabled = !managed)
             }
         }
