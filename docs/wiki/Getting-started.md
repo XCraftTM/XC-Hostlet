@@ -43,7 +43,8 @@ Tap **New server** and follow the steps:
 3. **Basics.** A name and how much memory the server gets. The slider only goes as far as the
    phone can spare right now.
 4. **Game.** Game mode, difficulty and the like. All of it can be changed later.
-5. **Features.** Bedrock players, voice chat and a world map, each one switch.
+5. **Features.** Public address, Bedrock players, other Minecraft versions, voice chat, world map and sleep when empty, each one switch.
+6. **Check and create.** Review every section (tap any block to edit it), read and accept the **Minecraft EULA** (`aka.ms/MinecraftEULA`), and create the server.
 
 The first start downloads the server and the Java it needs. After that, the round start button
 on the server's card starts it, and the same button, now square, stops it.

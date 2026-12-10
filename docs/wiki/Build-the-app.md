@@ -30,10 +30,12 @@ apksigner verify --print-certs app-debug.apk | grep SHA-256
 Put that value into the gateway's `HOSTLET_APP_DIGESTS`. Several values, separated by commas, let
 both the official app and yours register.
 
-## Releases
+## Releases and CI
 
-`./release.sh 1.2.3` builds the minified, signed APK and checks its signature against the
-gateway's. `./release.sh 1.2.3 publish` also tags the commit and creates the GitHub release.
+`./release.sh 1.1.0` builds the minified, signed APK and checks its signature against the
+gateway's. `./release.sh 1.1.0 publish` also tags the commit and creates the GitHub release.
+Unit tests and Rust gateway checks also run automatically via GitHub Actions
+(`.github/workflows/ci.yml`).
 
 ## Layout
 

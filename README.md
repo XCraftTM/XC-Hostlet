@@ -17,10 +17,10 @@ No rented server, no PC that has to stay on.
 
 <br>
 
-<img src="docs/images/servers.png" alt="The server list" width="24%">
 <img src="docs/images/wizard.png" alt="Creating a server" width="24%">
-<img src="docs/images/switch.png" alt="Changing software or version" width="24%">
-<img src="docs/images/settings.png" alt="Settings" width="24%">
+<img src="docs/images/features.png" alt="Server features" width="24%">
+<img src="docs/images/review.png" alt="Review and Minecraft EULA" width="24%">
+<img src="docs/images/system.png" alt="System load, storage and web dashboard" width="24%">
 
 </div>
 
@@ -58,8 +58,8 @@ Bedrock players (Geyser) and proximity voice chat are one switch each.
 
 ### Players at a glance
 
-Who is online, who may join, who may not. Each player's health, inventory with the game's
-item pictures, position and statistics.
+Who is online, who may join, who may not. Each player's health, live-synced game mode,
+inventory with the game's item pictures, position and statistics.
 
 Kick, ban, teleport, give items, send a title: for one player or several at once, also
 while the server is stopped.
@@ -69,9 +69,9 @@ while the server is stopped.
 
 ### It looks after itself
 
-Restarts after a crash and tells you why it crashed. Sleeps while nobody plays and wakes
-on the first join. Scheduled backups, restarts and commands. Starts with the phone if
-you want.
+Restarts after a crash and tells you why it crashed. Updates server builds automatically,
+sleeps while nobody plays and wakes on the first join. Scheduled backups, restarts and
+commands. Starts with the phone if you want.
 
 Warns before storage runs out or the phone gets too hot.
 
@@ -145,14 +145,16 @@ The build runs in a Docker image with the Android SDK, NDK and Rust; nothing els
 ```sh
 ./build.sh assembleDebug            # app/build/outputs/apk/debug/app-debug.apk
 ./build.sh testDebugUnitTest
-./release.sh 1.0.0                  # minified, signed release APK (add "publish" to release it)
+./release.sh 1.1.0                  # minified, signed release APK (add "publish" to release it)
 ```
 
 Every build is signed with the key in `.signing/` (not in the repository). The gateway only
 accepts apps signed with a key it knows, so a build with your own key needs your own gateway
 (see [gateway/README.md](gateway/README.md)).
 
-How the project is laid out and what was decided why is in [docs/PLAN.md](docs/PLAN.md).
+Guides and troubleshooting live in the [wiki](https://github.com/XCraftTM/XC-Hostlet/wiki);
+release history is in [CHANGELOG.md](CHANGELOG.md), and architecture notes are in
+[docs/PLAN.md](docs/PLAN.md).
 
 ## License
 

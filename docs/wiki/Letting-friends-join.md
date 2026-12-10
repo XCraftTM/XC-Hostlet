@@ -32,14 +32,16 @@ tries to join, the phone shows a notification with an **Allow** button.
 
 ## Bedrock players (phones, consoles, Windows edition)
 
-Switch on **Bedrock players** in the server's features. The app installs Geyser and Floodgate and
-sets them up. Bedrock players then join with the same address; the card shows a second line
-labelled BEDROCK with the address and, where needed, the port.
+Open **Network > Manage features** (or the server's top-right menu > **Features**) and switch on
+**Bedrock players**. The app installs Geyser and Floodgate and sets them up. Bedrock players then
+join with the same address; the card shows a second line labelled BEDROCK with the address and,
+where needed, the port.
 
 ## Voice chat
 
-Switch on **Voice chat** in the server's features. The app installs Simple Voice Chat and opens
-the port it needs through the gateway. Players need the Simple Voice Chat mod in their own game.
+Switch on **Voice chat** in **Network > Manage features**. The app installs Simple Voice Chat and
+opens the port it needs through the gateway. Players need the Simple Voice Chat mod in their own
+game.
 
 ## Several servers behind one address
 

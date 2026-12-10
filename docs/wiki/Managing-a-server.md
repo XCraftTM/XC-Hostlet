@@ -16,8 +16,9 @@ console and offers the place to fix it.
 Everyone the server knows, with what they are (operator, whitelisted, banned), when they were last
 seen and how long they played.
 
-- Tap a player for their page: health, hunger and level, game mode, position, inventory with the
-  game's item pictures, statistics, and actions (message, heal, teleport, kick, ban and more).
+- Tap a player for their page: health, hunger and level, a live-synced game mode menu, position,
+  inventory with the game's item pictures, statistics, and actions (message, heal, teleport, kick,
+  ban and more).
 - Hold a player to choose several, then whitelist, promote, kick or ban them in one step.
 - The megaphone sends a chat message, a title or an action-bar line to everyone.
 
@@ -43,12 +44,19 @@ SD card or a cloud app's folder.
 
 The app makes a backup on its own before it changes a server's software or version.
 
+## Game
+
+Edit the server list message (MOTD) with a 2×8 Minecraft color grid and Bold / Italic / Reset
+buttons, or change difficulty, default game mode, player slots, view distance, PvP, flight and
+hardcore rules.
+
 ## Automation
 
 | Setting | What it does |
 |---|---|
 | Restart after a crash | Starts the server again, at most three times in ten minutes. |
 | Start when the phone starts | Starts this server after the phone was switched on. |
+| Update automatically | Fetches the newest server build for the current Minecraft version before every start. |
 | Sleep when empty | Saves and stops the server when nobody is online. It stays in the server list; the first player who joins wakes it and joins again a moment later. |
 | Notify when a player joins | One notification per join. |
 | Scheduled tasks | Restart, save, backup, announcement or any command, every so many minutes or at a time of day. |
