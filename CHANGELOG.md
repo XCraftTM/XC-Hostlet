@@ -2,6 +2,26 @@
 
 All notable changes to XC Hostlet are documented in this file.
 
+## [1.2.0] - 2026-12-10
+
+### Added
+- **Leaf-first Quick-Start Presets & Prioritized Software List:** New goal-based wizard presets (**Friends SMP**, **Cross-Play**, **Creative Build**, **Modded Co-op**) prioritizing **Leaf** for phone performance, with Leaf (*Best for phones*), Paper, Purpur, Fabric, NeoForge, Vanilla, and Velocity moved to the top of the software picker.
+- **Wizard Admin & Spawn Protection Setup:** Optional Minecraft username field in the wizard automatically adds you to `ops.json` (and `whitelist.json` when whitelisting is enabled), with Spawn Protection defaulting to off so friends can build right away.
+- **Visual Config Editor with HOCON & Syntax Safety:** Structured **Visual / Raw** editor for `.yml`, `.yaml`, `.toml`, `.json`, `.properties`, `.cfg`, `.ini`, and **HOCON `.conf`** (BlueMap, Sponge, LuckPerms), with live option search (by label, key, section, comment, or value), pre-save syntax validation, and one-tap **Restore previous** backups.
+- **Expressive Plugin/Mod Config Picker Sheet:** Replaced the cramped dialog with a Material 3 Expressive bottom sheet grouped by subfolder (`General`, `Maps`, `Storages`, …), format icons/badges, and search for plugins/mods with many config files.
+- **Folder Search in Files Tab:** Search inside the current folder and subfolders by **File name**, **Content (key / value)**, or **Both**, with line-number snippets that open directly into the Visual Editor pre-filtered to your query.
+- **Gameplay Power Tools & Per-Software Tuning:** Added a 64×64 `server-icon.png` gallery picker with live server-list preview, **Phone performance** profiles (*Cool & battery*, *Balanced*, *Maximum*), live/offline **World rules** (`level.dat` gamerules), Resource Pack URL with automatic SHA-1 hashing, sticky **Restart to apply** banner across tabs, and dedicated **Software tuning** cards for **Leaf**, **Purpur**, **Paper-family**, and **Pumpkin**.
+- **Categorized `server.properties`:** Added filter chips (`All`, `Gameplay`, `World`, `Access`, `Performance`, `Advanced`), human-readable labels above monospace keys, and per-setting Reset buttons.
+- **Modded Helper Mods & `ViaFabric`:** Bundled 53 prebuilt **Fabric, NeoForge, and Forge** helper mod jars (`1.16.5`–`26.3`) for live player telemetry and actions over `.mcmanager.sock`, enabled **ViaFabric + ViaBackwards** on Fabric/Quilt, and added **BungeeCord/Waterfall** add-on support plus **BlueMap** on Sponge.
+- **Expanded Proxy & Connector Support:** Added automatic **FabricProxy-Lite** (Fabric/Quilt behind Velocity), **Pumpkin** Velocity forwarding, **BungeeCord / Waterfall** proxy wiring (`config.yml` + `spigot.yml`), compatibility checks in the visual Server Network connector, and full `config.yml` editing in the Proxy tab.
+- **Automation & Task Scheduler Overhaul:** Replaced the narrow task dialog with a spacious full-width Material 3 Expressive bottom sheet featuring 2-column action cards, a new **Stop server** action, optional task names, **weekday selection** (Mon–Sun + Every day / Weekdays / Weekend), custom minute intervals, configurable **player warning countdowns** (`0s`–`5m`), configurable **backup retention**, multi-line console commands, quick-add templates, tap-to-edit, **Run now** button, and last-run timestamps (Room AutoMigration v13 → v14).
+
+### Fixed & Hardened
+- **Modern Forge / NeoForge Launch:** Allowed starting servers that launch via `@libraries/.../unix_args.txt` even when no root `.jar` file is present.
+- **Limbo Support (`NanoLimbo`, `LooHP Limbo`):** Skips unnecessary EULA/Gameplay/Worlds/Players steps & tabs, sets lightweight `256 MB` / `None` JVM defaults, patches NanoLimbo `settings.yml` `bind.port`, and detects Limbo startup lines cleanly.
+- **Proxy & Limbo CLI Flags:** Stopped appending `nogui` when launching proxies and limbo servers; added metadata/loader aliases for `LEGACY_FABRIC`, `LOOHP_LIMBO`, and `ARCLIGHT`.
+- **Files Tab Auto-Refresh:** Automatically refreshes the active folder listing when switching back to the Files tab.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added
