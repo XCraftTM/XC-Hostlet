@@ -43,5 +43,8 @@ class SoftwareInfoTest {
             SoftwareRole.Limbo,
             Software.info("NANOLIMBO", SoftwareType(name = "NanoLimbo", categories = listOf("limbo"))).role,
         )
+        assertTrue(Software.isLimbo("NANOLIMBO"))
+        assertTrue(Software.isLimbo("LOOHP_LIMBO"))
+        assertFalse(Software.isLimbo("LEAF"))
     }
 }

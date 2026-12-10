@@ -11,7 +11,14 @@ import java.nio.channels.UnresolvedAddressException
 
 /** Writes what the app manages: EULA consent, port and MOTD. */
 internal fun configureServer(server: ServerEntity, dir: File) {
-    if (server.eulaAccepted) File(dir, "eula.txt").writeText("# Accepted in XC Hostlet (https://aka.ms/MinecraftEULA)\neula=true\n")
+    val limbo = dev.xcrafttm.hostlet.mcjars.Software.isLimbo(server.software)
+    if (server.eulaAccepted && !server.proxy && !limbo) {
+        File(dir, "eula.txt").writeText("# Accepted in XC Hostlet (https://aka.ms/MinecraftEULA)\neula=true\n")
+    }
+    if (limbo) {
+        LimboConfig.setPort(dir, server.software, server.port)
+        return
+    }
     if (!server.proxy) {
         val file = File(dir, "server.properties")
         // The port is managed by the app; the MOTD only starts as the server's name.
@@ -21,6 +28,22 @@ internal fun configureServer(server: ServerEntity, dir: File) {
         return
     }
     ProxyConfig.setPort(dir, server.software, server.port)
+}
+
+/** Sets the listening port of lightweight Limbo servers in their config files. */
+object LimboConfig {
+    fun setPort(dir: File, software: String, port: Int) {
+        when (software.uppercase()) {
+            "NANOLIMBO" -> {
+                val file = File(dir, "settings.yml")
+                if (file.isFile) SoftwareConfigs.writeYamlPath(file, "bind.port", port.toString())
+            }
+            else -> {
+                // LoohpLimbo reads server-port from server.properties.
+                ServerProperties.update(File(dir, "server.properties"), mapOf("server-port" to port.toString()))
+            }
+        }
+    }
 }
 
 /** An error in words a player-turned-host understands, where the cause is a common one. */

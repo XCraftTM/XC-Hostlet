@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -38,7 +39,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.xcrafttm.hostlet.R
 import dev.xcrafttm.hostlet.ServerRoute
+import dev.xcrafttm.hostlet.data.ServerDao
+import dev.xcrafttm.hostlet.servers.Connector
 import dev.xcrafttm.hostlet.servers.Pumpkin
+import dev.xcrafttm.hostlet.servers.ServerManager
 import dev.xcrafttm.hostlet.ui.common.Choice
 import dev.xcrafttm.hostlet.ui.common.GroupSwitch
 import dev.xcrafttm.hostlet.ui.common.Grouped
@@ -52,12 +56,18 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
-/** The settings of `velocity.toml` people change most. */
+/** Proxy flavour handled by [ProxyTab]. */
+enum class ProxyKind { Velocity, Bungee }
+
+/** The settings of `velocity.toml` or BungeeCord/Waterfall `config.yml` people change most. */
 data class ProxyUi(
     /** False until the proxy has started once and written its config. */
     val exists: Boolean = false,
+    val kind: ProxyKind = ProxyKind.Velocity,
     val motd: String = "", val maxPlayers: String = "", val onlineMode: Boolean = true, val forceKey: Boolean = true,
     val kickExisting: Boolean = false, val logAddresses: Boolean = true,
+    /** BungeeCord/Waterfall `ip_forward`. */
+    val ipForward: Boolean = true,
     /** Older Velocity: one setting (DISABLED, DESCRIPTION, MODS, ALL). Null when the config has the section instead. */
     val pingPassthrough: String? = null,
     /** Newer Velocity: what the server list takes from the servers behind the proxy, part by part. */
@@ -67,9 +77,153 @@ data class ProxyUi(
     val saved: Boolean = false,
 )
 
+/** Pure read/write helpers for Velocity `velocity.toml` and BungeeCord/Waterfall `config.yml`. */
+object ProxyConfigCodec {
+    val PASS = listOf("description", "favicon", "players", "version", "modinfo")
+
+    fun loadVelocity(file: File): ProxyUi {
+        if (!file.isFile) return ProxyUi(kind = ProxyKind.Velocity)
+        fun top(key: String) = Pumpkin.read(file, "", key)
+        val lines = file.readLines()
+        val start = lines.indexOfFirst { it.trim() == "[servers]" }
+        val section = if (start < 0) emptyList() else lines.drop(start + 1).takeWhile { !it.trimStart().startsWith("[") || it.contains('=') }
+        val servers = section.map { it.trim() }.filter { '=' in it && !it.startsWith("#") && !it.startsWith("try") }
+            .map { it.substringBefore('=').trim().trim('"') to it.substringAfter('=').trim().trim('"') }
+        val order = Regex("\"([^\"]+)\"").findAll(section.joinToString(" ").substringAfter("try", "").substringBefore("]")).map { it.groupValues[1] }.toList()
+        return ProxyUi(
+            exists = true, kind = ProxyKind.Velocity, motd = top("motd").orEmpty(), maxPlayers = top("show-max-players").orEmpty(),
+            onlineMode = top("online-mode") != "false", forceKey = top("force-key-authentication") != "false",
+            kickExisting = top("kick-existing-players") == "true", logAddresses = top("enable-player-address-logging") != "false",
+            pingPassthrough = if (lines.any { it.trim() == "[ping-passthrough]" }) null else top("ping-passthrough")?.uppercase() ?: "DISABLED",
+            pass = PASS.filter { Pumpkin.read(file, "ping-passthrough", it) == "true" }.toSet(),
+            servers = servers, order = order,
+        )
+    }
+
+    fun saveVelocity(file: File, u: ProxyUi) {
+        val top = buildMap {
+            put("motd", Pumpkin.quote(u.motd)); put("show-max-players", (u.maxPlayers.toIntOrNull() ?: 500).toString())
+            put("online-mode", u.onlineMode.toString()); put("force-key-authentication", u.forceKey.toString())
+            put("kick-existing-players", u.kickExisting.toString()); put("enable-player-address-logging", u.logAddresses.toString())
+            if (u.pingPassthrough != null) put("ping-passthrough", Pumpkin.quote(u.pingPassthrough))
+        }
+        Pumpkin.configure(file, if (u.pingPassthrough != null) mapOf("" to top) else mapOf("" to top, "ping-passthrough" to PASS.associateWith { (it in u.pass).toString() }))
+    }
+
+    fun loadBungee(file: File): ProxyUi {
+        if (!file.isFile) return ProxyUi(kind = ProxyKind.Bungee)
+        val lines = file.readLines()
+        if (lines.none { it.trimEnd() == "servers:" }) return ProxyUi(kind = ProxyKind.Bungee)
+
+        fun unquote(v: String) = v.trim().removeSurrounding("'").removeSurrounding("\"").replace("''", "'")
+        fun topVal(key: String): String? =
+            lines.firstOrNull { !it.startsWith(" ") && it.trimStart().startsWith("$key:") }?.substringAfter(':')?.let(::unquote)
+
+        // First listener's motd, max_players, priorities
+        var motd = ""
+        var maxPlayers = ""
+        val order = mutableListOf<String>()
+        val listStart = lines.indexOfFirst { it.trimEnd() == "listeners:" }
+        if (listStart >= 0) {
+            var i = listStart + 1
+            var inPrio = false
+            var prioIndent = 0
+            while (i < lines.size && (lines[i].startsWith(" ") || lines[i].startsWith("-") || lines[i].isBlank())) {
+                val t = lines[i].trim()
+                val indent = lines[i].takeWhile { it == ' ' }.length
+                if (inPrio) {
+                    if (t.startsWith("-") && indent >= prioIndent) {
+                        order += unquote(t.removePrefix("-"))
+                        i++; continue
+                    } else if (t.isNotEmpty()) {
+                        inPrio = false
+                    }
+                }
+                when {
+                    t.startsWith("motd:") && motd.isEmpty() -> motd = unquote(t.substringAfter(':'))
+                    t.startsWith("max_players:") && maxPlayers.isEmpty() -> maxPlayers = unquote(t.substringAfter(':'))
+                    t == "priorities:" -> { inPrio = true; prioIndent = indent }
+                }
+                i++
+            }
+        }
+
+        // Top-level `servers:` entries
+        val servers = mutableListOf<Pair<String, String>>()
+        val srvStart = lines.indexOfFirst { it.trimEnd() == "servers:" }
+        if (srvStart >= 0) {
+            var i = srvStart + 1
+            var current: String? = null
+            while (i < lines.size && (lines[i].startsWith(" ") || lines[i].isBlank())) {
+                val raw = lines[i]
+                val indent = raw.takeWhile { it == ' ' }.length
+                val t = raw.trim()
+                if (t.isNotEmpty() && !t.startsWith("#")) {
+                    if (indent == 2 && t.endsWith(":")) {
+                        current = t.removeSuffix(":").trim()
+                    } else if (indent >= 4 && t.startsWith("address:") && current != null) {
+                        servers += current to unquote(t.substringAfter(':'))
+                    }
+                }
+                i++
+            }
+        }
+
+        return ProxyUi(
+            exists = true,
+            kind = ProxyKind.Bungee,
+            motd = motd,
+            maxPlayers = maxPlayers,
+            onlineMode = topVal("online_mode") != "false",
+            ipForward = topVal("ip_forward") == "true",
+            logAddresses = topVal("log_pings") != "false",
+            servers = servers,
+            order = order,
+        )
+    }
+
+    fun saveBungee(file: File, u: ProxyUi) {
+        if (!file.isFile) return
+        val lines = file.readLines().toMutableList()
+        fun setTop(key: String, value: String) {
+            val idx = lines.indexOfFirst { !it.startsWith(" ") && it.trimStart().startsWith("$key:") }
+            if (idx >= 0) lines[idx] = "$key: $value" else lines += "$key: $value"
+        }
+        setTop("online_mode", u.onlineMode.toString())
+        setTop("ip_forward", u.ipForward.toString())
+        setTop("log_pings", u.logAddresses.toString())
+
+        val listStart = lines.indexOfFirst { it.trimEnd() == "listeners:" }
+        if (listStart >= 0) {
+            val escapedMotd = "'${u.motd.replace("'", "''")}'"
+            val max = (u.maxPlayers.toIntOrNull() ?: 100).toString()
+            var setMotd = false
+            var setMax = false
+            var i = listStart + 1
+            while (i < lines.size && (lines[i].startsWith(" ") || lines[i].startsWith("-") || lines[i].isBlank())) {
+                val trimmed = lines[i].trimStart()
+                val indent = lines[i].takeWhile { it == ' ' }
+                if (!setMotd && trimmed.startsWith("motd:")) {
+                    lines[i] = "${indent}motd: $escapedMotd"; setMotd = true
+                } else if (!setMax && trimmed.startsWith("max_players:")) {
+                    lines[i] = "${indent}max_players: $max"; setMax = true
+                }
+                i++
+            }
+        }
+        file.writeText(lines.joinToString("\n", postfix = "\n"))
+    }
+}
+
 @HiltViewModel
-class ProxyViewModel @Inject constructor(savedState: SavedStateHandle, @ApplicationContext context: Context) : ViewModel() {
-    private val file = File(context.filesDir, "servers/${savedState.toRoute<ServerRoute>().id}/velocity.toml")
+class ProxyViewModel @Inject constructor(
+    savedState: SavedStateHandle,
+    @ApplicationContext context: Context,
+    private val dao: ServerDao,
+    private val manager: ServerManager,
+) : ViewModel() {
+    private val id = savedState.toRoute<ServerRoute>().id
+    private val dir = File(context.filesDir, "servers/$id")
     private val _ui = MutableStateFlow(ProxyUi())
     val ui: StateFlow<ProxyUi> = _ui
     private var loaded = ProxyUi()
@@ -77,25 +231,13 @@ class ProxyViewModel @Inject constructor(savedState: SavedStateHandle, @Applicat
     init { load() }
 
     fun load() = viewModelScope.launch {
+        val software = dao.get(id)?.software.orEmpty()
+        val kind = if (Connector.isBungee(software)) ProxyKind.Bungee else ProxyKind.Velocity
         val read = withContext(Dispatchers.IO) {
-            if (!file.isFile) return@withContext ProxyUi()
-            fun top(key: String) = Pumpkin.read(file, "", key)
-            // "[servers]" holds name = "address" lines and the order as try = ["a", "b"].
-            val lines = file.readLines()
-            val start = lines.indexOfFirst { it.trim() == "[servers]" }
-            val section = if (start < 0) emptyList() else lines.drop(start + 1).takeWhile { !it.trimStart().startsWith("[") || it.contains('=') }
-            val servers = section.map { it.trim() }.filter { '=' in it && !it.startsWith("#") && !it.startsWith("try") }
-                .map { it.substringBefore('=').trim().trim('"') to it.substringAfter('=').trim().trim('"') }
-            val order = Regex("\"([^\"]+)\"").findAll(section.joinToString(" ").substringAfter("try", "").substringBefore("]")).map { it.groupValues[1] }.toList()
-            ProxyUi(
-                exists = true, motd = top("motd").orEmpty(), maxPlayers = top("show-max-players").orEmpty(),
-                onlineMode = top("online-mode") != "false", forceKey = top("force-key-authentication") != "false",
-                kickExisting = top("kick-existing-players") == "true", logAddresses = top("enable-player-address-logging") != "false",
-                // The section replaced the single setting; a config has one or the other.
-                pingPassthrough = if (lines.any { it.trim() == "[ping-passthrough]" }) null else top("ping-passthrough")?.uppercase() ?: "DISABLED",
-                pass = PASS.filter { Pumpkin.read(file, "ping-passthrough", it) == "true" }.toSet(),
-                servers = servers, order = order,
-            )
+            when (kind) {
+                ProxyKind.Bungee -> ProxyConfigCodec.loadBungee(File(dir, "config.yml"))
+                ProxyKind.Velocity -> ProxyConfigCodec.loadVelocity(File(dir, "velocity.toml"))
+            }
         }
         loaded = read
         _ui.value = read
@@ -107,21 +249,18 @@ class ProxyViewModel @Inject constructor(savedState: SavedStateHandle, @Applicat
     fun save() = viewModelScope.launch {
         val u = _ui.value
         withContext(Dispatchers.IO) {
-            val top = buildMap {
-                put("motd", Pumpkin.quote(u.motd)); put("show-max-players", (u.maxPlayers.toIntOrNull() ?: 500).toString())
-                put("online-mode", u.onlineMode.toString()); put("force-key-authentication", u.forceKey.toString())
-                put("kick-existing-players", u.kickExisting.toString()); put("enable-player-address-logging", u.logAddresses.toString())
-                if (u.pingPassthrough != null) put("ping-passthrough", Pumpkin.quote(u.pingPassthrough))
+            when (u.kind) {
+                ProxyKind.Bungee -> ProxyConfigCodec.saveBungee(File(dir, "config.yml"), u)
+                ProxyKind.Velocity -> ProxyConfigCodec.saveVelocity(File(dir, "velocity.toml"), u)
             }
-            Pumpkin.configure(file, if (u.pingPassthrough != null) mapOf("" to top) else mapOf("" to top, "ping-passthrough" to PASS.associateWith { (it in u.pass).toString() }))
         }
+        if (manager.isRunning(id)) manager.markRestartNeeded(id)
         loaded = u
         _ui.update { it.copy(saved = true) }
     }
 
     companion object {
-        /** The parts of the newer `[ping-passthrough]` section. */
-        val PASS = listOf("description", "favicon", "players", "version", "modinfo")
+        val PASS = ProxyConfigCodec.PASS
     }
 }
 
@@ -149,30 +288,36 @@ internal fun ProxyTab(running: Boolean, vm: ProxyViewModel = hiltViewModel()) {
                         )
                     }
                 }
-                row {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.proxy_ping), style = MaterialTheme.typography.titleSmall)
-                        val single = ui.pingPassthrough
-                        if (single != null) {
-                            val opts = listOf("DISABLED" to R.string.proxy_ping_off, "DESCRIPTION" to R.string.proxy_ping_description, "MODS" to R.string.proxy_ping_mods, "ALL" to R.string.proxy_ping_all)
-                            Choice(opts.map { it.first }, single, { v -> stringResource(opts.first { it.first == v }.second) }) { value ->
-                                vm.update { it.copy(pingPassthrough = value) }
-                            }
-                        } else {
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("description" to R.string.proxy_ping_description, "favicon" to R.string.proxy_ping_icon, "players" to R.string.proxy_ping_players, "version" to R.string.proxy_ping_version, "modinfo" to R.string.proxy_ping_mods).forEach { (key, label) ->
-                                    FilterChip(selected = key in ui.pass, onClick = { vm.update { it.copy(pass = if (key in it.pass) it.pass - key else it.pass + key) } }, label = { Text(stringResource(label)) })
+                if (ui.kind == ProxyKind.Velocity) {
+                    row {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.proxy_ping), style = MaterialTheme.typography.titleSmall)
+                            val single = ui.pingPassthrough
+                            if (single != null) {
+                                val opts = listOf("DISABLED" to R.string.proxy_ping_off, "DESCRIPTION" to R.string.proxy_ping_description, "MODS" to R.string.proxy_ping_mods, "ALL" to R.string.proxy_ping_all)
+                                Choice(opts.map { it.first }, single, { v -> stringResource(opts.first { it.first == v }.second) }) { value ->
+                                    vm.update { it.copy(pingPassthrough = value) }
+                                }
+                            } else {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf("description" to R.string.proxy_ping_description, "favicon" to R.string.proxy_ping_icon, "players" to R.string.proxy_ping_players, "version" to R.string.proxy_ping_version, "modinfo" to R.string.proxy_ping_mods).forEach { (key, label) ->
+                                        FilterChip(selected = key in ui.pass, onClick = { vm.update { it.copy(pass = if (key in it.pass) it.pass - key else it.pass + key) } }, label = { Text(stringResource(label)) })
+                                    }
                                 }
                             }
+                            Text(stringResource(R.string.proxy_ping_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(stringResource(R.string.proxy_ping_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
             Grouped(title = stringResource(R.string.game_who)) {
                 row { GroupSwitch(stringResource(R.string.game_online), stringResource(R.string.game_online_help), ui.onlineMode, icon = Icons.Rounded.VerifiedUser, tone = Tone.Primary) { v -> vm.update { it.copy(onlineMode = v) } } }
-                row { GroupSwitch(stringResource(R.string.proxy_force_key), stringResource(R.string.proxy_force_key_help), ui.forceKey, icon = Icons.Rounded.Key, tone = Tone.Secondary) { v -> vm.update { it.copy(forceKey = v) } } }
-                row { GroupSwitch(stringResource(R.string.proxy_kick_existing), stringResource(R.string.proxy_kick_existing_help), ui.kickExisting, icon = Icons.AutoMirrored.Rounded.Logout, tone = Tone.Tertiary) { v -> vm.update { it.copy(kickExisting = v) } } }
+                if (ui.kind == ProxyKind.Velocity) {
+                    row { GroupSwitch(stringResource(R.string.proxy_force_key), stringResource(R.string.proxy_force_key_help), ui.forceKey, icon = Icons.Rounded.Key, tone = Tone.Secondary) { v -> vm.update { it.copy(forceKey = v) } } }
+                    row { GroupSwitch(stringResource(R.string.proxy_kick_existing), stringResource(R.string.proxy_kick_existing_help), ui.kickExisting, icon = Icons.AutoMirrored.Rounded.Logout, tone = Tone.Tertiary) { v -> vm.update { it.copy(kickExisting = v) } } }
+                } else {
+                    row { GroupSwitch(stringResource(R.string.proxy_ip_forward), stringResource(R.string.proxy_ip_forward_help), ui.ipForward, icon = Icons.Rounded.Hub, tone = Tone.Secondary) { v -> vm.update { it.copy(ipForward = v) } } }
+                }
                 row { GroupSwitch(stringResource(R.string.proxy_log_addresses), stringResource(R.string.proxy_log_addresses_help), ui.logAddresses, icon = Icons.Rounded.Public, tone = Tone.Secondary) { v -> vm.update { it.copy(logAddresses = v) } } }
             }
             Grouped(title = stringResource(R.string.proxy_servers)) {

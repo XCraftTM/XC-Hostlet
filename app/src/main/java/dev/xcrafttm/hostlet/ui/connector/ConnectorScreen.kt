@@ -122,7 +122,13 @@ private fun Board(proxies: List<ServerEntity>, backends: List<ServerEntity>, lin
 
         var dragFrom by remember { mutableStateOf<Long?>(null) }
         var dragAt by remember { mutableStateOf(Offset.Zero) }
-        val target = dragFrom?.let { proxyPos.entries.firstOrNull { rect(it.value).inflate(24f).contains(dragAt) }?.key }
+        val draggedBackend = dragFrom?.let { id -> backends.firstOrNull { it.id == id } }
+        val target = draggedBackend?.let { b ->
+            proxyPos.entries.firstOrNull { (pid, pos) ->
+                val p = proxies.firstOrNull { it.id == pid } ?: return@firstOrNull false
+                Connector.isCompatible(p, b) && rect(pos).inflate(24f).contains(dragAt)
+            }?.key
+        }
 
         val lineColor = MaterialTheme.colorScheme.primary
         val dragColor = MaterialTheme.colorScheme.tertiary
@@ -149,7 +155,7 @@ private fun Board(proxies: List<ServerEntity>, backends: List<ServerEntity>, lin
             }
             backends.forEach { b ->
                 val pos = backendPos.getValue(b.id)
-                val supported = Connector.isBackend(b)
+                val supported = Connector.isBackend(b) && (proxies.isEmpty() || proxies.any { Connector.isCompatible(it, b) })
                 val start = rect(pos)
                 Node(
                     b.name,
@@ -164,7 +170,10 @@ private fun Board(proxies: List<ServerEntity>, backends: List<ServerEntity>, lin
                                     onDragStart = { o -> dragFrom = b.id; dragAt = Offset(start.left + o.x, start.top + o.y) },
                                     onDrag = { change, amount -> change.consume(); dragAt += amount },
                                     onDragEnd = {
-                                        proxyPos.entries.firstOrNull { rect(it.value).inflate(24f).contains(dragAt) }?.let { link(b.id, it.key) }
+                                        proxyPos.entries.firstOrNull { (pid, pPos) ->
+                                            val p = proxies.firstOrNull { it.id == pid } ?: return@firstOrNull false
+                                            Connector.isCompatible(p, b) && rect(pPos).inflate(24f).contains(dragAt)
+                                        }?.let { link(b.id, it.key) }
                                         dragFrom = null
                                     },
                                     onDragCancel = { dragFrom = null },

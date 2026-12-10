@@ -32,6 +32,7 @@ object Software {
         "QUILT" to Extra("Fabric"),
         "VELOCITY_CTD" to Extra("Velocity", listOf(SoftwareTag.Performance)),
         "CANVAS" to Extra("Folia", listOf(SoftwareTag.Multithreaded, SoftwareTag.Performance)),
+        "ARCLIGHT" to Extra("Forge", listOf(SoftwareTag.Configurable)),
         "MOHIST" to Extra("Forge"),
         "YOUER" to Extra("NeoForge"),
         "MAGMA" to Extra("NeoForge"),
@@ -40,8 +41,10 @@ object Software {
         "LEAVES" to Extra("Paper", listOf(SoftwareTag.Technical)),
         "ASPAPER" to Extra("Paper", listOf(SoftwareTag.Slime)),
         "LEGACYFABRIC" to Extra("Fabric", listOf(SoftwareTag.Legacy)),
+        "LEGACY_FABRIC" to Extra("Fabric", listOf(SoftwareTag.Legacy)),
         "PLUTO" to Extra("Pufferfish", listOf(SoftwareTag.Performance)),
         "LOOHPLIMBO" to Extra(tags = listOf(SoftwareTag.Lightweight)),
+        "LOOHP_LIMBO" to Extra(tags = listOf(SoftwareTag.Lightweight)),
         "NANOLIMBO" to Extra(tags = listOf(SoftwareTag.Lightweight)),
     )
 
@@ -72,6 +75,10 @@ object Software {
     }
 
     /** Whether servers of this software are proxies (stop/flags defaults, no world). */
-    fun isProxy(id: String, type: SoftwareType?): Boolean =
+    fun isProxy(id: String, type: SoftwareType? = null): Boolean =
         type?.let { "proxy" in it.categories } ?: (id.uppercase() in setOf("VELOCITY", "BUNGEECORD", "WATERFALL", "VELOCITY_CTD"))
+
+    /** Whether servers of this software are lightweight limbos (no worlds, no EULA, no plugins). */
+    fun isLimbo(id: String, type: SoftwareType? = null): Boolean =
+        type?.let { "limbo" in it.categories } ?: (id.uppercase() in setOf("LOOHP_LIMBO", "LOOHPLIMBO", "NANOLIMBO"))
 }

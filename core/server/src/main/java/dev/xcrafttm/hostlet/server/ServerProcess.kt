@@ -28,6 +28,8 @@ data class ServerLaunch(
     val systemJvmArgs: List<String> = emptyList(),
     /** Start [jar] even when a Forge/NeoForge args file exists (e.g. to use a starter jar). */
     val forceJar: Boolean = false,
+    /** Append `nogui` for vanilla/Bukkit/modded Minecraft jars (proxies and limbos have no GUI). */
+    val appendNogui: Boolean = true,
 )
 
 /** One running Minecraft server process with its console. */
@@ -67,7 +69,7 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
             }
             val serverArgs = JvmArgs.split(launch.jvm.serverArgs)
             addAll(serverArgs)
-            if ("nogui" !in serverArgs && "--nogui" !in serverArgs) add("nogui")
+            if (launch.appendNogui && "nogui" !in serverArgs && "--nogui" !in serverArgs) add("nogui")
         }
         append("> java ${args.joinToString(" ")}")
         run(launch.directory, DONE) { launcher.processBuilder(launch.runtime, launch.directory, args, launch.systemJvmArgs) }
@@ -271,6 +273,6 @@ class ServerProcess(private val launcher: JavaLauncher, private val scope: Corou
         }.getOrNull()
 
         private val STOPPING = Regex("(?i)stopping (the )?server|closing server|shutting down")
-        private val DONE = Regex("""Done \(\d+[.,]\d+s\)!|Listening on /""")
+        private val DONE = Regex("""Done \(\d+[.,]\d+s\)!|Listening on /|Server started on /|Limbo server listening""")
     }
 }

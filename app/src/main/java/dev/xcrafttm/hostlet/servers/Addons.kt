@@ -26,13 +26,24 @@ import javax.inject.Singleton
 
 /** How a server takes add-ons. */
 enum class Platform(val folder: String?, val geyser: String?) {
-    Bukkit("plugins", "spigot"), Velocity("plugins", "velocity"), Fabric("mods", "fabric"), NeoForge("mods", "neoforge"),
-    Forge("mods", null), Other(null, null);
+    Bukkit("plugins", "spigot"),
+    Velocity("plugins", "velocity"),
+    Bungee("plugins", "bungeecord"),
+    Sponge("plugins", null),
+    Fabric("mods", "fabric"),
+    NeoForge("mods", "neoforge"),
+    Forge("mods", null),
+    Other(null, null);
+
+    val isPluginPlatform: Boolean get() = this == Bukkit || this == Velocity || this == Bungee || this == Sponge
+    val isProxyPlatform: Boolean get() = this == Velocity || this == Bungee
 
     companion object {
         fun of(software: String): Platform = when {
             Software.pluginLoaders(software).any { it in setOf("paper", "spigot", "bukkit", "folia") } -> Bukkit
             software.uppercase().startsWith("VELOCITY") -> Velocity
+            software.uppercase() in setOf("BUNGEECORD", "WATERFALL") -> Bungee
+            software.uppercase().startsWith("SPONGE") -> Sponge
             software.uppercase() in setOf("FABRIC", "QUILT") -> Fabric
             software.uppercase() == "NEOFORGE" -> NeoForge
             software.uppercase() == "FORGE" -> Forge
@@ -43,24 +54,24 @@ enum class Platform(val folder: String?, val geyser: String?) {
 
 /** Modrinth loader names per server software. */
 object Software {
-    fun pluginLoaders(software: String): List<String> = when (software.uppercase()) {
-        "PURPUR" -> listOf("purpur", "paper", "spigot", "bukkit")
-        "FOLIA", "CANVAS" -> listOf("folia")
-        "PAPER", "LEAF", "PUFFERFISH", "LEAVES", "DIVINEMC", "PLUTO", "ASPAPER" -> listOf("paper", "spigot", "bukkit")
-        "SPIGOT", "MOHIST", "ARCLIGHT", "YOUER", "MAGMA" -> listOf("spigot", "bukkit")
-        "VELOCITY", "VELOCITY_CTD" -> listOf("velocity")
-        "BUNGEECORD" -> listOf("bungeecord")
-        "WATERFALL" -> listOf("waterfall", "bungeecord")
-        "SPONGE" -> listOf("sponge")
+    fun pluginLoaders(software: String): List<String> = when {
+        software.uppercase() == "PURPUR" -> listOf("purpur", "paper", "spigot", "bukkit")
+        software.uppercase() in setOf("FOLIA", "CANVAS") -> listOf("folia")
+        software.uppercase() in setOf("PAPER", "LEAF", "PUFFERFISH", "LEAVES", "DIVINEMC", "PLUTO", "ASPAPER") -> listOf("paper", "spigot", "bukkit")
+        software.uppercase() in setOf("SPIGOT", "MOHIST", "ARCLIGHT", "YOUER", "MAGMA") -> listOf("spigot", "bukkit")
+        software.uppercase() in setOf("VELOCITY", "VELOCITY_CTD") -> listOf("velocity")
+        software.uppercase() == "BUNGEECORD" -> listOf("bungeecord")
+        software.uppercase() == "WATERFALL" -> listOf("waterfall", "bungeecord")
+        software.uppercase().startsWith("SPONGE") -> listOf("sponge")
         else -> emptyList()
     }
 
     fun modLoaders(software: String): List<String> = when (software.uppercase()) {
         "FABRIC" -> listOf("fabric")
         "QUILT" -> listOf("quilt", "fabric")
-        "FORGE", "MOHIST" -> listOf("forge")
+        "FORGE", "MOHIST", "ARCLIGHT" -> listOf("forge")
         "NEOFORGE", "YOUER", "MAGMA" -> listOf("neoforge")
-        "LEGACYFABRIC" -> listOf("legacy-fabric")
+        "LEGACY_FABRIC", "LEGACYFABRIC" -> listOf("legacy-fabric")
         else -> emptyList()
     }
 }
@@ -90,7 +101,7 @@ class Addons @Inject constructor(
      * plugin, which passes the players' voice connections on to whichever server they are on, so
      * the servers behind the proxy need no voice port of their own.
      */
-    fun voiceSupported(server: ServerEntity) = Platform.of(server.software) != Platform.Other
+    fun voiceSupported(server: ServerEntity) = Platform.of(server.software).let { it != Platform.Other && it != Platform.Sponge }
 
     /** Servers with Bedrock built in (no Geyser to install). */
     fun bedrockBuiltIn(server: ServerEntity) = Pumpkin.isPumpkin(server.software)
@@ -143,7 +154,9 @@ class Addons @Inject constructor(
     // ----------------------------------------------------------------------------- world map
 
     /** Whether a world map (BlueMap) can be offered for [server]. */
-    fun mapSupported(server: ServerEntity) = Platform.of(server.software).let { it == Platform.Bukkit || it == Platform.Fabric || it == Platform.Forge || it == Platform.NeoForge }
+    fun mapSupported(server: ServerEntity) = Platform.of(server.software).let {
+        it == Platform.Bukkit || it == Platform.Fabric || it == Platform.Forge || it == Platform.NeoForge || it == Platform.Sponge
+    }
 
     fun mapEnabled(server: ServerEntity) = prefs.getBoolean("map-${server.id}", false) && mapSupported(server)
     fun setMapEnabled(server: ServerEntity, on: Boolean) = prefs.edit().putBoolean("map-${server.id}", on).apply()
@@ -191,15 +204,17 @@ class Addons @Inject constructor(
     }
 
     /** What the gateway has to forward for [server]. */
-    /** Players with other Minecraft versions may join (ViaVersion + ViaBackwards): plugin servers and Velocity. */
-    fun viaSupported(server: ServerEntity) = Platform.of(server.software).let { it == Platform.Bukkit || it == Platform.Velocity }
+    /** Players with other Minecraft versions may join (ViaVersion/ViaFabric + ViaBackwards): plugin servers, Fabric/Quilt, and proxies. */
+    fun viaSupported(server: ServerEntity) = Platform.of(server.software).let {
+        it == Platform.Bukkit || it == Platform.Velocity || it == Platform.Bungee || it == Platform.Fabric
+    }
     fun viaEnabled(server: ServerEntity) = prefs.getBoolean("via-${server.id}", false) && viaSupported(server)
     fun setViaEnabled(server: ServerEntity, on: Boolean) = prefs.edit().putBoolean("via-${server.id}", on).apply()
 
     fun forwards(server: ServerEntity): Map<String, Int> = buildMap {
         if (server.bedrock && bedrockSupported(server)) put(Gateway.BEDROCK, bedrockPort(server))
         // The proxy's voice plugin listens on the proxy's own port (UDP).
-        if (server.voiceChat && voiceSupported(server)) put(Gateway.VOICE, if (Platform.of(server.software) == Platform.Velocity) server.port else voicePort(server))
+        if (server.voiceChat && voiceSupported(server)) put(Gateway.VOICE, if (Platform.of(server.software).isProxyPlatform) server.port else voicePort(server))
     }
 
     /**
@@ -234,13 +249,42 @@ class Addons @Inject constructor(
             if (advertised.isNotEmpty()) flags += "-DgeyserAdvertiseAddresses=${advertised.joinToString(",")}"
         }
 
-        // --- Helper plugin: live player data and actions for the players tab (Paper-like servers)
+        // --- Helper plugin/mod: live player data and actions for the players tab
         if (platform == Platform.Bukkit) runCatching {
             val jar = File(folder, Bridge.JAR)
             val packaged = context.assets.open("helper/${Bridge.JAR}").use { it.readBytes() }
-            if (!File(folder, Bridge.JAR + ".disabled").exists() && (!jar.isFile || jar.length() != packaged.size.toLong())) { folder.mkdirs(); jar.writeBytes(packaged) }
+            if (!File(folder, Bridge.JAR + ".disabled").exists() && (!jar.isFile || !jar.readBytes().contentEquals(packaged))) {
+                folder.mkdirs()
+                jar.writeBytes(packaged)
+            }
             // A socket left behind by a killed server would look like a running helper.
             File(dir, Bridge.SOCKET).delete()
+        } else if (platform == Platform.Fabric || platform == Platform.NeoForge || platform == Platform.Forge) runCatching {
+            val entry = HelperMods.find(platform, server.version)
+            val jar = File(folder, Bridge.JAR)
+            if (entry != null) {
+                val packaged = context.assets.open(entry.assetPath).use { it.readBytes() }
+                if (!File(folder, Bridge.JAR + ".disabled").exists() && (!jar.isFile || !jar.readBytes().contentEquals(packaged))) {
+                    folder.mkdirs()
+                    jar.writeBytes(packaged)
+                }
+                File(dir, Bridge.SOCKET).delete()
+            } else if (jar.isFile) {
+                // Server version changed to one without a bundled helper mod; remove the mismatched jar so startup never crashes.
+                jar.delete()
+                File(dir, Bridge.SOCKET).delete()
+            }
+        }
+
+        // --- FabricProxy-Lite: automatic Velocity forwarding mod for Fabric/Quilt backends behind a proxy
+        if (platform == Platform.Fabric) {
+            val behindProxy = server.proxyId != null
+            manage("fabricproxy-${server.id}", folder, FABRIC_PROXY_FILES, behindProxy)
+            if (behindProxy) {
+                folder.mkdirs()
+                runCatching { modrinthLatest("fabric-api", server, platform, folder, "fabric-api") }
+                runCatching { modrinthLatest("fabricproxy-lite", server, platform, folder, "fabricproxy") }
+            }
         }
 
         // --- World map
@@ -262,9 +306,16 @@ class Addons @Inject constructor(
         manage("via-jar-${server.id}", folder, VIA_FILES, via)
         if (via) {
             folder.mkdirs()
-            // Newer clients need ViaVersion, older ones ViaBackwards on top of it. They need no setup.
-            runCatching { modrinthLatest("viaversion", server, platform, folder, "viaversion") }
-            runCatching { modrinthLatest("viabackwards", server, platform, folder, "viabackwards") }
+            if (platform == Platform.Fabric) {
+                // On Fabric/Quilt, ViaFabric embeds ViaVersion; ViaBackwards lets older clients join too.
+                runCatching { modrinthLatest("fabric-api", server, platform, folder, "fabric-api") }
+                runCatching { modrinthLatest("viafabric", server, platform, folder, "viafabric") }
+                runCatching { modrinthLatest("viabackwards", server, platform, folder, "viabackwards") }
+            } else {
+                // Newer clients need ViaVersion, older ones ViaBackwards on top of it. They need no setup.
+                runCatching { modrinthLatest("viaversion", server, platform, folder, "viaversion") }
+                runCatching { modrinthLatest("viabackwards", server, platform, folder, "viabackwards") }
+            }
         }
 
         // --- Voice chat
@@ -273,7 +324,7 @@ class Addons @Inject constructor(
         if (voice) {
             runCatching { installVoiceChat(server, platform, folder) }
             val host = publicPorts[Gateway.VOICE]?.let { port -> "${gateway.config.value.host}:$port" }
-            if (platform == Platform.Velocity) {
+            if (platform.isProxyPlatform) {
                 // -1: the same port number as the proxy itself.
                 val config = File(dir, "plugins/voicechat/voicechat-proxy.properties").apply { parentFile?.mkdirs() }
                 ServerProperties.update(config, mapOf("port" to "-1", "voice_host" to (host ?: "")))
@@ -327,7 +378,7 @@ class Addons @Inject constructor(
         if (fresh && have("geyser") && have("floodgate")) return
         official("geyser", key, folder)
         // Floodgate lets Bedrock players in with their Microsoft account alone.
-        if (platform == Platform.Bukkit || platform == Platform.Velocity) official("floodgate", key, folder)
+        if (platform.isPluginPlatform) official("floodgate", key, folder)
         else {
             modrinthLatest("floodgate", server, platform, folder, "floodgate")
             if (platform == Platform.Fabric) modrinthLatest("fabric-api", server, platform, folder, "fabric-api")
@@ -354,7 +405,7 @@ class Addons @Inject constructor(
 
     private suspend fun modrinthLatest(project: String, server: ServerEntity, platform: Platform, folder: File, namePart: String) {
         if (folder.listFiles().orEmpty().any { it.name.lowercase().contains(namePart) && it.name.endsWith(".jar") }) return
-        val loaders = if (platform == Platform.Bukkit || platform == Platform.Velocity) Software.pluginLoaders(server.software) else Software.modLoaders(server.software)
+        val loaders = if (platform.isPluginPlatform) Software.pluginLoaders(server.software) else Software.modLoaders(server.software)
         // A proxy's own version says nothing about Minecraft versions: its newest plugin build fits.
         var version = Modrinth.preferred(modrinth.versions(project, loaders, server.version.takeIf { !server.proxy }), loaders)
         if (version == null && !server.proxy) {
@@ -416,7 +467,8 @@ class Addons @Inject constructor(
         val GEYSER_FILES = Regex("^(geyser|floodgate)")
         val VOICE_FILES = Regex("voicechat")
         val MAP_FILES = Regex("bluemap")
-        val VIA_FILES = Regex("^via(version|backwards)")
+        val VIA_FILES = Regex("^via(version|backwards|fabric)")
+        val FABRIC_PROXY_FILES = Regex("^fabricproxy")
 
         /** BlueMap's `core.conf` as it writes it itself (5.x), with the download accepted and one render thread. */
         const val BLUEMAP_CORE = """# Written by XC Hostlet when the world map was switched on in the app. Switching it on
