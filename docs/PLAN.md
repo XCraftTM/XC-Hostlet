@@ -1,24 +1,25 @@
 # XC Hostlet – Plan
 
 XC Hostlet is an Android app (Kotlin, Jetpack Compose, Material 3 Expressive) that hosts one or more
-Minecraft: Java Edition servers on the phone and makes them reachable from the internet through a
-pluggable tunnel provider. Server software is picked from [mcjars.app](https://mcjars.app), like the
-"Server Version" page of the Calagopus Minecraft Server Manager extension.
+Minecraft: Java Edition servers (plus Pumpkin and Node.js/Python apps) on the phone and makes them
+reachable from the internet through the XC Hostlet gateway. Server software is picked from
+[mcjars.app](https://mcjars.app), like the "Server Version" page of the Calagopus Minecraft Server
+Manager extension.
 
-Audience: the author and friends first, but built so it can be published later (no hard-wired private
-infrastructure, every user connects their own accounts/servers, licenses and store policies respected).
+Audience: the author and friends first, published as GPL-3.0 free software on GitHub (Obtainium)
+with a self-hostable gateway (no accounts, no tracking, licenses respected).
 
 ## 1. Key decisions
 
 | Topic | Decision |
 |---|---|
 | UI | Jetpack Compose, `MaterialExpressiveTheme`, dynamic color, expressive motion and shapes |
-| Stack | Kotlin, Coroutines/Flow, Hilt, Room, DataStore, Ktor client, kotlinx.serialization |
-| Native | one Rust library (`hostlet-native`, cargo-ndk, JNI/uniffi): Java launcher helper, playit agent core, later shared Minecraft data code |
-| Java runtime | JREs for Android (8, 17, 21, 25) downloaded at runtime per server need, never bundled |
-| Process model | every server is its own child process, started through a launcher in `jniLibs` (W^X safe) |
-| Background | foreground service type `specialUse`, wake + wifi lock, battery optimization hint |
-| Reachability | LAN-only by default (with LAN-world discovery); optional `TunnelProvider`: playit.gg (all software), self-hosted frp (Docker Compose) |
+| Stack | Kotlin, Coroutines/Flow, Hilt, Room (schema v13), Ktor client, kotlinx.serialization, Coil 3 |
+| Native | C helpers built with NDK (`native/launcher`, `native/exec`, `native/syslookup`) + Java 8 `native/tools` JAR + prebuilt `libdatachannel-java.so` |
+| Java runtime | JREs for Android (8, 17, 21, 25) downloaded on demand per server need (mirrored on GitHub with pinned SHA-256; optional bundling via `HOSTLET_BUNDLE_JAVA=1`) |
+| Process model | every server is its own child process, started through `libhostletlaunch.so` (Java), `linker64` (Pumpkin) or `libhostletexec.so` `LD_PRELOAD` (Node.js/Python) |
+| Background | foreground service type `specialUse`, wake + wifi lock, battery optimization hint, boot receiver |
+| Reachability | LAN-only by default (with LAN-world discovery); optional XC Hostlet gateway (`gateway/`, Rust + Android Key Attestation, TCP + UDP forwards, shared Bedrock port 19132) |
 | Language | all code and docs in English; app UI German + English |
 | Name | XC Hostlet (no "Minecraft" in the name – Mojang brand guidelines) |
 
@@ -115,40 +116,26 @@ Same flow and API usage as `calagopus-mc-server-manager/src/versions.rs` + `Serv
 Wizard: software (grid with icons/colors by category) → version → build → name, RAM, port →
 EULA → install with progress.
 
-## 4. Reachability: tunnel providers
+## 4. Reachability: LAN & XC Hostlet gateway
 
-```kotlin
-interface TunnelProvider {
-    val id: String
-    suspend fun authorize(context: AuthContext): AuthResult        // e.g. playit claim flow
-    suspend fun ensureTunnel(server: ServerId, proto: Proto, localPort: Int): Endpoint
-    suspend fun start(); suspend fun stop()
-    val status: StateFlow<TunnelStatus>
-}
-```
+### XC Hostlet gateway (`gateway/`, active since Phase 5/6)
+- Standalone Rust/Tokio server (`gateway/`, Docker Compose & GHCR image) that routes
+  `<name>.<domain>:25565` by reading the Minecraft handshake hostname, routes Bedrock HTTP
+  signaling on shared port `19132` by Host header, and allocates persistent TCP+UDP extra ports
+  (`HOSTLET_PORTS`) for Bedrock game traffic and Simple Voice Chat (UDP relayed through the control
+  port).
+- No user accounts: each device creates a hardware-backed EC key in Android Keystore (`DeviceKey`)
+  with an Android Key Attestation chain verified by `gateway/src/attest.rs` (validity dates,
+  Google hardware roots, hardware security level, package name & signing certificate digest).
+- Client in `core/tunnel` (`Gateway.kt`, `UdpRelay.kt`, `DeviceKey.kt`).
 
-### Minekube Connect – dropped (user decision 2026-12-04)
-Researched and rejected: on the free plan every endpoint is listed publicly in Minekube's server
-browser (and offline servers redirect to their hub; hiding needs Plus at $10/month), and there is
-no Fabric/Forge/NeoForge connector. Not suitable for private servers with friends.
-
-### playit.gg (all server software)
-- Agent: `playit-agent-core` (Rust, BSD-2-Clause, github.com/playit-cloud/playit-agent) compiled with
-  cargo-ndk into `hostlet-native`, driven over JNI.
-- Claim flow: app generates a claim code → opens `https://playit.gg/claim/<code>` → polls
-  `POST api.playit.gg/claim/setup` → `/claim/exchange` returns the agent secret → stored with Android
-  Keystore. Then tunnels (`minecraft-java`, later `minecraft-bedrock`) are created through the API.
-- Free tier: 4 ports (= 4 public servers at once), global anycast only; custom domains need Premium.
-- Caveats: the API is undocumented (keep it behind one client class); ToS §3.4 forbids redistributing the
-  service without written consent → every user claims into their **own** account, and ask playit
-  (Developed Methods LLC) for written permission before any public release.
-
-### Self-hosted (option)
-- `selfhost/compose.yml`: `frps` (+ optional `itzg/mc-router` for `name.mc.example.com` hostnames on
-  one port). README with DNS and firewall steps.
-- App embeds `frpc` (Apache-2.0, Go, gomobile `.aar`), configured by address + token or a QR code
-  generated by a small helper script in `selfhost/`.
-- Alternative if one native toolchain is preferred: rathole (Rust). Decide in phase 5.
+### Superseded / rejected alternatives (historical)
+- **Minekube Connect (rejected 2026-12-04):** Free tier lists every endpoint publicly in Minekube's
+  server browser and has no Fabric/Forge/NeoForge connector.
+- **playit.gg (implemented in Phase 4, removed in Phase 6):** Worked via `playit-agent-core`, but
+  was replaced by our own account-free gateway (avoids third-party ToS constraints and gives clean
+  hostnames + Bedrock/Voice port forwarding).
+- **frp / rathole (replaced in Phase 5):** Dropped in favor of the custom Minecraft-aware gateway.
 
 ### LAN only (default, no external provider)
 - External providers are **optional**. A server can run LAN-only: every device in the same WLAN/LAN
@@ -177,24 +164,23 @@ no Fabric/Forge/NeoForge connector. Not suitable for private servers with friend
 ## 6. Architecture
 
 ```
-app/                      Compose UI, navigation, DI wiring
-core/model                shared data types
-core/data                 Room, DataStore, repositories
-core/mcjars               mcjars API client + install engine
-core/runtime              JRE download/verify/select, launcher bridge
-core/server               process lifecycle, console stream, properties, EULA, stats
-core/tunnel               TunnelProvider API + playit / frp / lan implementations
-core/bridge               helper plugin socket client
-feature/servers           list, detail, console
-feature/create            mcjars wizard
-feature/settings          providers, runtimes, app settings
-native/hostlet-native     Rust: launcher, playit agent core, (later) mcmanager-core
-selfhost/                 compose.yml for frps (+ mc-router)
-deploy/                   build images (Android SDK + NDK + Rust), emulator image
+app/                      Compose UI (ui/), server orchestration (servers/), content (Modrinth/modpacks), LAN web dashboard (web/), DI
+core/data                 Room database (v13, exported schemas + AutoMigrations) & DAOs
+core/mcjars               mcjars API client, software metadata & install engine
+core/runtime              JRE + Termux runtime download/verify/select, launcher & network/compat setup
+core/server               process lifecycle, console stream, JVM flags, CPU/RAM process stats
+core/tunnel               XC Hostlet gateway client, UDP relay & Android Keystore DeviceKey
+native/launcher           C launcher (libhostletlaunch.so: dlopen libjli.so, fd 0-2 guard, sysroot remap)
+native/exec               C LD_PRELOAD exec/path wrapper (libhostletexec.so) for Node.js/Python packages
+native/syslookup          C Bionic lookup shim (libhostletsyslookup.so) for Java 21+ FFM
+native/tools              Java 8 helper JAR (trust store builder & network check)
+native/datachannel        Build script for Geyser NetherNet's libdatachannel-java.so
+gateway/                  Rust/Tokio public gateway (attest, control, eventlog, forward, minecraft, protocol)
+deploy/                   Docker build image (JDK 21, Android SDK/NDK, Rust) & emulator image
 ```
 
-Build/test infrastructure reuses the XCMail images where possible (`xcmail-build-android`,
-`xcmail-android-emulator` with KVM); emulator tests drive the app with UI Automator / Compose tests.
+Build/test infrastructure uses `xchostlet-build-android` (via `./build.sh` / `./release.sh`) and
+GitHub Actions CI (`.github/workflows/ci.yml`, `.github/workflows/gateway.yml`).
 
 ## 7. Features
 
@@ -210,12 +196,13 @@ Build/test infrastructure reuses the XCMail images where possible (`xcmail-build
 
 ## 8. Publishing readiness (built in from the start)
 
-- No private infrastructure hard-wired; all endpoints user-configured or official provider APIs.
-- Open-source license screen (JRE GPLv2+CE, playit BSD-2, frp Apache-2.0, …); JREs downloaded, not bundled.
-- Per-server Minecraft EULA consent; privacy policy draft.
-- `specialUse` foreground service justification for Google Play.
-- Written permission from playit.gg before release.
-- Release signing key kept outside git, backed up.
+- Self-hostable gateway (`gateway/stack.yml`, `gateway/compose.yml`) with configurable endpoint in the app.
+- GPL-3.0 license across app and gateway; open-source license screen (`assets/licenses`) and privacy
+  policy (`assets/about/privacy-*.md`); runtimes downloaded on demand with SHA-256 verification.
+- Per-server Minecraft EULA consent.
+- `specialUse` foreground service justification in `AndroidManifest.xml`.
+- Release signing key kept outside git in `.signing/`; `release.sh` checks the APK signature digest
+  against `gateway/compose.yml` before publishing to GitHub Releases / Obtainium.
 
 ## 9. Phases
 
@@ -420,10 +407,25 @@ only appeared in small headings, and none of the Expressive components were used
 - **Colour**: only what is on right now carries `primaryContainer` (a running server's card);
   everything else stays on the surface tones.
 - Done: server list, server screen bar and tabs, players (list, filters, floating bar for several
-  chosen), settings, About, files, backups, worlds, content lists, statistics ranges, first-start
-  pages (turning Material shapes).
-- Still in the old layout inside their cards: the wizard's steps, network, automation, gameplay,
-  proxy and startup tabs, the player page, the system page, dialogs.
-- Checked on the emulator only (dark theme, stopped test server): no crash on any tab; the
-  screens above looked right. Motion cannot be judged from screenshots and was not checked on a
-  device; neither was a running server in the new look after the last changes.
+  chosen, broadcast dialog), settings (app, server, properties, runtimes, About), files, backups,
+  worlds (incl. pre-generation), content lists and project versions, statistics ranges, first-start
+  pages (turning Material shapes), wizard steps (software, version, build, basics, game, features,
+  app, review), network, automation, gameplay, proxy and startup tabs, player page (overview,
+  inventory, stats, actions, teleport dialogs), system page, features sheet and bar editor dialog.
+- Checked on the emulator only for the first batch (dark theme, stopped test server); the second
+  batch (wizard steps, tabs, player page, system page, settings/runtimes/properties, dialogs) built
+  and passed unit tests, visual/motion verification on a device is still open.
+
+## Post-v1.0.0 maintenance round (2026-12-10)
+
+- **UI finish:** Remaining wizard steps, tabs (Network, Automation, Gameplay, Proxy, Startup),
+  PlayerPage, SystemScreen, Settings/Runtimes/Properties and dialogs migrated to Material 3
+  Expressive (`Grouped`, `GroupSwitch`, `Choice`, `segmentOf`, `softSpring`).
+- **Refactoring:** Split `ServerDetailScreen.kt` (1,544 → 363 LOC + 7 tab/dialog files), extracted
+  `ServerInstaller.kt` and `ServerConfig.kt` from `ServerManager.kt`, and split `gateway/src/main.rs`
+  (820 → 139 LOC + `protocol`, `control`, `forward`, `minecraft`, `eventlog`).
+- **Quality, CI & hardening:** Added `.github/workflows/ci.yml` (Rust test+clippy, Android unit
+  tests + debug APK), unit tests for `core:server`, `core:tunnel`, `core:mcjars`, `:app` and all
+  `gateway/` modules, certificate validity checks in `gateway/src/attest.rs`, bounded worker pool /
+  512 MB upload cap / expiring session tokens in `Dashboard.kt`, and aligned `gateway/Cargo.toml`
+  to `GPL-3.0-only`.
