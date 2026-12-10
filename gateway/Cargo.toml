@@ -3,7 +3,7 @@ name = "hostlet-gateway"
 version = "0.1.0"
 edition = "2024"
 description = "Public gateway for XC Hostlet: routes Minecraft players by hostname to phones behind NAT"
-license = "MIT"
+license = "GPL-3.0-only"
 publish = false
 
 [dependencies]

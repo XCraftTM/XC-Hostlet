@@ -30,6 +30,9 @@ import java.net.URLDecoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.concurrent.thread
@@ -51,8 +54,10 @@ class Dashboard @Inject constructor(
 ) {
     private val prefs = context.getSharedPreferences("dashboard", Context.MODE_PRIVATE)
     private val random = SecureRandom()
-    private val tokens = ConcurrentHashMap.newKeySet<String>()
+    /** Issued session tokens mapped to their expiration timestamp (epoch ms). */
+    private val tokens = ConcurrentHashMap<String, Long>()
     private var socket: ServerSocket? = null
+    private var pool: ExecutorService? = null
     private var failures = 0
 
     private val _state = MutableStateFlow(DashboardState())
@@ -66,18 +71,28 @@ class Dashboard @Inject constructor(
         prefs.edit().putBoolean("enabled", on).apply()
         socket?.let { runCatching { it.close() } }
         socket = null
+        pool?.shutdownNow()
+        pool = null
         tokens.clear()
         if (!on) { _state.value = DashboardState(); return }
         val server = (PORT until PORT + 10).firstNotNullOfOrNull { p -> runCatching { ServerSocket(p) }.getOrNull() }
         if (server == null) { _state.value = DashboardState(); return }
+        val workers = Executors.newFixedThreadPool(MAX_CONNECTIONS) { r ->
+            Thread(r, "dashboard-worker").apply { isDaemon = true }
+        }
         socket = server
+        pool = workers
         failures = 0
         _state.value = DashboardState(true, server.localPort, newCode(), addresses())
         thread(isDaemon = true, name = "dashboard") {
             try {
                 while (true) {
                     val client = server.accept()
-                    thread(isDaemon = true) { runCatching { client.use(::handle) } }
+                    try {
+                        workers.execute { runCatching { client.use(::handle) } }
+                    } catch (_: RejectedExecutionException) {
+                        runCatching { client.close() }
+                    }
                 }
             } catch (_: Exception) {
             }
@@ -136,7 +151,7 @@ class Dashboard @Inject constructor(
         }
         if (r.method == "POST" && r.path == "/api/login") return login(r, out)
         val token = r.headers["x-token"] ?: r.query["token"] ?: throw Forbidden()
-        if (tokens.none { MessageDigest.isEqual(it.toByteArray(), token.toByteArray()) }) throw Forbidden()
+        if (!validToken(token)) throw Forbidden()
 
         val segments = r.path.trim('/').split('/')
         if (segments.getOrNull(0) != "api" || segments.getOrNull(1) != "servers") return json(out, 404, buildJsonObject { put("error", "not found") })
@@ -174,21 +189,27 @@ class Dashboard @Inject constructor(
                 out.flush()
             }
             "PUT files" -> {
+                if (r.length < 0 || r.length > MAX_UPLOAD_BYTES) throw IllegalArgumentException("upload too large")
                 val f = file()
                 if (f == root || f.isDirectory) throw IllegalArgumentException("not a file path")
                 f.parentFile?.mkdirs()
                 val tmp = File(f.path + ".upload")
-                tmp.outputStream().use { o ->
-                    val buf = ByteArray(64 * 1024)
-                    var left = r.length
-                    while (left > 0) {
-                        val n = r.body.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-                        if (n < 0) throw java.io.EOFException("upload cut short")
-                        o.write(buf, 0, n); left -= n
+                try {
+                    tmp.outputStream().use { o ->
+                        val buf = ByteArray(64 * 1024)
+                        var left = r.length
+                        while (left > 0) {
+                            val n = r.body.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                            if (n < 0) throw java.io.EOFException("upload cut short")
+                            o.write(buf, 0, n); left -= n
+                        }
                     }
+                    f.delete()
+                    if (!tmp.renameTo(f)) throw java.io.IOException("cannot store the file")
+                } catch (e: Exception) {
+                    tmp.delete()
+                    throw e
                 }
-                f.delete()
-                if (!tmp.renameTo(f)) throw java.io.IOException("cannot store the file")
                 ok(out)
             }
             else -> json(out, 404, buildJsonObject { put("error", "not found") })
@@ -200,14 +221,30 @@ class Dashboard @Inject constructor(
         val code = body(r).jsonObject["code"]?.jsonPrimitive?.content.orEmpty()
         if (MessageDigest.isEqual(code.toByteArray(), _state.value.code.toByteArray())) {
             failures = 0
+            val now = System.currentTimeMillis()
+            pruneTokens(now)
+            while (tokens.size >= MAX_TOKENS) {
+                val oldest = tokens.entries.minByOrNull { it.value }?.key ?: break
+                tokens.remove(oldest)
+            }
             val token = ByteArray(24).also(random::nextBytes).joinToString("") { "%02x".format(it) }
-            tokens += token
+            tokens[token] = now + TOKEN_TTL_MS
             return json(out, 200, buildJsonObject { put("token", token) })
         }
         // Guessing must not pay off: a new code after a few wrong ones.
         if (++failures >= 5) { failures = 0; _state.value = _state.value.copy(code = newCode()) }
         Thread.sleep(800)
         throw Forbidden()
+    }
+
+    private fun validToken(token: String): Boolean {
+        val now = System.currentTimeMillis()
+        pruneTokens(now)
+        return tokens.entries.any { (k, exp) -> exp > now && MessageDigest.isEqual(k.toByteArray(), token.toByteArray()) }
+    }
+
+    private fun pruneTokens(now: Long) {
+        tokens.entries.removeIf { it.value <= now }
     }
 
     private fun servers(): JsonElement = runBlocking {
@@ -227,7 +264,7 @@ class Dashboard @Inject constructor(
     }
 
     private fun body(r: Request): JsonElement {
-        if (r.length > 64 * 1024) throw IllegalArgumentException("too large")
+        if (r.length < 0 || r.length > 64 * 1024) throw IllegalArgumentException("too large")
         val bytes = ByteArray(r.length.toInt())
         var off = 0
         while (off < bytes.size) { val n = r.body.read(bytes, off, bytes.size - off); if (n < 0) break; off += n }
@@ -258,6 +295,10 @@ class Dashboard @Inject constructor(
 
     private companion object {
         const val PORT = 8765
+        const val MAX_CONNECTIONS = 16
+        const val MAX_UPLOAD_BYTES = 512L * 1024 * 1024
+        const val MAX_TOKENS = 32
+        const val TOKEN_TTL_MS = 24L * 60 * 60 * 1000
         val ANSI = Regex("\u001B\\[[;\\d]*m")
     }
 }

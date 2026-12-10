@@ -92,7 +92,12 @@ pub fn verify_chain(chain: &[Vec<u8>], spki: &[u8], app: &AppIdentity) -> Result
         .collect::<Result<_, _>>()
         .map_err(|_| "certificate parse")?;
 
-    // Every certificate is signed by the next one; the last one is one of Google's roots.
+    // Every certificate is valid right now and signed by the next one; the last one is one of Google's roots.
+    for cert in &certs {
+        if !cert.validity().is_valid() {
+            return Err("certificate expired or not yet valid".into());
+        }
+    }
     for pair in certs.windows(2) {
         pair[0].verify_signature(Some(pair[1].public_key())).map_err(|_| "chain signature")?;
     }
@@ -153,4 +158,29 @@ pub fn verify_chain(chain: &[Vec<u8>], spki: &[u8], app: &AppIdentity) -> Result
         if security_level >= 2 { "StrongBox" } else { "TEE" },
         match locked { Some(true) => ", locked", Some(false) => ", unlocked bootloader", None => "" },
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AppIdentity, children, small_int, tlv, verify_chain};
+
+    #[test]
+    fn der_tlv_parses_short_and_long_tags() {
+        // Universal INTEGER 1 (0x02 0x01 0x05) + context-specific tag 709 (0xbf 0x85 0x45 0x02 "hi")
+        let data = [0x02, 0x01, 0x05, 0xbf, 0x85, 0x45, 0x02, b'h', b'i'];
+        let items = children(&data);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0], (0, 2, &[0x05][..]));
+        assert_eq!(small_int(items[0].2), 5);
+        assert_eq!(items[1], (2, 709, &b"hi"[..]));
+        assert!(tlv(&[0x02, 0x05, 0x00]).is_none());
+    }
+
+    #[test]
+    fn verify_chain_rejects_short_or_corrupt_chains() {
+        let app = AppIdentity { package: "dev.xcrafttm.hostlet".into(), digests: vec!["00".into()] };
+        assert_eq!(verify_chain(&[], &[], &app).unwrap_err(), "chain length");
+        assert_eq!(verify_chain(&[vec![1]], &[], &app).unwrap_err(), "chain length");
+        assert_eq!(verify_chain(&[vec![1], vec![2]], &[], &app).unwrap_err(), "certificate parse");
+    }
 }
