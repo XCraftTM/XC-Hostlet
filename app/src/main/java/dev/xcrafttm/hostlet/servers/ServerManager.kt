@@ -1,65 +1,68 @@
 package dev.xcrafttm.hostlet.servers
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Process
+import androidx.core.app.NotificationCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.xcrafttm.hostlet.MainActivity
 import dev.xcrafttm.hostlet.R
 import dev.xcrafttm.hostlet.data.InstallState
+import dev.xcrafttm.hostlet.data.ScheduleDao
 import dev.xcrafttm.hostlet.data.ServerDao
 import dev.xcrafttm.hostlet.data.ServerEntity
+import dev.xcrafttm.hostlet.data.StatDao
 import dev.xcrafttm.hostlet.di.AppScope
-import dev.xcrafttm.hostlet.mcjars.BuildInstaller
-import dev.xcrafttm.hostlet.mcjars.McJarsClient
+import dev.xcrafttm.hostlet.runtime.AndroidCompat
 import dev.xcrafttm.hostlet.runtime.JavaLauncher
-import dev.xcrafttm.hostlet.runtime.JavaRuntimes
 import dev.xcrafttm.hostlet.runtime.NetworkSetup
+import dev.xcrafttm.hostlet.runtime.PackagedRuntimes
 import dev.xcrafttm.hostlet.server.JvmFlagPreset
 import dev.xcrafttm.hostlet.server.JvmSettings
 import dev.xcrafttm.hostlet.server.ServerLaunch
 import dev.xcrafttm.hostlet.server.ServerProcess
 import dev.xcrafttm.hostlet.server.ServerState
 import dev.xcrafttm.hostlet.tunnel.Gateway
+import dev.xcrafttm.hostlet.ui.common.formatMb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Progress of a server installation. */
-data class InstallProgress(val phase: Phase, val message: String = "", val fraction: Float? = null) {
-    enum class Phase { Java, Files, Configure }
-}
-
 /**
- * Owns every server's process, console and installation. Lives as long as the app process;
- * phase 3 binds it to a foreground service so servers keep running in the background.
+ * Owns every server's process, console and lifecycle (start, stop, sleep, crash recovery,
+ * deletion). Installation and build updates are delegated to [ServerInstaller].
  */
 @Singleton
 class ServerManager @Inject constructor(
     @ApplicationContext private val context: Context,
     @AppScope private val scope: CoroutineScope,
     private val dao: ServerDao,
-    private val mcJars: McJarsClient,
-    private val runtimes: JavaRuntimes,
     private val launcher: JavaLauncher,
     private val network: NetworkSetup,
-    private val compat: dev.xcrafttm.hostlet.runtime.AndroidCompat,
-    private val installer: BuildInstaller,
+    private val compat: AndroidCompat,
     val gateway: Gateway,
     val addons: Addons,
-    private val schedules: dev.xcrafttm.hostlet.data.ScheduleDao,
-    private val statDao: dev.xcrafttm.hostlet.data.StatDao,
-    private val modpacks: dev.xcrafttm.hostlet.content.Modpacks,
-    val pumpkinBuilds: PumpkinBuilds,
-    val packaged: dev.xcrafttm.hostlet.runtime.PackagedRuntimes,
+    private val schedules: ScheduleDao,
+    private val statDao: StatDao,
+    private val serverInstaller: ServerInstaller,
 ) {
     private val processes = HashMap<Long, ServerProcess>()
 
@@ -70,8 +73,9 @@ class ServerManager @Inject constructor(
     /** Crash times per server, for the auto-restart limit. */
     private val crashes = HashMap<Long, ArrayDeque<Long>>()
 
-    private val _installs = MutableStateFlow<Map<Long, InstallProgress>>(emptyMap())
-    val installs: StateFlow<Map<Long, InstallProgress>> = _installs.asStateFlow()
+    val installs: StateFlow<Map<Long, InstallProgress>> get() = serverInstaller.installs
+    val pumpkinBuilds: PumpkinBuilds get() = serverInstaller.pumpkinBuilds
+    val packaged: PackagedRuntimes get() = serverInstaller.packaged
 
     private val _errors = MutableStateFlow<Map<Long, String>>(emptyMap())
     /** The last error per server when starting failed before the process ran. */
@@ -87,7 +91,7 @@ class ServerManager @Inject constructor(
     private val wakers = HashMap<Long, WakeListener>()
 
     /** Servers between "start requested" and the process running (runtime download, trust store). */
-    private val preparing = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val preparing = ConcurrentHashMap.newKeySet<Long>()
 
     private val _lastExit = MutableStateFlow<Pair<Int, String>?>(null)
     /** Why Android ended the app while servers ran, last time (text resource, server names). */
@@ -110,15 +114,15 @@ class ServerManager @Inject constructor(
         val prefs = context.getSharedPreferences("state", Context.MODE_PRIVATE)
         val names = prefs.getString("running", "").orEmpty()
         prefs.edit().remove("running").apply()
-        if (names.isEmpty() || android.os.Build.VERSION.SDK_INT < 30) return@runCatching
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        if (names.isEmpty() || Build.VERSION.SDK_INT < 30) return@runCatching
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val exit = am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull() ?: return@runCatching
         val text = when (exit.reason) {
-            android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> R.string.exit_low_memory
-            android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> R.string.exit_battery
-            android.app.ApplicationExitInfo.REASON_USER_REQUESTED, android.app.ApplicationExitInfo.REASON_USER_STOPPED -> R.string.exit_user
-            android.app.ApplicationExitInfo.REASON_CRASH, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, android.app.ApplicationExitInfo.REASON_ANR -> R.string.exit_crash
-            android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED -> return@runCatching
+            ApplicationExitInfo.REASON_LOW_MEMORY -> R.string.exit_low_memory
+            ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> R.string.exit_battery
+            ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_USER_STOPPED -> R.string.exit_user
+            ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_ANR -> R.string.exit_crash
+            ApplicationExitInfo.REASON_PACKAGE_UPDATED -> return@runCatching
             else -> R.string.exit_system
         }
         _lastExit.value = text to names
@@ -129,12 +133,12 @@ class ServerManager @Inject constructor(
      * servers ran): nobody reads their console any more and they still hold their ports.
      */
     private fun killOrphans() = runCatching {
-        val me = android.os.Process.myPid()
+        val me = Process.myPid()
         File("/proc").listFiles { f -> f.name.all(Char::isDigit) }?.forEach { dir ->
             val pid = dir.name.toIntOrNull() ?: return@forEach
             if (pid == me) return@forEach
             val cmd = runCatching { File(dir, "cmdline").readText() }.getOrNull() ?: return@forEach
-            if ("libhostletlaunch.so" in cmd) android.os.Process.killProcess(pid)
+            if ("libhostletlaunch.so" in cmd) Process.killProcess(pid)
         }
     }
 
@@ -204,32 +208,25 @@ class ServerManager @Inject constructor(
         if (process(id).state.value == ServerState.Crashed) start(id)
     }
 
-    /** An error in words a player-turned-host understands, where the cause is a common one. */
-    private fun describe(e: Throwable): String = when {
-        e is java.net.UnknownHostException -> context.getString(R.string.error_offline, e.message ?: "the server")
-        e is java.net.ConnectException || e is java.nio.channels.UnresolvedAddressException -> context.getString(R.string.error_offline, e.message ?: "the server")
-        e is java.net.SocketTimeoutException -> context.getString(R.string.error_timeout)
-        e.message?.contains("ENOSPC") == true || e.message?.contains("No space left") == true -> context.getString(R.string.error_storage)
-        else -> e.message ?: e.toString()
-    }
-
     /** Tells about a crash when the app is not in front: what happened, and the reason when it is a known one. */
-    private fun notifyCrash(server: ServerEntity, restarting: Boolean) { runCatching {
-        val reason = Diagnosis.find(process(server.id).console.value)?.let { context.getString(it.text, it.detail) }
-        val text = context.getString(if (restarting) R.string.notify_crashed else R.string.notify_crashed_stopped) + (reason?.let { " $it" } ?: "")
-        val nm = context.getSystemService(android.app.NotificationManager::class.java)
-        nm.createNotificationChannel(android.app.NotificationChannel(PROBLEMS, context.getString(R.string.channel_problems), android.app.NotificationManager.IMPORTANCE_DEFAULT))
-        val open = android.app.PendingIntent.getActivity(
-            context, 0, android.content.Intent(context, dev.xcrafttm.hostlet.MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        nm.notify(
-            "crash/${server.id}".hashCode(),
-            androidx.core.app.NotificationCompat.Builder(context, PROBLEMS).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(server.name).setContentText(text).setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
-                .setContentIntent(open).setAutoCancel(true).build(),
-        )
-    } }
+    private fun notifyCrash(server: ServerEntity, restarting: Boolean) {
+        runCatching {
+            val reason = Diagnosis.find(process(server.id).console.value)?.let { context.getString(it.text, it.detail) }
+            val text = context.getString(if (restarting) R.string.notify_crashed else R.string.notify_crashed_stopped) + (reason?.let { " $it" } ?: "")
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel(PROBLEMS, context.getString(R.string.channel_problems), NotificationManager.IMPORTANCE_DEFAULT))
+            val open = PendingIntent.getActivity(
+                context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            nm.notify(
+                "crash/${server.id}".hashCode(),
+                NotificationCompat.Builder(context, PROBLEMS).setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(server.name).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                    .setContentIntent(open).setAutoCancel(true).build(),
+            )
+        }
+    }
 
     fun isRunning(id: Long) = process(id).state.value.let { it != ServerState.Stopped && it != ServerState.Crashed }
 
@@ -243,103 +240,14 @@ class ServerManager @Inject constructor(
         }
         // The pack waits in the server's folder until the server itself is installed.
         if (modpack != null) withContext(Dispatchers.IO) {
-            modpack.copyTo(File(server.copy(id = id).directory(context), PENDING_PACK).apply { parentFile?.mkdirs() }, overwrite = true)
+            modpack.copyTo(File(server.copy(id = id).directory(context), ServerInstaller.PENDING_PACK).apply { parentFile?.mkdirs() }, overwrite = true)
         }
         install(id)
         return id
     }
 
     /** (Re)installs the server's build into its folder; worlds and configs stay. */
-    fun install(id: Long) = scope.launch {
-        val server = dao.get(id) ?: return@launch
-        dao.setInstallState(id, InstallState.Installing, null)
-        try {
-            if (Pumpkin.isPumpkin(server.software)) {
-                // Pumpkin is one program file; the server's folder fills itself on the first start.
-                check(Pumpkin.available(context)) { context.getString(R.string.error_pumpkin_device) }
-                progress(id, InstallProgress(InstallProgress.Phase.Files, "Pumpkin"))
-                val build = pumpkinBuilds.resolve(server.buildName)
-                pumpkinBuilds.ensure(build, fresh = true) { done, total ->
-                    progress(id, InstallProgress(InstallProgress.Phase.Files, "Pumpkin ${build.tag}", if (total > 0) done.toFloat() / total else null))
-                }
-                withContext(Dispatchers.IO) { server.directory(context).mkdirs() }
-                dao.get(id)?.let { dao.update(it.copy(buildName = build.tag, version = build.minecraft ?: it.version)) }
-                dao.setInstallState(id, InstallState.Ready, null)
-                _installs.update { it - id }
-                runCatching { pumpkinBuilds.prune(dao.all().filter { Pumpkin.isPumpkin(it.software) }.map { it.buildName }.toSet() + build.tag) }
-                return@launch
-            }
-            if (Apps.isApp(server.software)) {
-                val pkg = Apps.runtimePackage(server)
-                val runtime = packaged.ensure(pkg, Apps.extras(server.software), fresh = server.installState == InstallState.Ready, needs = Apps.needs(server.software)) { done, total ->
-                    progress(id, InstallProgress(InstallProgress.Phase.Java, Apps.name(server.software), if (total > 0) done.toFloat() / total else null))
-                }
-                val dir = server.directory(context)
-                withContext(Dispatchers.IO) {
-                    dir.mkdirs()
-                    val source = File(dir, Apps.PENDING_SOURCE)
-                    if (source.isFile) {
-                        progress(id, InstallProgress(InstallProgress.Phase.Files, source.name))
-                        Apps.unpack(source, dir)
-                        source.delete()
-                    }
-                }
-                dao.get(id)?.let { s ->
-                    // The version is the runtime's without the packaging suffix ("24.23.0-1").
-                    dao.update(s.copy(version = runtime.version.substringAfter(':').substringBefore('-'), serverArgs = s.serverArgs.ifBlank { Apps.presets(s.software, dir).first().command }))
-                }
-                dao.setInstallState(id, InstallState.Ready, null)
-                _installs.update { it - id }
-                return@launch
-            }
-            progress(id, InstallProgress(InstallProgress.Phase.Files, "mcjars.app"))
-            val build = mcJars.builds(server.software, server.version).firstOrNull { it.uuid == server.buildUuid }
-                ?: throw IOException(context.getString(R.string.error_build_missing, server.buildName, server.software, server.version))
-
-            val major = runtimes.majorFor(server.requiredJava)
-            runtimes.ensure(major) { done, total ->
-                progress(id, InstallProgress(InstallProgress.Phase.Java, "Java $major", if (total > 0) done.toFloat() / total else null))
-            }
-
-            val dir = server.directory(context)
-            installer.install(build, dir, object : BuildInstaller.Progress {
-                override fun onStep(message: String) =
-                    _installs.update { it + (id to (it[id] ?: InstallProgress(InstallProgress.Phase.Files)).copy(phase = InstallProgress.Phase.Files, message = message)) }
-                override fun onSteps(done: Int, total: Int) =
-                    _installs.update { it + (id to (it[id] ?: InstallProgress(InstallProgress.Phase.Files)).copy(phase = InstallProgress.Phase.Files, fraction = if (total > 0) done.toFloat() / total else null)) }
-            })
-
-            val pack = File(dir, PENDING_PACK)
-            if (pack.isFile) {
-                modpacks.apply(pack, dir) { done, total, name ->
-                    progress(id, InstallProgress(InstallProgress.Phase.Files, name, if (total > 0) done.toFloat() / total else null))
-                }
-                pack.delete()
-            }
-
-            progress(id, InstallProgress(InstallProgress.Phase.Configure))
-            withContext(Dispatchers.IO) { configure(server, dir) }
-            dao.setInstallState(id, InstallState.Ready, null)
-        } catch (e: Exception) {
-            dao.setInstallState(id, InstallState.Failed, describe(e))
-        } finally {
-            _installs.update { it - id }
-        }
-    }
-
-    /** Writes what the app manages: EULA consent, port and MOTD. */
-    private fun configure(server: ServerEntity, dir: File) {
-        if (server.eulaAccepted) File(dir, "eula.txt").writeText("# Accepted in XC Hostlet (https://aka.ms/MinecraftEULA)\neula=true\n")
-        if (!server.proxy) {
-            val file = File(dir, "server.properties")
-            // The port is managed by the app; the MOTD only starts as the server's name.
-            val values = mutableMapOf("server-port" to server.port.toString())
-            if (ServerProperties.read(file)["motd"] == null) values["motd"] = server.name
-            ServerProperties.update(file, values)
-            return
-        }
-        ProxyConfig.setPort(dir, server.software, server.port)
-    }
+    fun install(id: Long) = serverInstaller.install(id)
 
     /** Applies the server connector: a proxy gets its backends, a backend its proxy's secret. */
     private suspend fun connect(server: ServerEntity, dir: File): Boolean {
@@ -362,44 +270,15 @@ class ServerManager @Inject constructor(
         if (proxyId == null) withContext(Dispatchers.IO) { Connector.detachBackend(server.directory(context)) }
     }
 
-    /**
-     * The auto-updater: installs the newest build for the server's Minecraft version when there
-     * is one (like a panel egg that fetches the latest build at every start). The Minecraft
-     * version itself never changes this way. Without a connection, or when anything fails, the
-     * server starts with what it has.
-     */
-    private suspend fun updateBuild(server: ServerEntity, dir: File, process: ServerProcess): ServerEntity {
-        val builds = kotlinx.coroutines.withTimeoutOrNull(15_000) { runCatching { mcJars.builds(server.software, server.version) }.getOrNull() } ?: return server
-        val newest = builds.firstOrNull { !it.experimental } ?: builds.firstOrNull() ?: return server
-        if (newest.uuid == server.buildUuid) return server
-        // Only forward: the list is newest first, so a build below the current one is older.
-        val current = builds.indexOfFirst { it.uuid == server.buildUuid }
-        if (current >= 0 && current < builds.indexOf(newest)) return server
-        process.note("updating ${server.software.lowercase()} ${server.version}: build ${server.buildName} -> ${newest.name}")
-        return runCatching {
-            installer.install(newest, dir, object : BuildInstaller.Progress {
-                override fun onStep(message: String) = Unit
-                override fun onSteps(done: Int, total: Int) = Unit
-            })
-            val updated = (dao.get(server.id) ?: server).copy(buildName = newest.name, buildUuid = newest.uuid, requiredJava = newest.java ?: server.requiredJava)
-            dao.update(updated)
-            updated
-        }.getOrElse { e ->
-            process.note(context.getString(R.string.note_update_failed, describe(e), server.buildName))
-            server
-        }
-    }
-
     /** Refuses to start when the running servers and this one would need more memory than the device can spare. */
     private suspend fun checkMemory(server: ServerEntity) {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-        val info = android.app.ActivityManager.MemoryInfo().also(am::getMemoryInfo)
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val info = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
         val budget = (info.totalMem / (1024 * 1024)).toInt() - 1536
         var running = 0
         for (id in active.value) if (id != server.id) running += dao.get(id)?.memoryMb ?: 0
         check(running + server.memoryMb <= budget.coerceAtLeast(768)) {
-            fun mb(v: Int) = dev.xcrafttm.hostlet.ui.common.formatMb(v)
-            context.getString(R.string.error_memory, mb(running), mb(server.memoryMb), mb(budget.coerceAtLeast(768)))
+            context.getString(R.string.error_memory, formatMb(running), formatMb(server.memoryMb), formatMb(budget.coerceAtLeast(768)))
         }
     }
 
@@ -418,54 +297,62 @@ class ServerManager @Inject constructor(
             context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putLong(HostletTile.LAST_SERVER, id).apply()
             _active.update { if (id in it) it else it + id }
             ServerService.start(context)
-            if (Apps.isApp(server.software)) {
-                val dir = server.directory(context)
-                val pkg = Apps.runtimePackage(server)
-                val runtime = packaged.ensure(pkg, Apps.extras(server.software), needs = Apps.needs(server.software))
-                val script = Apps.script(server, dir)
-                process.startCommand(listOf("/system/bin/sh", "-c", script), dir, Apps.environment(context, server, runtime, dir), server.serverArgs.ifBlank { script })
-                return
-            }
-            if (Pumpkin.isPumpkin(server.software)) {
-                val dir = server.directory(context)
-                addons.preparePumpkin(server, dir, publicPorts(server))
-                val binary = pumpkinBuilds.binary(server.buildName).takeIf { it.isFile } ?: pumpkinBuilds.ensure(pumpkinBuilds.resolve(server.buildName))
-                process.startNative(binary, dir, emptyList(), Pumpkin.DONE, loader = Pumpkin.LOADER)
-                return
-            }
-            val dir = server.directory(context)
-            val server = if (server.autoUpdate) updateBuild(server, dir, process) else server
-            val runtime = runtimes.ensure(runtimes.majorFor(server.requiredJava))
-            withContext(Dispatchers.IO) { configure(server, dir) }
-            val connected = connect(server, dir)
-            val jar = ServerProcess.pickJar(dir) ?: error(context.getString(R.string.error_no_jar))
-            val jvm = JvmSettings(
-                memoryMb = server.memoryMb,
-                preset = runCatching { JvmFlagPreset.valueOf(server.jvmPreset) }.getOrDefault(JvmFlagPreset.Aikar),
-                customJvmFlags = server.customJvmFlags,
-                // Velocity takes its port on the command line (velocity.toml is created on first start)
-                serverArgs = if (server.software.uppercase().startsWith("VELOCITY") && "--port" !in server.serverArgs) {
-                    "${server.serverArgs} --port ${server.port}".trim()
-                } else server.serverArgs,
-            )
-            val addonArgs = addons.prepare(server, dir, publicPorts(server))
-            addons.takeNotes(id).forEach(process::note)
-            process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime) + compat.jvmArgs(dir) + addonArgs))
-            scope.launch { runCatching { addons.finishMap(server, dir) { command -> send(id, command) } } }
-            if (Connector.isProxy(server)) {
-                // A proxy brings its servers along.
-                dao.all().filter { it.proxyId == id }.forEach { requestStart(it.id) }
-                // velocity.toml only exists after the first start: apply the servers and restart once.
-                if (!connected) scope.launch {
-                    val up = kotlinx.coroutines.withTimeoutOrNull(180_000) { process.state.first { it == ServerState.Running || it == ServerState.Crashed || it == ServerState.Stopped } }
-                    if (up == ServerState.Running) restart(id)
-                }
+            when {
+                Apps.isApp(server.software) -> startApp(server, process)
+                Pumpkin.isPumpkin(server.software) -> startPumpkin(server, process)
+                else -> startJava(id, server, process)
             }
         } catch (e: Exception) {
-            _errors.update { it + (id to describe(e)) }
+            _errors.update { it + (id to describeError(context, e)) }
         } finally {
             preparing -= id
             refreshActive(id)
+        }
+    }
+
+    private suspend fun startApp(server: ServerEntity, process: ServerProcess) {
+        val dir = server.directory(context)
+        val pkg = Apps.runtimePackage(server)
+        val runtime = packaged.ensure(pkg, Apps.extras(server.software), needs = Apps.needs(server.software))
+        val script = Apps.script(server, dir)
+        process.startCommand(listOf("/system/bin/sh", "-c", script), dir, Apps.environment(context, server, runtime, dir), server.serverArgs.ifBlank { script })
+    }
+
+    private suspend fun startPumpkin(server: ServerEntity, process: ServerProcess) {
+        val dir = server.directory(context)
+        addons.preparePumpkin(server, dir, publicPorts(server))
+        val binary = pumpkinBuilds.binary(server.buildName).takeIf { it.isFile } ?: pumpkinBuilds.ensure(pumpkinBuilds.resolve(server.buildName))
+        process.startNative(binary, dir, emptyList(), Pumpkin.DONE, loader = Pumpkin.LOADER)
+    }
+
+    private suspend fun startJava(id: Long, initial: ServerEntity, process: ServerProcess) {
+        val dir = initial.directory(context)
+        val server = if (initial.autoUpdate) serverInstaller.updateBuild(initial, dir, process) else initial
+        val runtime = serverInstaller.runtimes.ensure(serverInstaller.runtimes.majorFor(server.requiredJava))
+        withContext(Dispatchers.IO) { configureServer(server, dir) }
+        val connected = connect(server, dir)
+        val jar = ServerProcess.pickJar(dir) ?: error(context.getString(R.string.error_no_jar))
+        val jvm = JvmSettings(
+            memoryMb = server.memoryMb,
+            preset = runCatching { JvmFlagPreset.valueOf(server.jvmPreset) }.getOrDefault(JvmFlagPreset.Aikar),
+            customJvmFlags = server.customJvmFlags,
+            // Velocity takes its port on the command line (velocity.toml is created on first start)
+            serverArgs = if (server.software.uppercase().startsWith("VELOCITY") && "--port" !in server.serverArgs) {
+                "${server.serverArgs} --port ${server.port}".trim()
+            } else server.serverArgs,
+        )
+        val addonArgs = addons.prepare(server, dir, publicPorts(server))
+        addons.takeNotes(id).forEach(process::note)
+        process.start(ServerLaunch(runtime, dir, jar, jvm, network.jvmArgs(runtime) + compat.jvmArgs(dir) + addonArgs))
+        scope.launch { runCatching { addons.finishMap(server, dir) { command -> send(id, command) } } }
+        if (Connector.isProxy(server)) {
+            // A proxy brings its servers along.
+            dao.all().filter { it.proxyId == id }.forEach { requestStart(it.id) }
+            // velocity.toml only exists after the first start: apply the servers and restart once.
+            if (!connected) scope.launch {
+                val up = withTimeoutOrNull(180_000) { process.state.first { it == ServerState.Running || it == ServerState.Crashed || it == ServerState.Stopped } }
+                if (up == ServerState.Running) restart(id)
+            }
         }
     }
 
@@ -478,7 +365,7 @@ class ServerManager @Inject constructor(
         val name = server.gatewayName ?: return emptyMap()
         val wanted = addons.forwards(server).keys
         if (wanted.isEmpty()) return emptyMap()
-        return kotlinx.coroutines.withTimeoutOrNull(12_000) {
+        return withTimeoutOrNull(12_000) {
             gateway.tunnels.first { t -> t[name]?.forwards?.keys?.containsAll(wanted) == true }[name]?.forwards
         } ?: gateway.tunnels.value[name]?.forwards.orEmpty()
     }
@@ -549,97 +436,10 @@ class ServerManager @Inject constructor(
         return port
     }
 
-    private fun progress(id: Long, p: InstallProgress) = _installs.update { it + (id to p) }
-
     companion object {
         /** Notification channel for crashes and low storage. */
         const val PROBLEMS = "problems"
         private const val MAX_RESTARTS = 3
         private const val CRASH_WINDOW_MS = 10 * 60_000L
-        /** A modpack that still has to be put into a freshly created server. */
-        private const val PENDING_PACK = ".hostlet/pack.mrpack"
-    }
-}
-
-/** Sets the listening port of proxies in their config files. */
-object ProxyConfig {
-    fun setPort(dir: File, software: String, port: Int) {
-        when (software.uppercase()) {
-            "BUNGEECORD", "WATERFALL" -> {
-                val file = File(dir, "config.yml")
-                if (file.isFile) {
-                    file.writeText(
-                        file.readText()
-                            .replace(Regex("(host:\\s*)([\\d.]+|\\[[^]]*]):\\d+"), "$1$2:$port")
-                            .replace(Regex("(query_port:\\s*)\\d+"), "$1$port"),
-                    )
-                } else {
-                    // BungeeCord fills in every missing key with its defaults on first start.
-                    file.writeText("listeners:\n- host: 0.0.0.0:$port\n  query_port: $port\n")
-                }
-            }
-            else -> {
-                val file = File(dir, "velocity.toml")
-                if (file.isFile) file.writeText(file.readText().replace(Regex("(?m)^bind\\s*=.*$"), "bind = \"0.0.0.0:$port\""))
-            }
-        }
-    }
-}
-
-/** Reads and updates server.properties files, keeping their comments and order. */
-object ServerProperties {
-    /** Key/value pairs in file order (values unescaped). */
-    fun read(file: File): LinkedHashMap<String, String> {
-        val map = LinkedHashMap<String, String>()
-        if (!file.isFile) return map
-        for (line in file.readLines()) {
-            val t = line.trimStart()
-            if (t.isEmpty() || t.startsWith("#") || t.startsWith("!")) continue
-            val i = t.indexOfFirst { it == '=' || it == ':' }
-            if (i < 0) { map[t.trim()] = ""; continue }
-            map[t.substring(0, i).trim()] = unescape(t.substring(i + 1).trimStart())
-        }
-        return map
-    }
-
-    private fun unescape(v: String) = buildString {
-        var i = 0
-        while (i < v.length) {
-            val c = v[i]
-            if (c == '\\' && i + 1 < v.length) {
-                val n = v[i + 1]
-                when (n) {
-                    'u' -> if (i + 5 < v.length) { v.substring(i + 2, i + 6).toIntOrNull(16)?.let { append(it.toChar()) }; i += 6; continue }
-                    'n' -> append('\n')
-                    't' -> append('\t')
-                    else -> append(n)
-                }
-                i += 2
-            } else { append(c); i++ }
-        }
-    }
-
-    fun update(file: File, values: Map<String, String>) {
-        val lines = if (file.isFile) file.readLines().toMutableList() else mutableListOf("#Minecraft server properties")
-        val remaining = values.toMutableMap()
-        for (i in lines.indices) {
-            val line = lines[i]
-            if (line.startsWith("#") || '=' !in line) continue
-            val key = line.substringBefore('=').trim()
-            remaining.remove(key)?.let { lines[i] = "$key=${escape(it)}" }
-        }
-        remaining.forEach { (k, v) -> lines += "$k=${escape(v)}" }
-        file.parentFile?.mkdirs()
-        file.writeText(lines.joinToString("\n", postfix = "\n"))
-    }
-
-    /** Escapes like java.util.Properties (ISO-8859-1 file, \\uXXXX for the rest). */
-    private fun escape(value: String) = buildString {
-        for (c in value) when {
-            c == '\\' -> append("\\\\")
-            c == '\n' -> append("\\n")
-            c.code in 0x20..0x7e -> append(c)
-            else -> append("\\u%04x".format(c.code))
-        }
     }
 }
