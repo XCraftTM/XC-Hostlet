@@ -2,7 +2,8 @@ package dev.xcrafttm.hostlet.ui.create
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -11,44 +12,31 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -59,12 +47,9 @@ import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,8 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -86,10 +69,16 @@ import dev.xcrafttm.hostlet.mcjars.SoftwareRole
 import dev.xcrafttm.hostlet.mcjars.SoftwareTag
 import dev.xcrafttm.hostlet.mcjars.SoftwareType
 import dev.xcrafttm.hostlet.mcjars.Version
-import dev.xcrafttm.hostlet.server.JvmFlagPreset
+import dev.xcrafttm.hostlet.ui.common.Expressive
+import dev.xcrafttm.hostlet.ui.common.HCard
 import dev.xcrafttm.hostlet.ui.common.SoftwareIcon
 import dev.xcrafttm.hostlet.ui.common.formatDate
-import dev.xcrafttm.hostlet.ui.common.formatMb
+import dev.xcrafttm.hostlet.ui.common.jelly
+import dev.xcrafttm.hostlet.ui.common.popIn
+import dev.xcrafttm.hostlet.ui.common.rememberArrivals
+import dev.xcrafttm.hostlet.ui.common.segmentItemColors
+import dev.xcrafttm.hostlet.ui.common.segmentOf
+import dev.xcrafttm.hostlet.ui.common.softSpring
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -121,7 +110,8 @@ fun CreateServerScreen(onClose: () -> Unit, onCreated: (Long) -> Unit, vm: Creat
             targetState = ui.step,
             transitionSpec = {
                 val forward = targetState.ordinal > initialState.ordinal
-                (slideInHorizontally { if (forward) it else -it }) togetherWith (slideOutHorizontally { if (forward) -it else it })
+                (slideInHorizontally(softSpring()) { if (forward) it else -it } + fadeIn()) togetherWith
+                    (slideOutHorizontally(softSpring()) { if (forward) -it else it } + fadeOut())
             },
             modifier = Modifier.padding(pad).fillMaxSize(),
             label = "step",
@@ -208,8 +198,8 @@ private fun ModpackStep(ui: CreateUi, search: (String) -> Unit, pick: (dev.xcraf
 /** A small tile for the ways to start that are not a plain server software. */
 @Composable
 private fun StartTile(icon: @Composable () -> Unit, label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, enabled = enabled, color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large, modifier = modifier) {
-        Column(Modifier.padding(vertical = 12.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Surface(onClick = onClick, enabled = enabled, color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(20.dp), modifier = modifier.jelly(0.96f)) {
+        Column(Modifier.padding(vertical = 14.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             icon()
             Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -349,10 +339,12 @@ private fun VersionStep(
         if (versions.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.no_versions)) }
         } else {
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(versions, key = { it.id }) { v ->
+            val arrivals = rememberArrivals()
+            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(Expressive.Gap)) {
+                itemsIndexed(versions, key = { _, v -> v.id }) { i, v ->
                     ListItem(
-                        modifier = Modifier.clickable { pick(v) },
+                        colors = segmentItemColors(),
+                        modifier = Modifier.animateItem().popIn(i, arrivals, v.id).segmentOf(i, versions.size).clickable { pick(v) },
                         headlineContent = { Text(v.id, style = MaterialTheme.typography.titleMedium) },
                         supportingContent = {
                             Text(
@@ -366,7 +358,6 @@ private fun VersionStep(
                         },
                         trailingContent = { Tag(stringResource(R.string.java_version, v.java)) },
                     )
-                    HorizontalDivider()
                 }
             }
         }
@@ -399,12 +390,12 @@ private fun BuildStep(ui: CreateUi, pick: (Build) -> Unit, retry: () -> Unit, ne
 @Composable
 private fun BuildCard(b: Build, selected: Boolean, latest: Boolean, onClick: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Card(
+    HCard(
         onClick = onClick,
-        colors = if (selected) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors(),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected = selected, onClick = onClick)
                 Column(Modifier.weight(1f)) {

@@ -14,14 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.xcrafttm.hostlet.R
 import dev.xcrafttm.hostlet.servers.SystemMonitor
 import dev.xcrafttm.hostlet.servers.SystemSnapshot
+import dev.xcrafttm.hostlet.ui.common.GroupRow
+import dev.xcrafttm.hostlet.ui.common.GroupSwitch
+import dev.xcrafttm.hostlet.ui.common.Grouped
+import dev.xcrafttm.hostlet.ui.common.HCard
 import dev.xcrafttm.hostlet.ui.common.formatMb
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -97,7 +102,7 @@ private fun memoryParts(s: SystemSnapshot): List<Pair<Float, Color>> {
 fun SystemCard(onOpen: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
     val snapshot by vm.snapshot.collectAsStateWithLifecycle()
     val s = snapshot ?: return
-    androidx.compose.material3.Surface(onClick = onOpen, color = MaterialTheme.colorScheme.surfaceContainerLow, shape = dev.xcrafttm.hostlet.ui.common.Expressive.Card, modifier = Modifier.fillMaxWidth()) {
+    HCard(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Memory, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
@@ -127,11 +132,11 @@ fun SystemCard(onOpen: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
 
 @Composable
 private fun Legend(color: Color, label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).background(color, CircleShape))
         Spacer(Modifier.width(10.dp))
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Text(value, style = MaterialTheme.typography.bodyMedium)
+        Text(value, style = MaterialTheme.typography.titleSmall)
     }
 }
 
@@ -150,109 +155,108 @@ fun SystemScreen(onBack: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
         val s = snapshot ?: return@Scaffold
         Column(
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val cores = s.cores
-                    val cpu = s.cpuPercent
-                    Row {
-                        Text(stringResource(R.string.system_cpu), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        if (cpu != null) Text("${cpu.toInt()} %", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                    if (cores == null || cpu == null) {
-                        Text(stringResource(R.string.system_cpu_hidden), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        Bar(listOf(cpu / 100f to MaterialTheme.colorScheme.primary))
-                        // One column per core.
-                        Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            cores.forEach { load ->
-                                Box(
-                                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                    contentAlignment = Alignment.BottomCenter,
-                                ) {
-                                    Box(Modifier.fillMaxWidth().fillMaxHeight((load / 100f).coerceIn(0.02f, 1f)).background(MaterialTheme.colorScheme.primary))
+            Grouped(title = stringResource(R.string.system_cpu)) {
+                row {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val cores = s.cores
+                        val cpu = s.cpuPercent
+                        if (cores == null || cpu == null) {
+                            Text(stringResource(R.string.system_cpu_hidden), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Bar(listOf(cpu / 100f to MaterialTheme.colorScheme.primary), Modifier.weight(1f))
+                                Spacer(Modifier.width(12.dp))
+                                Text("${cpu.toInt()} %", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                            // One column per core.
+                            Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                cores.forEach { load ->
+                                    Box(
+                                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                        contentAlignment = Alignment.BottomCenter,
+                                    ) {
+                                        Box(Modifier.fillMaxWidth().fillMaxHeight((load / 100f).coerceIn(0.02f, 1f)).background(MaterialTheme.colorScheme.primary))
+                                    }
                                 }
                             }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            cores.forEachIndexed { i, load ->
-                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("${load.toInt()}%", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                    Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                cores.forEachIndexed { i, load ->
+                                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("${load.toInt()}%", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                        Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
+                            Text(stringResource(R.string.system_cpu_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(stringResource(R.string.system_cpu_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row {
-                        Text(stringResource(R.string.system_memory), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Text("${formatMb(s.usedMb)} / ${formatMb(s.totalMb)}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Grouped(title = stringResource(R.string.system_memory)) {
+                row {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${formatMb(s.usedMb)} / ${formatMb(s.totalMb)}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Bar(memoryParts(s))
                     }
-                    Bar(memoryParts(s))
-                    Legend(MaterialTheme.colorScheme.primary, stringResource(R.string.system_memory_servers), formatMb(s.serversMb))
-                    Legend(MaterialTheme.colorScheme.outline, stringResource(R.string.system_memory_other), formatMb(s.usedMb - s.serversMb))
-                    Legend(MaterialTheme.colorScheme.surfaceContainerHighest, stringResource(R.string.system_memory_free), formatMb(s.availableMb))
                 }
+                row { Legend(MaterialTheme.colorScheme.primary, stringResource(R.string.system_memory_servers), formatMb(s.serversMb)) }
+                row { Legend(MaterialTheme.colorScheme.outline, stringResource(R.string.system_memory_other), formatMb(s.usedMb - s.serversMb)) }
+                row { Legend(MaterialTheme.colorScheme.surfaceContainerHighest, stringResource(R.string.system_memory_free), formatMb(s.availableMb)) }
             }
             val storage by vm.storage.collectAsStateWithLifecycle()
-            androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadStorage() }
+            LaunchedEffect(Unit) { vm.loadStorage() }
             storage?.let { use ->
-                dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row {
-                            Text(stringResource(R.string.storage_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Grouped(title = stringResource(R.string.storage_title)) {
+                    row {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(stringResource(R.string.system_free, formatBytes(use.freeBytes)), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                            Bar(listOf(((use.totalBytes - use.freeBytes).toFloat() / use.totalBytes.coerceAtLeast(1)).coerceIn(0f, 1f) to MaterialTheme.colorScheme.outline))
                         }
-                        Bar(listOf(((use.totalBytes - use.freeBytes).toFloat() / use.totalBytes.coerceAtLeast(1)).coerceIn(0f, 1f) to MaterialTheme.colorScheme.outline))
-                        use.servers.forEach { s ->
-                            Row {
-                                Text(s.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    use.servers.forEach { srv ->
+                        row {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(srv.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.width(12.dp))
                                 Text(
-                                    formatBytes(s.filesBytes) + if (s.backupBytes > 0) " + " + stringResource(R.string.storage_backups, formatBytes(s.backupBytes)) else "",
-                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    formatBytes(srv.filesBytes) + if (srv.backupBytes > 0) " + " + stringResource(R.string.storage_backups, formatBytes(srv.backupBytes)) else "",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
-                        if (use.clearableBytes > 0) androidx.compose.material3.TextButton(onClick = vm::cleanUp) { Text(stringResource(R.string.storage_clean, formatBytes(use.clearableBytes))) }
+                    }
+                    if (use.clearableBytes > 0) row(onClick = vm::cleanUp) {
+                        GroupRow(Icons.Rounded.CleaningServices, stringResource(R.string.storage_clean, formatBytes(use.clearableBytes)))
                     }
                 }
             }
             val web by vm.dashboardState.collectAsStateWithLifecycle()
-            androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshDashboard() }
-            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleable(web.enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = vm::setDashboard)) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.web_title), style = MaterialTheme.typography.titleMedium)
-                            Text(stringResource(R.string.web_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        androidx.compose.material3.Switch(checked = web.enabled, onCheckedChange = null)
-                    }
-                    if (web.enabled) {
+            LaunchedEffect(Unit) { vm.refreshDashboard() }
+            Grouped(title = stringResource(R.string.web_title)) {
+                row { GroupSwitch(stringResource(R.string.web_title), stringResource(R.string.web_help), web.enabled, onCheckedChange = vm::setDashboard) }
+                if (web.enabled) row {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (web.addresses.isEmpty()) Text(stringResource(R.string.no_network), style = MaterialTheme.typography.bodyMedium)
-                        web.addresses.forEach { ip -> androidx.compose.foundation.text.selection.SelectionContainer { Text("http://$ip:${web.port}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary) } }
+                        web.addresses.forEach { ip -> SelectionContainer { Text("http://$ip:${web.port}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary) } }
                         Text(stringResource(R.string.web_code, web.code), style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(R.string.web_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.system_servers), style = MaterialTheme.typography.titleMedium)
-                    if (s.servers.isEmpty()) {
-                        Text(stringResource(R.string.system_servers_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    s.servers.forEach { u ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Grouped(title = stringResource(R.string.system_servers)) {
+                if (s.servers.isEmpty()) row {
+                    Text(stringResource(R.string.system_servers_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+                }
+                s.servers.forEach { u ->
+                    row {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row {
-                                Text(u.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("CPU ${u.cpuPercent.toInt()} %", style = MaterialTheme.typography.bodyMedium)
+                                Text(u.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("CPU ${u.cpuPercent.toInt()} %", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                             }
                             Bar(listOf((u.memoryMb / u.limitMb.coerceAtLeast(1).toFloat()).coerceAtMost(1f) to MaterialTheme.colorScheme.primary))
                             Text(

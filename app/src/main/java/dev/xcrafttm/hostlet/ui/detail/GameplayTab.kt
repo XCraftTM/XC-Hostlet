@@ -7,21 +7,19 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -55,6 +52,10 @@ import dev.xcrafttm.hostlet.ServerRoute
 import dev.xcrafttm.hostlet.server.ServerState
 import dev.xcrafttm.hostlet.servers.ServerManager
 import dev.xcrafttm.hostlet.servers.ServerProperties
+import dev.xcrafttm.hostlet.ui.common.Choice as ExpressiveChoice
+import dev.xcrafttm.hostlet.ui.common.GroupSwitch
+import dev.xcrafttm.hostlet.ui.common.Grouped
+import dev.xcrafttm.hostlet.ui.common.HCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -208,23 +209,11 @@ private fun motdPreview(text: String): AnnotatedString = buildAnnotatedString {
 }
 
 @Composable
-private fun <T> Choice(title: String, options: List<Pair<T, String>>, selected: T, pick: (T) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun <T> ChoiceRow(title: String, options: List<Pair<T, String>>, selected: T, help: String? = null, pick: (T) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (value, label) -> FilterChip(selected = selected == value, onClick = { pick(value) }, label = { Text(label) }) }
-        }
-    }
-}
-
-@Composable
-private fun Toggle(title: String, help: String, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = set), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = on, onCheckedChange = null)
+        ExpressiveChoice(options.map { it.first }, selected, { v -> options.first { it.first == v }.second }, onSelect = pick)
+        if (help != null) Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -236,52 +225,58 @@ internal fun GameplayTab(proxy: Boolean, vm: GameplayViewModel = hiltViewModel()
         return
     }
     if (!ui.loaded) return
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (ui.needsRestart) dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.gameplay_restart), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (ui.needsRestart) HCard(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.gameplay_restart), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 TextButton(onClick = vm::restart) { Text(stringResource(R.string.restart)) }
             }
         }
-        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.motd_title), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.motd_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // The server list as players see it.
-                Box(Modifier.fillMaxWidth().background(Color(0xFF1B1B1B), MaterialTheme.shapes.small).padding(12.dp)) {
-                    Text(motdPreview(ui.motd.text.ifEmpty { "A Minecraft Server" }), fontFamily = FontFamily.Monospace)
-                }
-                OutlinedTextField(value = ui.motd, onValueChange = vm::editMotd, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    COLORS.forEach { (code, color) -> Box(Modifier.size(28.dp).background(Color(color), CircleShape).clickable { vm.insertCode(code) }) }
-                    listOf('l' to R.string.motd_bold, 'o' to R.string.motd_italic, 'r' to R.string.motd_reset).forEach { (code, label) ->
-                        FilterChip(selected = false, onClick = { vm.insertCode(code) }, label = { Text(stringResource(label)) })
+        Grouped(title = stringResource(R.string.motd_title)) {
+            row {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.motd_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // The server list as players see it.
+                    Box(Modifier.fillMaxWidth().background(Color(0xFF1B1B1B), MaterialTheme.shapes.medium).padding(12.dp)) {
+                        Text(motdPreview(ui.motd.text.ifEmpty { "A Minecraft Server" }), fontFamily = FontFamily.Monospace)
                     }
+                    OutlinedTextField(value = ui.motd, onValueChange = vm::editMotd, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        COLORS.forEach { (code, color) -> Box(Modifier.size(28.dp).background(Color(color), CircleShape).clickable { vm.insertCode(code) }) }
+                        listOf('l' to R.string.motd_bold, 'o' to R.string.motd_italic, 'r' to R.string.motd_reset).forEach { (code, label) ->
+                            FilledTonalButton(onClick = { vm.insertCode(code) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) { Text(stringResource(label)) }
+                        }
+                    }
+                    Button(onClick = vm::saveMotd, enabled = ui.motd.text != ui.savedMotd) { Text(stringResource(R.string.save)) }
                 }
-                Button(onClick = vm::saveMotd, enabled = ui.motd.text != ui.savedMotd) { Text(stringResource(R.string.save)) }
             }
         }
-        dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Choice(
+        Grouped(title = stringResource(R.string.game_rules)) {
+            row {
+                ChoiceRow(
                     stringResource(R.string.gameplay_difficulty),
                     listOf("peaceful" to R.string.difficulty_peaceful, "easy" to R.string.difficulty_easy, "normal" to R.string.difficulty_normal, "hard" to R.string.difficulty_hard).map { it.first to stringResource(it.second) },
-                    ui.difficulty, vm::setDifficulty,
+                    ui.difficulty, pick = vm::setDifficulty,
                 )
-                Choice(
+            }
+            row {
+                ChoiceRow(
                     stringResource(R.string.gameplay_gamemode),
                     listOf("survival" to R.string.gamemode_survival, "creative" to R.string.gamemode_creative, "adventure" to R.string.gamemode_adventure, "spectator" to R.string.gamemode_spectator).map { it.first to stringResource(it.second) },
-                    ui.gamemode, vm::setGamemode,
+                    ui.gamemode, pick = vm::setGamemode,
                 )
-                Choice(stringResource(R.string.gameplay_max_players), listOf(5, 10, 20, 30, 50).map { it to it.toString() }, ui.maxPlayers, vm::setMaxPlayers)
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Choice(stringResource(R.string.gameplay_view_distance), listOf(4, 6, 8, 10, 12, 16).map { it to it.toString() }, ui.viewDistance, vm::setViewDistance)
-                    Text(stringResource(R.string.gameplay_view_distance_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Toggle(stringResource(R.string.gameplay_pvp), stringResource(R.string.gameplay_pvp_help), ui.pvp, vm::setPvp)
-                if (!vm.isPumpkin) Toggle(stringResource(R.string.gameplay_flight), stringResource(R.string.gameplay_flight_help), ui.flight, vm::setFlight)
-                Toggle(stringResource(R.string.gameplay_hardcore), stringResource(R.string.gameplay_hardcore_help), ui.hardcore, vm::setHardcore)
             }
+            row { ChoiceRow(stringResource(R.string.gameplay_max_players), listOf(5, 10, 20, 30, 50).map { it to it.toString() }, ui.maxPlayers, pick = vm::setMaxPlayers) }
+            row {
+                ChoiceRow(
+                    stringResource(R.string.gameplay_view_distance),
+                    listOf(4, 6, 8, 10, 12, 16).map { it to it.toString() },
+                    ui.viewDistance, help = stringResource(R.string.gameplay_view_distance_help), pick = vm::setViewDistance,
+                )
+            }
+            row { GroupSwitch(stringResource(R.string.gameplay_pvp), stringResource(R.string.gameplay_pvp_help), ui.pvp, onCheckedChange = vm::setPvp) }
+            if (!vm.isPumpkin) row { GroupSwitch(stringResource(R.string.gameplay_flight), stringResource(R.string.gameplay_flight_help), ui.flight, onCheckedChange = vm::setFlight) }
+            row { GroupSwitch(stringResource(R.string.gameplay_hardcore), stringResource(R.string.gameplay_hardcore_help), ui.hardcore, onCheckedChange = vm::setHardcore) }
         }
     }
 }

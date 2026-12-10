@@ -295,11 +295,8 @@ internal fun PlayersTab(proxy: Boolean, vm: PlayersViewModel = hiltViewModel()) 
             title = { Text(stringResource(R.string.players_broadcast)) },
             text = {
                 Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(R.string.players_broadcast_chat, R.string.players_broadcast_title, R.string.players_broadcast_bar).forEachIndexed { i, label ->
-                            FilterChip(selected = kind == i, onClick = { kind = i }, label = { Text(stringResource(label)) })
-                        }
-                    }
+                    val kinds = listOf(0 to R.string.players_broadcast_chat, 1 to R.string.players_broadcast_title, 2 to R.string.players_broadcast_bar)
+                    dev.xcrafttm.hostlet.ui.common.Choice(kinds.map { it.first }, kind, { i -> stringResource(kinds[i].second) }) { kind = it }
                     OutlinedTextField(text, { text = it.take(200) }, label = { Text(stringResource(R.string.players_broadcast_hint)) }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
                 }
             },

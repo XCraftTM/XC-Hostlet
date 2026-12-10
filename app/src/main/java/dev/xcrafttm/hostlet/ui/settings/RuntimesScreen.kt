@@ -13,15 +13,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -43,6 +42,7 @@ import dev.xcrafttm.hostlet.runtime.JavaRuntimes
 import dev.xcrafttm.hostlet.runtime.PackagedRuntimes
 import dev.xcrafttm.hostlet.servers.Apps
 import dev.xcrafttm.hostlet.servers.Pumpkin
+import dev.xcrafttm.hostlet.ui.common.Grouped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -139,33 +139,30 @@ class RuntimesViewModel @Inject constructor(
 
 private fun formatBytes(bytes: Long): String = if (bytes >= 1024 * 1024 * 1024) "%.1f GB".format(bytes / 1073741824.0) else "${bytes / (1024 * 1024)} MB"
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Rows(title: String, rows: List<RuntimeRow>, vm: RuntimesViewModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp))
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-            Column {
-                rows.forEachIndexed { i, row ->
-                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(listOf(row.title, row.version).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodyLarge)
-                            val state = when {
-                                row.busy && row.progress != null -> stringResource(R.string.runtime_loading, (row.progress * 100).toInt())
-                                row.busy -> stringResource(R.string.working)
-                                row.installed -> stringResource(R.string.runtime_installed, formatBytes(row.bytes))
-                                else -> stringResource(R.string.runtime_missing)
-                            }
-                            Text(listOf(row.note, state).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (row.usedBy.isNotEmpty()) Text(stringResource(R.string.runtime_used_by, row.usedBy.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Grouped(title = title) {
+        rows.forEach { row ->
+            row {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(listOf(row.title, row.version).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.titleSmall)
+                        val state = when {
+                            row.busy && row.progress != null -> stringResource(R.string.runtime_loading, (row.progress * 100).toInt())
+                            row.busy -> stringResource(R.string.working)
+                            row.installed -> stringResource(R.string.runtime_installed, formatBytes(row.bytes))
+                            else -> stringResource(R.string.runtime_missing)
                         }
-                        when {
-                            row.busy -> CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), strokeWidth = 2.dp)
-                            !row.installed -> FilledTonalIconButton(onClick = { vm.install(row) }) { Icon(Icons.Rounded.Download, stringResource(R.string.runtime_install)) }
-                            // Only what no server needs can go.
-                            else -> IconButton(enabled = row.usedBy.isEmpty(), onClick = { vm.remove(row) }) {
-                                Icon(Icons.Rounded.Delete, stringResource(R.string.runtime_remove), tint = if (row.usedBy.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant)
-                            }
+                        Text(listOf(row.note, state).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (row.usedBy.isNotEmpty()) Text(stringResource(R.string.runtime_used_by, row.usedBy.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    when {
+                        row.busy -> LoadingIndicator(Modifier.padding(8.dp).size(32.dp))
+                        !row.installed -> FilledTonalIconButton(onClick = { vm.install(row) }) { Icon(Icons.Rounded.Download, stringResource(R.string.runtime_install)) }
+                        // Only what no server needs can go.
+                        else -> IconButton(enabled = row.usedBy.isEmpty(), onClick = { vm.remove(row) }) {
+                            Icon(Icons.Rounded.Delete, stringResource(R.string.runtime_remove), tint = if (row.usedBy.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }

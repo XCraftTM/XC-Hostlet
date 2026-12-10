@@ -13,18 +13,17 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.xcrafttm.hostlet.R
+import dev.xcrafttm.hostlet.ui.common.Expressive
+import dev.xcrafttm.hostlet.ui.common.segmentOf
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,10 +85,9 @@ fun PropertiesScreen(onBack: () -> Unit, vm: PropertiesViewModel = hiltViewModel
                 placeholder = { Text(stringResource(R.string.search_settings)) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-                items(ui.visible, key = { it.key }) { row ->
-                    PropertyItem(row, managed = row.key in vm.managed) { vm.set(row.key, it) }
-                    HorizontalDivider()
+            LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Expressive.Gap)) {
+                itemsIndexed(ui.visible, key = { _, row -> row.key }) { i, row ->
+                    PropertyItem(row, managed = row.key in vm.managed, modifier = Modifier.animateItem().segmentOf(i, ui.visible.size)) { vm.set(row.key, it) }
                 }
             }
         }
@@ -96,8 +96,8 @@ fun PropertiesScreen(onBack: () -> Unit, vm: PropertiesViewModel = hiltViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PropertyItem(row: PropertyRow, managed: Boolean, onChange: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun PropertyItem(row: PropertyRow, managed: Boolean, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(

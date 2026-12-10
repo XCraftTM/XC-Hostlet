@@ -10,22 +10,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -37,8 +32,11 @@ import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.xcrafttm.hostlet.R
-import dev.xcrafttm.hostlet.servers.Pumpkin
 import dev.xcrafttm.hostlet.ServerRoute
+import dev.xcrafttm.hostlet.servers.Pumpkin
+import dev.xcrafttm.hostlet.ui.common.Choice
+import dev.xcrafttm.hostlet.ui.common.GroupSwitch
+import dev.xcrafttm.hostlet.ui.common.Grouped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -121,17 +119,6 @@ class ProxyViewModel @Inject constructor(savedState: SavedStateHandle, @Applicat
     }
 }
 
-@Composable
-private fun Toggle(title: Int, help: Int, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = set).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = on, onCheckedChange = null)
-    }
-}
-
 /** A proxy's own "game" tab: what players see in the server list, who may join, where they land. */
 @Composable
 internal fun ProxyTab(running: Boolean, vm: ProxyViewModel = hiltViewModel()) {
@@ -141,56 +128,62 @@ internal fun ProxyTab(running: Boolean, vm: ProxyViewModel = hiltViewModel()) {
         return
     }
     Column(Modifier.fillMaxSize().imePadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.proxy_list), style = MaterialTheme.typography.titleSmall)
-                    OutlinedTextField(
-                        value = ui.motd, onValueChange = { v -> vm.update { it.copy(motd = v.take(200)) } }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.game_motd)) }, supportingText = { Text(stringResource(R.string.proxy_motd_help)) },
-                    )
-                    OutlinedTextField(
-                        value = ui.maxPlayers, onValueChange = { v -> vm.update { it.copy(maxPlayers = v.filter(Char::isDigit).take(6)) } }, singleLine = true,
-                        label = { Text(stringResource(R.string.proxy_max_players)) }, supportingText = { Text(stringResource(R.string.proxy_max_players_help)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(stringResource(R.string.proxy_ping), style = MaterialTheme.typography.titleSmall)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Grouped(title = stringResource(R.string.proxy_list)) {
+                row {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = ui.motd, onValueChange = { v -> vm.update { it.copy(motd = v.take(200)) } }, modifier = Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.game_motd)) }, supportingText = { Text(stringResource(R.string.proxy_motd_help)) },
+                        )
+                        OutlinedTextField(
+                            value = ui.maxPlayers, onValueChange = { v -> vm.update { it.copy(maxPlayers = v.filter(Char::isDigit).take(6)) } }, singleLine = true,
+                            label = { Text(stringResource(R.string.proxy_max_players)) }, supportingText = { Text(stringResource(R.string.proxy_max_players_help)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                row {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.proxy_ping), style = MaterialTheme.typography.titleSmall)
                         val single = ui.pingPassthrough
                         if (single != null) {
-                            listOf("DISABLED" to R.string.proxy_ping_off, "DESCRIPTION" to R.string.proxy_ping_description, "MODS" to R.string.proxy_ping_mods, "ALL" to R.string.proxy_ping_all).forEach { (value, label) ->
-                                FilterChip(selected = single == value, onClick = { vm.update { it.copy(pingPassthrough = value) } }, label = { Text(stringResource(label)) })
+                            val opts = listOf("DISABLED" to R.string.proxy_ping_off, "DESCRIPTION" to R.string.proxy_ping_description, "MODS" to R.string.proxy_ping_mods, "ALL" to R.string.proxy_ping_all)
+                            Choice(opts.map { it.first }, single, { v -> stringResource(opts.first { it.first == v }.second) }) { value ->
+                                vm.update { it.copy(pingPassthrough = value) }
                             }
                         } else {
-                            listOf("description" to R.string.proxy_ping_description, "favicon" to R.string.proxy_ping_icon, "players" to R.string.proxy_ping_players, "version" to R.string.proxy_ping_version, "modinfo" to R.string.proxy_ping_mods).forEach { (key, label) ->
-                                FilterChip(selected = key in ui.pass, onClick = { vm.update { it.copy(pass = if (key in it.pass) it.pass - key else it.pass + key) } }, label = { Text(stringResource(label)) })
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("description" to R.string.proxy_ping_description, "favicon" to R.string.proxy_ping_icon, "players" to R.string.proxy_ping_players, "version" to R.string.proxy_ping_version, "modinfo" to R.string.proxy_ping_mods).forEach { (key, label) ->
+                                    FilterChip(selected = key in ui.pass, onClick = { vm.update { it.copy(pass = if (key in it.pass) it.pass - key else it.pass + key) } }, label = { Text(stringResource(label)) })
+                                }
                             }
                         }
+                        Text(stringResource(R.string.proxy_ping_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(stringResource(R.string.proxy_ping_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp)) {
-                    Text(stringResource(R.string.game_who), style = MaterialTheme.typography.titleSmall)
-                    Toggle(R.string.game_online, R.string.game_online_help, ui.onlineMode) { v -> vm.update { it.copy(onlineMode = v) } }
-                    Toggle(R.string.proxy_force_key, R.string.proxy_force_key_help, ui.forceKey) { v -> vm.update { it.copy(forceKey = v) } }
-                    Toggle(R.string.proxy_kick_existing, R.string.proxy_kick_existing_help, ui.kickExisting) { v -> vm.update { it.copy(kickExisting = v) } }
-                    Toggle(R.string.proxy_log_addresses, R.string.proxy_log_addresses_help, ui.logAddresses) { v -> vm.update { it.copy(logAddresses = v) } }
-                }
+            Grouped(title = stringResource(R.string.game_who)) {
+                row { GroupSwitch(stringResource(R.string.game_online), stringResource(R.string.game_online_help), ui.onlineMode) { v -> vm.update { it.copy(onlineMode = v) } } }
+                row { GroupSwitch(stringResource(R.string.proxy_force_key), stringResource(R.string.proxy_force_key_help), ui.forceKey) { v -> vm.update { it.copy(forceKey = v) } } }
+                row { GroupSwitch(stringResource(R.string.proxy_kick_existing), stringResource(R.string.proxy_kick_existing_help), ui.kickExisting) { v -> vm.update { it.copy(kickExisting = v) } } }
+                row { GroupSwitch(stringResource(R.string.proxy_log_addresses), stringResource(R.string.proxy_log_addresses_help), ui.logAddresses) { v -> vm.update { it.copy(logAddresses = v) } } }
             }
-            dev.xcrafttm.hostlet.ui.common.HCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.proxy_servers), style = MaterialTheme.typography.titleSmall)
-                    if (ui.servers.isEmpty()) Text(stringResource(R.string.proxy_servers_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ui.servers.forEach { (name, address) ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+            Grouped(title = stringResource(R.string.proxy_servers)) {
+                if (ui.servers.isEmpty()) row {
+                    Text(stringResource(R.string.proxy_servers_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+                }
+                ui.servers.forEach { (name, address) ->
+                    row {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                             val place = ui.order.indexOf(name)
-                            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                             Text(if (place >= 0) stringResource(R.string.proxy_server_place, address, place + 1) else address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Text(stringResource(R.string.proxy_servers_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                row {
+                    Text(stringResource(R.string.proxy_servers_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                 }
             }
             if (ui.saved) Text(stringResource(if (running) R.string.saved_restart else R.string.saved), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)

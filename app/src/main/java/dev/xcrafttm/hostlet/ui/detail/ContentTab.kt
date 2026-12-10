@@ -59,7 +59,6 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
@@ -349,17 +348,18 @@ private fun ProjectPageDialog(page: ProjectPage, ui: ContentUi, vm: ContentViewM
                     }
                 }
                 Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                    ToggleButton(checked = tab == 0, onCheckedChange = { tab = 0 }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.content_versions, page.versions.size)) }
-                    ToggleButton(checked = tab == 1, onCheckedChange = { tab = 1 }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.content_description)) }
+                    ToggleButton(checked = tab == 0, onCheckedChange = { tab = 0 }, shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(), modifier = Modifier.weight(1f)) { Text(stringResource(R.string.content_versions, page.versions.size)) }
+                    ToggleButton(checked = tab == 1, onCheckedChange = { tab = 1 }, shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(), modifier = Modifier.weight(1f)) { Text(stringResource(R.string.content_description)) }
                 }
                 if (tab == 1) {
                     dev.xcrafttm.hostlet.ui.common.Markdown(p.body, Modifier.verticalScroll(rememberScrollState()).padding(16.dp))
                 } else {
                     if (page.versions.isEmpty() && !page.loading) Text(stringResource(R.string.content_no_version), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(page.versions, key = { it.id }) { v ->
+                    LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(dev.xcrafttm.hostlet.ui.common.Expressive.Gap)) {
+                        itemsIndexed(page.versions, key = { _, v -> v.id }) { i, v ->
                             ListItem(
-                                modifier = Modifier.clickable { expanded = if (expanded == v.id) null else v.id },
+                                colors = dev.xcrafttm.hostlet.ui.common.segmentItemColors(),
+                                modifier = Modifier.animateItem().segmentOf(i, page.versions.size).clickable { expanded = if (expanded == v.id) null else v.id },
                                 headlineContent = { Text(v.number, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 supportingContent = {
                                     Column {
@@ -381,7 +381,6 @@ private fun ProjectPageDialog(page: ProjectPage, ui: ContentUi, vm: ContentViewM
                                     }
                                 },
                             )
-                            HorizontalDivider()
                         }
                     }
                 }
