@@ -13,7 +13,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,10 +54,13 @@ import dev.xcrafttm.hostlet.data.ScheduleDao
 import dev.xcrafttm.hostlet.data.ScheduleEntity
 import dev.xcrafttm.hostlet.data.ServerDao
 import dev.xcrafttm.hostlet.data.ServerEntity
+import dev.xcrafttm.hostlet.servers.Apps
+import dev.xcrafttm.hostlet.servers.Pumpkin
 import dev.xcrafttm.hostlet.ui.common.Choice
 import dev.xcrafttm.hostlet.ui.common.GroupRow
 import dev.xcrafttm.hostlet.ui.common.GroupSwitch
 import dev.xcrafttm.hostlet.ui.common.Grouped
+import dev.xcrafttm.hostlet.ui.common.Tone
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -69,6 +77,7 @@ class AutomationViewModel @Inject constructor(
 
     private fun server(change: (ServerEntity) -> ServerEntity) = viewModelScope.launch { dao.get(id)?.let { dao.update(change(it)) } }
     fun setAutoRestart(on: Boolean) = server { it.copy(autoRestart = on) }
+    fun setAutoUpdate(on: Boolean) = server { it.copy(autoUpdate = on) }
     fun setSleep(minutes: Int) = server { it.copy(sleepMinutes = minutes) }
     fun setNotifyJoins(on: Boolean) = server { it.copy(notifyJoins = on) }
     fun setStartOnBoot(on: Boolean) = server { it.copy(startOnBoot = on) }
@@ -102,10 +111,13 @@ internal fun AutomationTab(s: ServerEntity, vm: AutomationViewModel = hiltViewMo
     var add by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Grouped {
-            row { GroupSwitch(stringResource(R.string.auto_restart), stringResource(R.string.auto_restart_help), s.autoRestart, onCheckedChange = vm::setAutoRestart) }
-            row { GroupSwitch(stringResource(R.string.boot_title), stringResource(R.string.boot_help), s.startOnBoot, onCheckedChange = vm::setStartOnBoot) }
+            row { GroupSwitch(stringResource(R.string.auto_restart), stringResource(R.string.auto_restart_help), s.autoRestart, icon = Icons.Rounded.RestartAlt, tone = Tone.Primary, onCheckedChange = vm::setAutoRestart) }
+            row { GroupSwitch(stringResource(R.string.boot_title), stringResource(R.string.boot_help), s.startOnBoot, icon = Icons.Rounded.PowerSettingsNew, tone = Tone.Secondary, onCheckedChange = vm::setStartOnBoot) }
+            if (!Pumpkin.isPumpkin(s.software) && !Apps.isApp(s.software)) {
+                row { GroupSwitch(stringResource(R.string.auto_update), stringResource(R.string.auto_update_help), s.autoUpdate, icon = Icons.Rounded.SystemUpdate, tone = Tone.Tertiary, onCheckedChange = vm::setAutoUpdate) }
+            }
             if (!s.proxy) {
-                row { GroupSwitch(stringResource(R.string.sleep_title), stringResource(R.string.sleep_help), s.sleepMinutes > 0) { vm.setSleep(if (it) 10 else 0) } }
+                row { GroupSwitch(stringResource(R.string.sleep_title), stringResource(R.string.sleep_help), s.sleepMinutes > 0, icon = Icons.Rounded.Bedtime, tone = Tone.Tertiary) { vm.setSleep(if (it) 10 else 0) } }
                 if (s.sleepMinutes > 0) row {
                     Choice(
                         SLEEP_AFTER, s.sleepMinutes,
@@ -114,7 +126,7 @@ internal fun AutomationTab(s: ServerEntity, vm: AutomationViewModel = hiltViewMo
                         onSelect = vm::setSleep,
                     )
                 }
-                row { GroupSwitch(stringResource(R.string.notify_joins_title), stringResource(R.string.notify_joins_help), s.notifyJoins, onCheckedChange = vm::setNotifyJoins) }
+                row { GroupSwitch(stringResource(R.string.notify_joins_title), stringResource(R.string.notify_joins_help), s.notifyJoins, icon = Icons.Rounded.NotificationsActive, tone = Tone.Secondary, onCheckedChange = vm::setNotifyJoins) }
             }
         }
         Grouped(title = stringResource(R.string.tasks_title)) {
@@ -138,7 +150,7 @@ internal fun AutomationTab(s: ServerEntity, vm: AutomationViewModel = hiltViewMo
                     }
                 }
             }
-            row(onClick = { add = true }) { GroupRow(Icons.Rounded.Add, stringResource(R.string.task_add)) }
+            row(onClick = { add = true }) { GroupRow(Icons.Rounded.Add, stringResource(R.string.task_add), tone = Tone.Primary) }
         }
     }
     if (add) TaskDialog(proxy = s.proxy, onDismiss = { add = false }) { vm.add(it); add = false }

@@ -72,7 +72,12 @@
     <string name="advanced">Erweitert</string>
     <string name="stop_command">Stopp (^C = Strg+C)</string>
     <string name="eula_accept">Ich akzeptiere die Minecraft-EULA</string>
-    <string name="eula_help">Minecraft-Server starten erst nach Zustimmung (aka.ms/MinecraftEULA).</string>
+    <string name="eula_help">Minecraft-Server starten erst nach Zustimmung zu Mojangs Lizenzbedingungen.</string>
+    <string name="eula_read">Minecraft-EULA lesen</string>
+    <string name="network_internet">Internet</string>
+    <string name="network_features_manage">Features verwalten</string>
+    <string name="network_features_help">Bedrock-Crossplay, Sprachchat, andere Versionen und Weltkarte</string>
+    <string name="system_remote">Fernzugriff</string>
     <string name="create_install">Erstellen und installieren</string>
     <string name="summary">%1$s %2$s · Build %3$s · Java %4$d</string>
 

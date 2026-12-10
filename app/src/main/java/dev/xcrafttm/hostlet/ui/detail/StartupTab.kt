@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +32,7 @@ import dev.xcrafttm.hostlet.servers.Apps
 import dev.xcrafttm.hostlet.ui.common.Choice
 import dev.xcrafttm.hostlet.ui.common.GroupSwitch
 import dev.xcrafttm.hostlet.ui.common.Grouped
+import dev.xcrafttm.hostlet.ui.common.Tone
 
 /** An app's start: its command with suggestions, dependencies, environment and runtime. */
 @Composable
@@ -64,7 +67,7 @@ internal fun StartupTab(vm: ServerDetailViewModel, s: ServerEntity, running: Boo
                     GroupSwitch(
                         stringResource(R.string.app_install),
                         stringResource(if (s.software.uppercase() == Apps.NODE) R.string.app_install_node else R.string.app_install_python),
-                        s.appInstall, onCheckedChange = vm::setAppInstall,
+                        s.appInstall, icon = Icons.Rounded.Download, tone = Tone.Primary, onCheckedChange = vm::setAppInstall,
                     )
                 }
                 row {

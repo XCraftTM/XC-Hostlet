@@ -2,22 +2,32 @@ package dev.xcrafttm.hostlet.ui.detail
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.FormatBold
+import androidx.compose.material.icons.rounded.FormatClear
+import androidx.compose.material.icons.rounded.FormatItalic
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -56,6 +66,7 @@ import dev.xcrafttm.hostlet.ui.common.Choice as ExpressiveChoice
 import dev.xcrafttm.hostlet.ui.common.GroupSwitch
 import dev.xcrafttm.hostlet.ui.common.Grouped
 import dev.xcrafttm.hostlet.ui.common.HCard
+import dev.xcrafttm.hostlet.ui.common.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -152,7 +163,7 @@ class GameplayViewModel @Inject constructor(
     private fun write(values: Map<String, String>, command: String? = null, change: (GameplayUi) -> GameplayUi) = viewModelScope.launch {
         withContext(Dispatchers.IO) { writeAll(values) }
         val live = running && command != null
-        if (live) manager.requestSend(id, command!!)
+        if (live) manager.requestSend(id, command)
         _ui.update { change(it).copy(needsRestart = it.needsRestart || (running && !live)) }
     }
 
@@ -241,10 +252,32 @@ internal fun GameplayTab(proxy: Boolean, vm: GameplayViewModel = hiltViewModel()
                         Text(motdPreview(ui.motd.text.ifEmpty { "A Minecraft Server" }), fontFamily = FontFamily.Monospace)
                     }
                     OutlinedTextField(value = ui.motd, onValueChange = vm::editMotd, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        COLORS.forEach { (code, color) -> Box(Modifier.size(28.dp).background(Color(color), CircleShape).clickable { vm.insertCode(code) }) }
-                        listOf('l' to R.string.motd_bold, 'o' to R.string.motd_italic, 'r' to R.string.motd_reset).forEach { (code, label) ->
-                            FilledTonalButton(onClick = { vm.insertCode(code) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) { Text(stringResource(label)) }
+                    // 16 Minecraft colours in two neat rows of eight so nothing is clipped off-screen.
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        COLORS.entries.chunked(8).forEach { rowColors ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                rowColors.forEach { (code, color) ->
+                                    Box(
+                                        Modifier.size(30.dp)
+                                            .background(Color(color), CircleShape)
+                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                            .clickable { vm.insertCode(code) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            Triple('l', R.string.motd_bold, Icons.Rounded.FormatBold),
+                            Triple('o', R.string.motd_italic, Icons.Rounded.FormatItalic),
+                            Triple('r', R.string.motd_reset, Icons.Rounded.FormatClear),
+                        ).forEach { (code, label, icon) ->
+                            FilledTonalButton(onClick = { vm.insertCode(code) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                                Icon(icon, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(label))
+                            }
                         }
                     }
                     Button(onClick = vm::saveMotd, enabled = ui.motd.text != ui.savedMotd) { Text(stringResource(R.string.save)) }
@@ -274,9 +307,9 @@ internal fun GameplayTab(proxy: Boolean, vm: GameplayViewModel = hiltViewModel()
                     ui.viewDistance, help = stringResource(R.string.gameplay_view_distance_help), pick = vm::setViewDistance,
                 )
             }
-            row { GroupSwitch(stringResource(R.string.gameplay_pvp), stringResource(R.string.gameplay_pvp_help), ui.pvp, onCheckedChange = vm::setPvp) }
-            if (!vm.isPumpkin) row { GroupSwitch(stringResource(R.string.gameplay_flight), stringResource(R.string.gameplay_flight_help), ui.flight, onCheckedChange = vm::setFlight) }
-            row { GroupSwitch(stringResource(R.string.gameplay_hardcore), stringResource(R.string.gameplay_hardcore_help), ui.hardcore, onCheckedChange = vm::setHardcore) }
+            row { GroupSwitch(stringResource(R.string.gameplay_pvp), stringResource(R.string.gameplay_pvp_help), ui.pvp, icon = Icons.Rounded.Shield, tone = Tone.Primary, onCheckedChange = vm::setPvp) }
+            if (!vm.isPumpkin) row { GroupSwitch(stringResource(R.string.gameplay_flight), stringResource(R.string.gameplay_flight_help), ui.flight, icon = Icons.Rounded.Flight, tone = Tone.Tertiary, onCheckedChange = vm::setFlight) }
+            row { GroupSwitch(stringResource(R.string.gameplay_hardcore), stringResource(R.string.gameplay_hardcore_help), ui.hardcore, icon = Icons.Rounded.Warning, tone = Tone.Danger, onCheckedChange = vm::setHardcore) }
         }
     }
 }

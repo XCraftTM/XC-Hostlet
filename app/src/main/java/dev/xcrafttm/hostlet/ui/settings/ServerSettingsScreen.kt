@@ -40,7 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.xcrafttm.hostlet.R
 import dev.xcrafttm.hostlet.server.JvmFlagPreset
 import dev.xcrafttm.hostlet.ui.common.Choice
-import dev.xcrafttm.hostlet.ui.common.GroupSwitch
+import dev.xcrafttm.hostlet.ui.common.EulaSection
 import dev.xcrafttm.hostlet.ui.common.Grouped
 import dev.xcrafttm.hostlet.ui.common.formatMb
 
@@ -143,14 +143,8 @@ fun ServerSettingsScreen(onBack: () -> Unit, vm: ServerSettingsViewModel = hiltV
                     }
                 }
             }
-            Grouped {
-                row { GroupSwitch(stringResource(R.string.auto_restart), null, f.autoRestart) { v -> vm.update { it.copy(autoRestart = v) } } }
-                if (isJava) {
-                    row { GroupSwitch(stringResource(R.string.auto_update), stringResource(R.string.auto_update_help), f.autoUpdate) { v -> vm.update { it.copy(autoUpdate = v) } } }
-                }
-                if (f.original?.let { !it.proxy && !dev.xcrafttm.hostlet.servers.Apps.isApp(it.software) } == true) {
-                    row { GroupSwitch(stringResource(R.string.eula_accept), stringResource(R.string.eula_help), f.eula) { v -> vm.update { it.copy(eula = v) } } }
-                }
+            if (f.original?.let { !it.proxy && !dev.xcrafttm.hostlet.servers.Apps.isApp(it.software) } == true) {
+                EulaSection(f.eula) { v -> vm.update { it.copy(eula = v) } }
             }
             Spacer(Modifier.height(72.dp))
         }

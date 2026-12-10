@@ -3,14 +3,17 @@ package dev.xcrafttm.hostlet.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +46,9 @@ import dev.xcrafttm.hostlet.runtime.PackagedRuntimes
 import dev.xcrafttm.hostlet.servers.Apps
 import dev.xcrafttm.hostlet.servers.Pumpkin
 import dev.xcrafttm.hostlet.ui.common.Grouped
+import dev.xcrafttm.hostlet.ui.common.IconBadge
+import dev.xcrafttm.hostlet.ui.common.SoftwareIcon
+import dev.xcrafttm.hostlet.ui.common.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +67,8 @@ data class RuntimeRow(
     val usedBy: List<String>,
     /** Being installed or removed right now; a download shows how far it is (0..1) when known. */
     val busy: Boolean = false, val progress: Float? = null,
+    /** App runtime kind ([Apps.NODE], [Apps.PYTHON]) or null for Java. */
+    val kind: String? = null,
 )
 
 data class RuntimesUi(val java: List<RuntimeRow> = emptyList(), val apps: List<RuntimeRow> = emptyList(), val error: String? = null)
@@ -95,6 +103,7 @@ class RuntimesViewModel @Inject constructor(
                     channel.pkg, "${Apps.name(kind)} ${channel.label}".trim(), "", runtime != null,
                     runtime?.version?.substringAfter(':')?.substringBefore('-').orEmpty(), packaged.size(channel.pkg),
                     servers.filter { Apps.isApp(it.software) && it.software.uppercase() == kind && Apps.runtimePackage(it) == channel.pkg }.map { it.name },
+                    kind = kind,
                 )
             }
             javaRows to appRows
@@ -146,6 +155,9 @@ private fun Rows(title: String, rows: List<RuntimeRow>, vm: RuntimesViewModel) {
         rows.forEach { row ->
             row {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (row.kind != null) SoftwareIcon(row.kind, null, 40.dp)
+                    else IconBadge(Icons.Rounded.Code, active = row.installed, tone = Tone.Primary)
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(listOf(row.title, row.version).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.titleSmall)
                         val state = when {
@@ -154,7 +166,11 @@ private fun Rows(title: String, rows: List<RuntimeRow>, vm: RuntimesViewModel) {
                             row.installed -> stringResource(R.string.runtime_installed, formatBytes(row.bytes))
                             else -> stringResource(R.string.runtime_missing)
                         }
-                        Text(listOf(row.note, state).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            listOf(row.note, state).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (row.installed && !row.busy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         if (row.usedBy.isNotEmpty()) Text(stringResource(R.string.runtime_used_by, row.usedBy.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     when {

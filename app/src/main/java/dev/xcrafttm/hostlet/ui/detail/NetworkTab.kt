@@ -8,13 +8,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,12 +45,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.xcrafttm.hostlet.R
 import dev.xcrafttm.hostlet.data.ServerEntity
+import dev.xcrafttm.hostlet.servers.Apps
 import dev.xcrafttm.hostlet.tunnel.Gateway
 import dev.xcrafttm.hostlet.tunnel.GatewayConfig
+import dev.xcrafttm.hostlet.ui.common.GroupRow
 import dev.xcrafttm.hostlet.ui.common.GroupScope
 import dev.xcrafttm.hostlet.ui.common.GroupSwitch
 import dev.xcrafttm.hostlet.ui.common.Grouped
+import dev.xcrafttm.hostlet.ui.common.IconBadge
 import dev.xcrafttm.hostlet.ui.common.StatePill
+import dev.xcrafttm.hostlet.ui.common.Tone
 import kotlinx.coroutines.launch
 
 @Composable
@@ -60,7 +71,7 @@ private fun CopyRow(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun NetworkTab(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean) {
+internal fun NetworkTab(vm: ServerDetailViewModel, s: ServerEntity, running: Boolean, onFeatures: () -> Unit = {}) {
     val addresses = remember(running) { vm.lanAddresses() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Grouped(title = stringResource(R.string.lan_address)) {
@@ -76,10 +87,21 @@ internal fun NetworkTab(vm: ServerDetailViewModel, s: ServerEntity, running: Boo
             }
         }
         GatewayAddress(vm, s, running)
-        // Bedrock and voice chat are switched in the features sheet; their addresses belong here.
-        if ((s.bedrock && vm.bedrockSupported(s)) || (s.voiceChat && vm.voiceSupported(s))) {
+        // Features sheet shortcut + active Bedrock / Voice Chat connection info.
+        if (!Apps.isApp(s.software)) {
             Grouped(title = stringResource(R.string.features_title)) {
-                networkAddonRows(vm, s, running, switches = false)
+                row(onClick = onFeatures) {
+                    GroupRow(
+                        Icons.Rounded.Extension,
+                        stringResource(R.string.network_features_manage),
+                        stringResource(R.string.network_features_help),
+                        tone = Tone.Tertiary,
+                        trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    )
+                }
+                if ((s.bedrock && vm.bedrockSupported(s)) || (s.voiceChat && vm.voiceSupported(s))) {
+                    networkAddonRows(vm, s, running, switches = false)
+                }
             }
         }
     }
@@ -101,10 +123,14 @@ internal fun GroupScope.networkAddonRows(
                     GroupSwitch(
                         stringResource(R.string.bedrock_title),
                         stringResource(if (vm.bedrockBuiltIn(s)) R.string.bedrock_help_builtin else R.string.bedrock_help),
-                        s.bedrock, onCheckedChange = vm::setBedrock,
+                        s.bedrock, icon = Icons.Rounded.Devices, tone = Tone.Tertiary, onCheckedChange = vm::setBedrock,
                     )
                 } else {
-                    Text(stringResource(R.string.bedrock_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp))
+                    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Rounded.Devices, tone = Tone.Tertiary, size = 32.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.bedrock_title), style = MaterialTheme.typography.titleSmall)
+                    }
                 }
                 if (s.bedrock) {
                     val public = t?.bedrockPort
@@ -133,10 +159,14 @@ internal fun GroupScope.networkAddonRows(
                     GroupSwitch(
                         stringResource(R.string.voice_title),
                         stringResource(if (s.proxy) R.string.voice_help_proxy else R.string.voice_help),
-                        s.voiceChat, onCheckedChange = vm::setVoiceChat,
+                        s.voiceChat, icon = Icons.Rounded.Mic, tone = Tone.Tertiary, onCheckedChange = vm::setVoiceChat,
                     )
                 } else {
-                    Text(stringResource(R.string.voice_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp))
+                    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Rounded.Mic, tone = Tone.Tertiary, size = 32.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.voice_title), style = MaterialTheme.typography.titleSmall)
+                    }
                 }
                 if (s.voiceChat) {
                     Text(
@@ -160,11 +190,12 @@ private fun GatewayAddress(vm: ServerDetailViewModel, s: ServerEntity, running: 
     val suggested = remember(s.name, s.id) { Gateway.cleanName(s.name).let { if (Gateway.validName(it)) it else "server-${s.id}" } }
     val t = s.gatewayName?.let { tunnels[it] }
 
-    Grouped(title = stringResource(R.string.gateway_title)) {
+    Grouped(title = stringResource(R.string.network_internet)) {
         // One switch: the address comes from the server's name and can be changed afterwards.
         row {
             GroupSwitch(
                 stringResource(R.string.gateway_title), stringResource(R.string.gateway_help), on,
+                icon = Icons.Rounded.Public, tone = Tone.Primary,
             ) { v -> vm.setGatewayName(if (v) suggested else null) }
         }
         if (on) {

@@ -273,7 +273,7 @@ fun ServerDetailScreen(
                     Tab.Players -> PlayersTab(s.proxy)
                     Tab.Content -> if (Pumpkin.isPumpkin(s.software)) PumpkinContentTab(running) else ContentTab(running)
                     Tab.Files -> FilesTab()
-                    Tab.Network -> NetworkTab(vm, s, running)
+                    Tab.Network -> NetworkTab(vm, s, running) { manage.features = true }
                     Tab.Backups -> BackupsTab()
                     Tab.Worlds -> WorldsTab(s.proxy)
                     Tab.Map -> MapTab(s.proxy, state == ServerState.Running, full, phoneLandscape, onFull = { mapFull = !mapFull })

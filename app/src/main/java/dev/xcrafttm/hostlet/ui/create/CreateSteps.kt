@@ -17,10 +17,27 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -48,9 +65,11 @@ import dev.xcrafttm.hostlet.server.JvmFlagPreset
 import dev.xcrafttm.hostlet.servers.Apps
 import dev.xcrafttm.hostlet.servers.SoftwareCatalog
 import dev.xcrafttm.hostlet.ui.common.Choice as ExpressiveChoice
+import dev.xcrafttm.hostlet.ui.common.EulaSection
 import dev.xcrafttm.hostlet.ui.common.GroupSwitch
 import dev.xcrafttm.hostlet.ui.common.Grouped
 import dev.xcrafttm.hostlet.ui.common.SoftwareIcon
+import dev.xcrafttm.hostlet.ui.common.Tone
 import dev.xcrafttm.hostlet.ui.common.formatMb
 
 private typealias Update = ((Settings) -> Settings) -> Unit
@@ -150,8 +169,8 @@ internal fun BasicsStep(ui: CreateUi, maxMemoryMb: Int, availableMb: Int, device
             }
         }
         Grouped {
-            row { GroupSwitch(stringResource(R.string.auto_restart), stringResource(R.string.auto_restart_help), s.autoRestart) { v -> update { it.copy(autoRestart = v) } } }
-            if (!ui.app && !ui.pumpkin && ui.pack == null) row { GroupSwitch(stringResource(R.string.auto_update), stringResource(R.string.auto_update_help), s.autoUpdate) { v -> update { it.copy(autoUpdate = v) } } }
+            row { GroupSwitch(stringResource(R.string.auto_restart), stringResource(R.string.auto_restart_help), s.autoRestart, icon = Icons.Rounded.RestartAlt, tone = Tone.Primary) { v -> update { it.copy(autoRestart = v) } } }
+            if (!ui.app && !ui.pumpkin && ui.pack == null) row { GroupSwitch(stringResource(R.string.auto_update), stringResource(R.string.auto_update_help), s.autoUpdate, icon = Icons.Rounded.SystemUpdate, tone = Tone.Tertiary) { v -> update { it.copy(autoUpdate = v) } } }
         }
         // Java servers only: how the program itself is started.
         if (!ui.app && !ui.pumpkin) {
@@ -214,10 +233,10 @@ internal fun GameStep(ui: CreateUi, update: Update, next: () -> Unit) {
                     s.difficulty,
                 ) { v -> update { it.copy(difficulty = v) } }
             }
-            row { GroupSwitch(stringResource(R.string.game_pvp), stringResource(R.string.game_pvp_help), s.pvp) { v -> update { it.copy(pvp = v) } } }
-            row { GroupSwitch(stringResource(R.string.game_hardcore), stringResource(R.string.game_hardcore_help), s.hardcore) { v -> update { it.copy(hardcore = v) } } }
-            row { GroupSwitch(stringResource(R.string.game_flight), stringResource(R.string.game_flight_help), s.allowFlight) { v -> update { it.copy(allowFlight = v) } } }
-            row { GroupSwitch(stringResource(R.string.game_command_blocks), null, s.commandBlocks) { v -> update { it.copy(commandBlocks = v) } } }
+            row { GroupSwitch(stringResource(R.string.game_pvp), stringResource(R.string.game_pvp_help), s.pvp, icon = Icons.Rounded.Shield, tone = Tone.Primary) { v -> update { it.copy(pvp = v) } } }
+            row { GroupSwitch(stringResource(R.string.game_hardcore), stringResource(R.string.game_hardcore_help), s.hardcore, icon = Icons.Rounded.Warning, tone = Tone.Danger) { v -> update { it.copy(hardcore = v) } } }
+            row { GroupSwitch(stringResource(R.string.game_flight), stringResource(R.string.game_flight_help), s.allowFlight, icon = Icons.Rounded.Flight, tone = Tone.Tertiary) { v -> update { it.copy(allowFlight = v) } } }
+            row { GroupSwitch(stringResource(R.string.game_command_blocks), null, s.commandBlocks, icon = Icons.Rounded.Terminal, tone = Tone.Secondary) { v -> update { it.copy(commandBlocks = v) } } }
         }
         Grouped(title = stringResource(R.string.game_who)) {
             row {
@@ -229,8 +248,8 @@ internal fun GameStep(ui: CreateUi, update: Update, next: () -> Unit) {
                     )
                 }
             }
-            row { GroupSwitch(stringResource(R.string.game_whitelist), stringResource(R.string.game_whitelist_help), s.whitelist) { v -> update { it.copy(whitelist = v) } } }
-            row { GroupSwitch(stringResource(R.string.game_online), stringResource(R.string.game_online_help), s.onlineMode) { v -> update { it.copy(onlineMode = v) } } }
+            row { GroupSwitch(stringResource(R.string.game_whitelist), stringResource(R.string.game_whitelist_help), s.whitelist, icon = Icons.AutoMirrored.Rounded.PlaylistAddCheck, tone = Tone.Primary) { v -> update { it.copy(whitelist = v) } } }
+            row { GroupSwitch(stringResource(R.string.game_online), stringResource(R.string.game_online_help), s.onlineMode, icon = Icons.Rounded.VerifiedUser, tone = Tone.Primary) { v -> update { it.copy(onlineMode = v) } } }
         }
         Grouped(title = stringResource(R.string.game_world)) {
             row {
@@ -267,17 +286,17 @@ internal fun FeaturesStep(ui: CreateUi, bedrock: Boolean, voice: Boolean, via: B
     StepPage(stringResource(R.string.next), true, next) {
         Text(stringResource(R.string.features_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Grouped(title = stringResource(R.string.features_reach)) {
-            row { GroupSwitch(stringResource(R.string.feature_share), stringResource(R.string.feature_share_help), s.share) { v -> update { it.copy(share = v) } } }
-            if (bedrock) row { GroupSwitch(stringResource(R.string.bedrock_title), stringResource(R.string.extras_bedrock), s.bedrock) { v -> update { it.copy(bedrock = v) } } }
-            if (via) row { GroupSwitch(stringResource(R.string.via_title), stringResource(R.string.via_help), s.via) { v -> update { it.copy(via = v) } } }
+            row { GroupSwitch(stringResource(R.string.feature_share), stringResource(R.string.feature_share_help), s.share, icon = Icons.Rounded.Public, tone = Tone.Primary) { v -> update { it.copy(share = v) } } }
+            if (bedrock) row { GroupSwitch(stringResource(R.string.bedrock_title), stringResource(R.string.extras_bedrock), s.bedrock, icon = Icons.Rounded.Devices, tone = Tone.Tertiary) { v -> update { it.copy(bedrock = v) } } }
+            if (via) row { GroupSwitch(stringResource(R.string.via_title), stringResource(R.string.via_help), s.via, icon = Icons.Rounded.SwapHoriz, tone = Tone.Secondary) { v -> update { it.copy(via = v) } } }
         }
         if (voice || map) Grouped(title = stringResource(R.string.features_title)) {
-            if (voice) row { GroupSwitch(stringResource(R.string.voice_title), stringResource(R.string.extras_voice), s.voiceChat) { v -> update { it.copy(voiceChat = v) } } }
-            if (map) row { GroupSwitch(stringResource(R.string.map_title), stringResource(R.string.map_help), s.map) { v -> update { it.copy(map = v) } } }
+            if (voice) row { GroupSwitch(stringResource(R.string.voice_title), stringResource(R.string.extras_voice), s.voiceChat, icon = Icons.Rounded.Mic, tone = Tone.Tertiary) { v -> update { it.copy(voiceChat = v) } } }
+            if (map) row { GroupSwitch(stringResource(R.string.map_title), stringResource(R.string.map_help), s.map, icon = Icons.Rounded.Map, tone = Tone.Primary) { v -> update { it.copy(map = v) } } }
         }
         if (!ui.proxy) Grouped(title = stringResource(R.string.features_comfort)) {
-            row { GroupSwitch(stringResource(R.string.sleep_title), stringResource(R.string.feature_sleep_help), s.sleepMinutes > 0) { v -> update { it.copy(sleepMinutes = if (v) 10 else 0) } } }
-            row { GroupSwitch(stringResource(R.string.notify_joins_title), null, s.notifyJoins) { v -> update { it.copy(notifyJoins = v) } } }
+            row { GroupSwitch(stringResource(R.string.sleep_title), stringResource(R.string.feature_sleep_help), s.sleepMinutes > 0, icon = Icons.Rounded.Bedtime, tone = Tone.Tertiary) { v -> update { it.copy(sleepMinutes = if (v) 10 else 0) } } }
+            row { GroupSwitch(stringResource(R.string.notify_joins_title), null, s.notifyJoins, icon = Icons.Rounded.NotificationsActive, tone = Tone.Secondary) { v -> update { it.copy(notifyJoins = v) } } }
         }
     }
 }
@@ -342,7 +361,7 @@ internal fun AppStep(ui: CreateUi, update: Update, pickSource: (android.net.Uri)
             row {
                 GroupSwitch(
                     stringResource(R.string.app_install), stringResource(if (software == Apps.NODE) R.string.app_install_node else R.string.app_install_python),
-                    s.installDeps,
+                    s.installDeps, icon = Icons.Rounded.Download, tone = Tone.Primary,
                 ) { v -> update { it.copy(installDeps = v) } }
             }
         }
@@ -372,59 +391,55 @@ private fun Fact(label: String, value: String) {
     }
 }
 
+/** A clickable review block with a clear edit icon cue. */
+@Composable
+private fun ReviewBlock(title: String, onEdit: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Grouped(title = title) {
+        row(onClick = onEdit) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), content = content)
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
 /** Everything chosen on one page, the EULA, and the button that creates the server. */
 @Composable
 internal fun ReviewStep(ui: CreateUi, bedrock: Boolean, voice: Boolean, via: Boolean, map: Boolean, chooseBuild: () -> Unit, goTo: (Step) -> Unit, update: Update, create: () -> Unit) {
     val s = ui.settings
     StepPage(stringResource(R.string.create_install), ui.canCreate, create) {
         Header(ui) { if (!ui.app && !ui.pumpkin && ui.pack == null) TextButton(onClick = chooseBuild) { Text(stringResource(R.string.build_change)) } }
-        Grouped(title = stringResource(R.string.step_basics)) {
-            row(onClick = { goTo(Step.Basics) }) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Fact(stringResource(R.string.server_name), s.name)
-                    Fact(stringResource(R.string.review_memory), formatMb(s.memoryMb))
-                    Fact(stringResource(R.string.port), s.port)
-                }
-            }
+        ReviewBlock(stringResource(R.string.step_basics), { goTo(Step.Basics) }) {
+            Fact(stringResource(R.string.server_name), s.name)
+            Fact(stringResource(R.string.review_memory), formatMb(s.memoryMb))
+            Fact(stringResource(R.string.port), s.port)
         }
-        if (ui.app) Grouped(title = stringResource(R.string.app_start)) {
-            row(onClick = { goTo(Step.App) }) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Fact(stringResource(R.string.app_command), s.command.ifBlank { ui.presets.firstOrNull()?.command.orEmpty() })
-                    Fact(stringResource(R.string.app_files), ui.sourceName ?: stringResource(R.string.app_files_none))
-                    val names = Apps.parseEnv(s.env).keys
-                    if (names.isNotEmpty()) Fact(stringResource(R.string.app_env), names.joinToString(", "))
-                }
-            }
+        if (ui.app) ReviewBlock(stringResource(R.string.app_start), { goTo(Step.App) }) {
+            Fact(stringResource(R.string.app_command), s.command.ifBlank { ui.presets.firstOrNull()?.command.orEmpty() })
+            Fact(stringResource(R.string.app_files), ui.sourceName ?: stringResource(R.string.app_files_none))
+            val names = Apps.parseEnv(s.env).keys
+            if (names.isNotEmpty()) Fact(stringResource(R.string.app_env), names.joinToString(", "))
         }
-        if (Step.Game in ui.flow) Grouped(title = stringResource(R.string.step_game)) {
-            row(onClick = { goTo(Step.Game) }) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    val mode = stringResource(when (s.gamemode) { "creative" -> R.string.gamemode_creative; "adventure" -> R.string.gamemode_adventure; else -> R.string.gamemode_survival })
-                    val difficulty = stringResource(when (s.difficulty) { "peaceful" -> R.string.difficulty_peaceful; "normal" -> R.string.difficulty_normal; "hard" -> R.string.difficulty_hard; else -> R.string.difficulty_easy })
-                    Fact(stringResource(R.string.game_rules), listOfNotNull(mode, difficulty, if (s.hardcore) stringResource(R.string.game_hardcore) else null, if (!s.pvp) stringResource(R.string.review_no_pvp) else null).joinToString(" · "))
-                    Fact(stringResource(R.string.game_who), listOfNotNull(stringResource(R.string.review_players, s.maxPlayers), if (s.whitelist) stringResource(R.string.game_whitelist) else null, if (!s.onlineMode) stringResource(R.string.review_offline) else null).joinToString(" · "))
-                }
-            }
+        if (Step.Game in ui.flow) ReviewBlock(stringResource(R.string.step_game), { goTo(Step.Game) }) {
+            val mode = stringResource(when (s.gamemode) { "creative" -> R.string.gamemode_creative; "adventure" -> R.string.gamemode_adventure; else -> R.string.gamemode_survival })
+            val difficulty = stringResource(when (s.difficulty) { "peaceful" -> R.string.difficulty_peaceful; "normal" -> R.string.difficulty_normal; "hard" -> R.string.difficulty_hard; else -> R.string.difficulty_easy })
+            Fact(stringResource(R.string.game_rules), listOfNotNull(mode, difficulty, if (s.hardcore) stringResource(R.string.game_hardcore) else null, if (!s.pvp) stringResource(R.string.review_no_pvp) else null).joinToString(" · "))
+            Fact(stringResource(R.string.game_who), listOfNotNull(stringResource(R.string.review_players, s.maxPlayers), if (s.whitelist) stringResource(R.string.game_whitelist) else null, if (!s.onlineMode) stringResource(R.string.review_offline) else null).joinToString(" · "))
         }
-        if (Step.Features in ui.flow) Grouped(title = stringResource(R.string.features_title)) {
-            row(onClick = { goTo(Step.Features) }) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    val on = listOfNotNull(
-                        if (s.share) stringResource(R.string.feature_share) else null,
-                        if (bedrock && s.bedrock) stringResource(R.string.bedrock_title) else null,
-                        if (via && s.via) stringResource(R.string.via_title) else null,
-                        if (voice && s.voiceChat) stringResource(R.string.voice_title) else null,
-                        if (map && s.map) stringResource(R.string.map_title) else null,
-                        if (!ui.proxy && s.sleepMinutes > 0) stringResource(R.string.sleep_title) else null,
-                    )
-                    Text(if (on.isEmpty()) stringResource(R.string.review_no_features) else on.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+        if (Step.Features in ui.flow) ReviewBlock(stringResource(R.string.features_title), { goTo(Step.Features) }) {
+            val on = listOfNotNull(
+                if (s.share) stringResource(R.string.feature_share) else null,
+                if (bedrock && s.bedrock) stringResource(R.string.bedrock_title) else null,
+                if (via && s.via) stringResource(R.string.via_title) else null,
+                if (voice && s.voiceChat) stringResource(R.string.voice_title) else null,
+                if (map && s.map) stringResource(R.string.map_title) else null,
+                if (!ui.proxy && s.sleepMinutes > 0) stringResource(R.string.sleep_title) else null,
+            )
+            Text(if (on.isEmpty()) stringResource(R.string.review_no_features) else on.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
         }
         Text(stringResource(R.string.review_change_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!ui.proxy && !ui.app) Grouped {
-            row { GroupSwitch(stringResource(R.string.eula_accept), stringResource(R.string.eula_help), s.eula) { v -> update { it.copy(eula = v) } } }
-        }
+        if (!ui.proxy && !ui.app) EulaSection(s.eula) { v -> update { it.copy(eula = v) } }
     }
 }

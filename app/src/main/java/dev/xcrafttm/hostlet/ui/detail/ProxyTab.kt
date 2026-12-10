@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +42,7 @@ import dev.xcrafttm.hostlet.servers.Pumpkin
 import dev.xcrafttm.hostlet.ui.common.Choice
 import dev.xcrafttm.hostlet.ui.common.GroupSwitch
 import dev.xcrafttm.hostlet.ui.common.Grouped
+import dev.xcrafttm.hostlet.ui.common.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -164,10 +170,10 @@ internal fun ProxyTab(running: Boolean, vm: ProxyViewModel = hiltViewModel()) {
                 }
             }
             Grouped(title = stringResource(R.string.game_who)) {
-                row { GroupSwitch(stringResource(R.string.game_online), stringResource(R.string.game_online_help), ui.onlineMode) { v -> vm.update { it.copy(onlineMode = v) } } }
-                row { GroupSwitch(stringResource(R.string.proxy_force_key), stringResource(R.string.proxy_force_key_help), ui.forceKey) { v -> vm.update { it.copy(forceKey = v) } } }
-                row { GroupSwitch(stringResource(R.string.proxy_kick_existing), stringResource(R.string.proxy_kick_existing_help), ui.kickExisting) { v -> vm.update { it.copy(kickExisting = v) } } }
-                row { GroupSwitch(stringResource(R.string.proxy_log_addresses), stringResource(R.string.proxy_log_addresses_help), ui.logAddresses) { v -> vm.update { it.copy(logAddresses = v) } } }
+                row { GroupSwitch(stringResource(R.string.game_online), stringResource(R.string.game_online_help), ui.onlineMode, icon = Icons.Rounded.VerifiedUser, tone = Tone.Primary) { v -> vm.update { it.copy(onlineMode = v) } } }
+                row { GroupSwitch(stringResource(R.string.proxy_force_key), stringResource(R.string.proxy_force_key_help), ui.forceKey, icon = Icons.Rounded.Key, tone = Tone.Secondary) { v -> vm.update { it.copy(forceKey = v) } } }
+                row { GroupSwitch(stringResource(R.string.proxy_kick_existing), stringResource(R.string.proxy_kick_existing_help), ui.kickExisting, icon = Icons.AutoMirrored.Rounded.Logout, tone = Tone.Tertiary) { v -> vm.update { it.copy(kickExisting = v) } } }
+                row { GroupSwitch(stringResource(R.string.proxy_log_addresses), stringResource(R.string.proxy_log_addresses_help), ui.logAddresses, icon = Icons.Rounded.Public, tone = Tone.Secondary) { v -> vm.update { it.copy(logAddresses = v) } } }
             }
             Grouped(title = stringResource(R.string.proxy_servers)) {
                 if (ui.servers.isEmpty()) row {

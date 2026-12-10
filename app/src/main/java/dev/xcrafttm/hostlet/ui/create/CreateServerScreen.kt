@@ -71,7 +71,9 @@ import dev.xcrafttm.hostlet.mcjars.SoftwareType
 import dev.xcrafttm.hostlet.mcjars.Version
 import dev.xcrafttm.hostlet.ui.common.Expressive
 import dev.xcrafttm.hostlet.ui.common.HCard
+import dev.xcrafttm.hostlet.ui.common.IconBadge
 import dev.xcrafttm.hostlet.ui.common.SoftwareIcon
+import dev.xcrafttm.hostlet.ui.common.Tone
 import dev.xcrafttm.hostlet.ui.common.formatDate
 import dev.xcrafttm.hostlet.ui.common.jelly
 import dev.xcrafttm.hostlet.ui.common.popIn
@@ -198,8 +200,8 @@ private fun ModpackStep(ui: CreateUi, search: (String) -> Unit, pick: (dev.xcraf
 /** A small tile for the ways to start that are not a plain server software. */
 @Composable
 private fun StartTile(icon: @Composable () -> Unit, label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, enabled = enabled, color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(20.dp), modifier = modifier.jelly(0.96f)) {
-        Column(Modifier.padding(vertical = 14.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Surface(onClick = onClick, enabled = enabled, color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(22.dp), modifier = modifier.jelly(0.96f)) {
+        Column(Modifier.padding(vertical = 14.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             icon()
             Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -213,10 +215,9 @@ private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit
     androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "start") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val tint = MaterialTheme.colorScheme.primary
-                StartTile({ Icon(androidx.compose.material.icons.Icons.Rounded.Inventory2, null, Modifier.size(28.dp), tint = tint) }, stringResource(R.string.start_modpack), !ui.creating, Modifier.weight(1f), modpacks)
-                if (pumpkin != null) StartTile({ SoftwareIcon(dev.xcrafttm.hostlet.servers.Pumpkin.SOFTWARE, null, 28.dp) }, "Pumpkin", !ui.creating, Modifier.weight(1f), pumpkin)
-                StartTile({ if (ui.creating) LoadingIndicator(Modifier.size(28.dp)) else Icon(androidx.compose.material.icons.Icons.Rounded.Download, null, Modifier.size(28.dp), tint = tint) }, stringResource(R.string.start_import), !ui.creating, Modifier.weight(1f)) { picker.launch(arrayOf("application/zip", "application/octet-stream")) }
+                StartTile({ IconBadge(Icons.Rounded.Inventory2, tone = Tone.Tertiary, size = 44.dp) }, stringResource(R.string.start_modpack), !ui.creating, Modifier.weight(1f), modpacks)
+                if (pumpkin != null) StartTile({ SoftwareIcon(dev.xcrafttm.hostlet.servers.Pumpkin.SOFTWARE, null, 44.dp) }, "Pumpkin", !ui.creating, Modifier.weight(1f), pumpkin)
+                StartTile({ if (ui.creating) LoadingIndicator(Modifier.size(44.dp)) else IconBadge(Icons.Rounded.Download, tone = Tone.Secondary, size = 44.dp) }, stringResource(R.string.start_import), !ui.creating, Modifier.weight(1f)) { picker.launch(arrayOf("application/zip", "application/octet-stream")) }
             }
             ui.importError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
         }
@@ -226,7 +227,7 @@ private fun SoftwareStep(ui: CreateUi, pick: (String) -> Unit, retry: () -> Unit
                 Text(stringResource(R.string.start_apps), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf(dev.xcrafttm.hostlet.servers.Apps.NODE, dev.xcrafttm.hostlet.servers.Apps.PYTHON).forEach { kind ->
-                        StartTile({ SoftwareIcon(kind, null, 28.dp) }, dev.xcrafttm.hostlet.servers.Apps.name(kind), !ui.creating, Modifier.weight(1f)) { app(kind) }
+                        StartTile({ SoftwareIcon(kind, null, 40.dp) }, dev.xcrafttm.hostlet.servers.Apps.name(kind), !ui.creating, Modifier.weight(1f)) { app(kind) }
                     }
                 }
             }

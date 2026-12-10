@@ -21,7 +21,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +54,8 @@ import dev.xcrafttm.hostlet.ui.common.GroupRow
 import dev.xcrafttm.hostlet.ui.common.GroupSwitch
 import dev.xcrafttm.hostlet.ui.common.Grouped
 import dev.xcrafttm.hostlet.ui.common.HCard
+import dev.xcrafttm.hostlet.ui.common.IconBadge
+import dev.xcrafttm.hostlet.ui.common.Tone
 import dev.xcrafttm.hostlet.ui.common.formatMb
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -93,7 +98,7 @@ private fun memoryParts(s: SystemSnapshot): List<Pair<Float, Color>> {
     val total = s.totalMb.coerceAtLeast(1).toFloat()
     return listOf(
         s.serversMb / total to MaterialTheme.colorScheme.primary,
-        (s.usedMb - s.serversMb) / total to MaterialTheme.colorScheme.outline,
+        (s.usedMb - s.serversMb) / total to MaterialTheme.colorScheme.secondary,
     )
 }
 
@@ -105,8 +110,8 @@ fun SystemCard(onOpen: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
     HCard(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Memory, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
+                IconBadge(Icons.Rounded.Memory, tone = Tone.Primary, size = 34.dp)
+                Spacer(Modifier.width(12.dp))
                 Text(stringResource(R.string.system_title), style = MaterialTheme.typography.titleMedium)
             }
             s.cpuPercent?.let { cpu ->
@@ -166,6 +171,8 @@ fun SystemScreen(onBack: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
                             Text(stringResource(R.string.system_cpu_hidden), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconBadge(Icons.Rounded.Speed, tone = Tone.Primary, size = 34.dp)
+                                Spacer(Modifier.width(12.dp))
                                 Bar(listOf(cpu / 100f to MaterialTheme.colorScheme.primary), Modifier.weight(1f))
                                 Spacer(Modifier.width(12.dp))
                                 Text("${cpu.toInt()} %", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -198,13 +205,15 @@ fun SystemScreen(onBack: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
                 row {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconBadge(Icons.Rounded.Memory, tone = Tone.Secondary, size = 34.dp)
+                            Spacer(Modifier.width(12.dp))
                             Text("${formatMb(s.usedMb)} / ${formatMb(s.totalMb)}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                         }
                         Bar(memoryParts(s))
                     }
                 }
                 row { Legend(MaterialTheme.colorScheme.primary, stringResource(R.string.system_memory_servers), formatMb(s.serversMb)) }
-                row { Legend(MaterialTheme.colorScheme.outline, stringResource(R.string.system_memory_other), formatMb(s.usedMb - s.serversMb)) }
+                row { Legend(MaterialTheme.colorScheme.secondary, stringResource(R.string.system_memory_other), formatMb(s.usedMb - s.serversMb)) }
                 row { Legend(MaterialTheme.colorScheme.surfaceContainerHighest, stringResource(R.string.system_memory_free), formatMb(s.availableMb)) }
             }
             val storage by vm.storage.collectAsStateWithLifecycle()
@@ -213,8 +222,12 @@ fun SystemScreen(onBack: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
                 Grouped(title = stringResource(R.string.storage_title)) {
                     row {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(stringResource(R.string.system_free, formatBytes(use.freeBytes)), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                            Bar(listOf(((use.totalBytes - use.freeBytes).toFloat() / use.totalBytes.coerceAtLeast(1)).coerceIn(0f, 1f) to MaterialTheme.colorScheme.outline))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconBadge(Icons.Rounded.SdStorage, tone = Tone.Tertiary, size = 34.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Text(stringResource(R.string.system_free, formatBytes(use.freeBytes)), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary)
+                            }
+                            Bar(listOf(((use.totalBytes - use.freeBytes).toFloat() / use.totalBytes.coerceAtLeast(1)).coerceIn(0f, 1f) to MaterialTheme.colorScheme.tertiary))
                         }
                     }
                     use.servers.forEach { srv ->
@@ -230,14 +243,14 @@ fun SystemScreen(onBack: () -> Unit, vm: SystemViewModel = hiltViewModel()) {
                         }
                     }
                     if (use.clearableBytes > 0) row(onClick = vm::cleanUp) {
-                        GroupRow(Icons.Rounded.CleaningServices, stringResource(R.string.storage_clean, formatBytes(use.clearableBytes)))
+                        GroupRow(Icons.Rounded.CleaningServices, stringResource(R.string.storage_clean, formatBytes(use.clearableBytes)), tone = Tone.Tertiary)
                     }
                 }
             }
             val web by vm.dashboardState.collectAsStateWithLifecycle()
             LaunchedEffect(Unit) { vm.refreshDashboard() }
-            Grouped(title = stringResource(R.string.web_title)) {
-                row { GroupSwitch(stringResource(R.string.web_title), stringResource(R.string.web_help), web.enabled, onCheckedChange = vm::setDashboard) }
+            Grouped(title = stringResource(R.string.system_remote)) {
+                row { GroupSwitch(stringResource(R.string.web_title), stringResource(R.string.web_help), web.enabled, icon = Icons.Rounded.Language, tone = Tone.Primary, onCheckedChange = vm::setDashboard) }
                 if (web.enabled) row {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (web.addresses.isEmpty()) Text(stringResource(R.string.no_network), style = MaterialTheme.typography.bodyMedium)

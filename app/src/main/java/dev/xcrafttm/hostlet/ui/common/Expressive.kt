@@ -6,8 +6,15 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import dev.xcrafttm.hostlet.R
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
@@ -185,14 +192,45 @@ fun Grouped(modifier: Modifier = Modifier, title: String? = null, color: Color =
     }
 }
 
+/** Semantic colour accent for icons and active controls. */
+enum class Tone { Primary, Secondary, Tertiary, Danger }
+
+/** A round icon badge that lights up in [tone] when [active] and stays calm when off. */
+@Composable
+fun IconBadge(icon: ImageVector, active: Boolean = true, tone: Tone = Tone.Secondary, size: Dp = 40.dp, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val targetBg = if (!active) scheme.surfaceContainerHigh else when (tone) {
+        Tone.Primary -> scheme.primaryContainer
+        Tone.Secondary -> scheme.secondaryContainer
+        Tone.Tertiary -> scheme.tertiaryContainer
+        Tone.Danger -> scheme.errorContainer
+    }
+    val targetFg = if (!active) scheme.onSurfaceVariant else when (tone) {
+        Tone.Primary -> scheme.onPrimaryContainer
+        Tone.Secondary -> scheme.onSecondaryContainer
+        Tone.Tertiary -> scheme.onTertiaryContainer
+        Tone.Danger -> scheme.onErrorContainer
+    }
+    val bg by androidx.compose.animation.animateColorAsState(targetBg, label = "badgeBg")
+    val fg by androidx.compose.animation.animateColorAsState(targetFg, label = "badgeFg")
+    Box(modifier.size(size).background(bg, CircleShape), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Icon(icon, null, Modifier.size(size * 0.55f), tint = fg)
+    }
+}
+
 /** A row of a [Grouped] block with an icon, a title and an optional line below it. */
 @Composable
-fun GroupRow(icon: androidx.compose.ui.graphics.vector.ImageVector?, title: String, text: String? = null, trailing: (@Composable () -> Unit)? = null) {
+fun GroupRow(
+    icon: ImageVector?,
+    title: String,
+    text: String? = null,
+    tone: Tone = Tone.Secondary,
+    active: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
-            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-            }
+            IconBadge(icon, active = active, tone = tone)
             Spacer(Modifier.width(16.dp))
         }
         androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
@@ -225,21 +263,59 @@ fun <T> Choice(options: List<T>, selected: T, label: @Composable (T) -> String, 
     }
 }
 
-/** A switch row designed to sit inside a [Grouped] block. */
+/** A switch row designed to sit inside a [Grouped] block, with an optional tinted icon badge. */
 @Composable
-fun GroupSwitch(title: String, help: String? = null, checked: Boolean, enabled: Boolean = true, onCheckedChange: (Boolean) -> Unit) {
+fun GroupSwitch(
+    title: String,
+    help: String? = null,
+    checked: Boolean,
+    icon: ImageVector? = null,
+    tone: Tone = Tone.Primary,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth()
             .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            IconBadge(icon, active = checked, tone = tone)
+            Spacer(Modifier.width(16.dp))
+        }
         androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             if (help != null) Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
         androidx.compose.material3.Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+/** Minecraft EULA consent switch paired with a direct link to read the agreement. */
+@Composable
+fun EulaSection(accepted: Boolean, onChange: (Boolean) -> Unit) {
+    val uri = LocalUriHandler.current
+    Grouped(title = "Minecraft EULA") {
+        row {
+            GroupSwitch(
+                title = stringResource(R.string.eula_accept),
+                help = stringResource(R.string.eula_help),
+                checked = accepted,
+                icon = Icons.Rounded.Gavel,
+                tone = if (accepted) Tone.Primary else Tone.Tertiary,
+                onCheckedChange = onChange,
+            )
+        }
+        row(onClick = { runCatching { uri.openUri("https://aka.ms/MinecraftEULA") } }) {
+            GroupRow(
+                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                title = stringResource(R.string.eula_read),
+                text = "aka.ms/MinecraftEULA",
+                tone = Tone.Secondary,
+            )
+        }
     }
 }
 

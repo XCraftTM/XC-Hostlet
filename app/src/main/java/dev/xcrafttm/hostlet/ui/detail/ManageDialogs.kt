@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
@@ -88,6 +90,7 @@ import dev.xcrafttm.hostlet.ui.common.Expressive
 import dev.xcrafttm.hostlet.ui.common.GroupSwitch
 import dev.xcrafttm.hostlet.ui.common.Grouped
 import dev.xcrafttm.hostlet.ui.common.SoftwareIcon
+import dev.xcrafttm.hostlet.ui.common.Tone
 
 /** What the menu at the top right has open: its dialogs outlive the menu itself. */
 internal class ManageState {
@@ -184,7 +187,7 @@ internal fun ManageDialogs(m: ManageState, vm: ServerDetailViewModel, worlds: Wo
                         if (vm.viaSupported(s)) row {
                             val via by vm.via.collectAsStateWithLifecycle()
                             Column {
-                                GroupSwitch(stringResource(R.string.via_title), stringResource(R.string.via_help), via, onCheckedChange = vm::setVia)
+                                GroupSwitch(stringResource(R.string.via_title), stringResource(R.string.via_help), via, icon = Icons.Rounded.SwapHoriz, tone = Tone.Secondary, onCheckedChange = vm::setVia)
                                 if (via) Text(stringResource(R.string.addon_next_start), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
                             }
                         }
@@ -192,7 +195,7 @@ internal fun ManageDialogs(m: ManageState, vm: ServerDetailViewModel, worlds: Wo
                             val on by worlds.map.collectAsStateWithLifecycle()
                             val ui by worlds.ui.collectAsStateWithLifecycle()
                             Column {
-                                GroupSwitch(stringResource(R.string.map_title), stringResource(R.string.map_help), on, onCheckedChange = worlds::setMap)
+                                GroupSwitch(stringResource(R.string.map_title), stringResource(R.string.map_help), on, icon = Icons.Rounded.Map, tone = Tone.Primary, onCheckedChange = worlds::setMap)
                                 if (ui.changed && running) Text(stringResource(R.string.map_restart), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
                             }
                         }
