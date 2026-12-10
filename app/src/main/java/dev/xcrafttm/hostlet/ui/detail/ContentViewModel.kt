@@ -39,6 +39,8 @@ data class InstalledItem(
     val version: String? = null,
     /** A newer fitting version on Modrinth. */
     val update: ProjectVersion? = null,
+    /** Matching config file paths (relative to server root) in `plugins/<name>/` or `config/`. */
+    val configs: List<String> = emptyList(),
 )
 
 data class ContentUi(
@@ -86,6 +88,7 @@ class ContentViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: ServerDao,
     private val modrinth: Modrinth,
+    private val manager: dev.xcrafttm.hostlet.servers.ServerManager,
 ) : ViewModel() {
     private val id = savedState.toRoute<ServerRoute>().id
     private val root = File(context.filesDir, "servers/$id")
@@ -193,7 +196,49 @@ class ContentViewModel @Inject constructor(
                 item.copy(projectId = v.projectId, title = p?.title, icon = p?.icon, version = v.number, update = update)
             }
         }
+        items = withContext(Dispatchers.IO) { items.map { it.copy(configs = findConfigs(kind, it)) } }
         if (_ui.value.kind == kind) _ui.update { it.copy(installed = items, loading = false) }
+    }
+
+    /** Finds config files belonging to an installed plugin or mod so users do not have to hunt in Files. */
+    private fun findConfigs(kind: ContentKind, item: InstalledItem): List<String> {
+        val tokens = buildSet {
+            val stem = item.file.removeSuffix(".disabled").substringBeforeLast('.').lowercase()
+            add(stem.replace(Regex("[^a-z0-9]"), ""))
+            stem.split('-', '_', ' ').firstOrNull { it.length >= 3 }?.let { add(it.replace(Regex("[^a-z0-9]"), "")) }
+            item.title?.lowercase()?.let { t ->
+                add(t.replace(Regex("[^a-z0-9]"), ""))
+                t.split(' ', '-', '_').firstOrNull { it.length >= 3 }?.let { add(it.replace(Regex("[^a-z0-9]"), "")) }
+            }
+        }.filter { it.length >= 3 }
+        if (tokens.isEmpty()) return emptyList()
+        fun matches(name: String): Boolean {
+            val norm = name.lowercase().replace(Regex("[^a-z0-9]"), "")
+            return norm.length >= 3 && tokens.any { t -> norm == t || norm.startsWith(t) || t.startsWith(norm) }
+        }
+        val baseDir = when (kind) {
+            ContentKind.Plugins -> File(root, "plugins")
+            ContentKind.Mods -> File(root, "config")
+            ContentKind.Datapacks -> return emptyList()
+        }
+        if (!baseDir.isDirectory) return emptyList()
+        val found = LinkedHashSet<String>()
+        baseDir.listFiles().orEmpty().forEach { entry ->
+            if (entry.isDirectory && matches(entry.name)) {
+                entry.walkTopDown().maxDepth(2)
+                    .filter { it.isFile && ConfigDocument.supportsVisual(it.name) && it.length() <= 512 * 1024 }
+                    .forEach { f -> found += f.relativeTo(root).path.replace('\\', '/') }
+            } else if (entry.isFile && ConfigDocument.supportsVisual(entry.name) && matches(entry.name.substringBeforeLast('.'))) {
+                found += entry.relativeTo(root).path.replace('\\', '/')
+            }
+        }
+        return found.sortedWith(
+            compareBy(
+                { !it.endsWith("/config.yml") && !it.endsWith("/config.toml") && !it.endsWith("/config.json") && !it.endsWith("/core.conf") },
+                { it.count { c -> c == '/' } },
+                { it.lowercase() },
+            ),
+        ).take(30)
     }
 
     /** Shows another page of the same search. */
@@ -228,7 +273,7 @@ class ContentViewModel @Inject constructor(
         _ui.update { it.copy(busy = it.busy + projectId, message = null) }
         runCatching { installProject(projectId, kind, depth = 0, chosen = version) }
             .onFailure { e -> _ui.update { it.copy(message = e.message ?: "$e") } }
-            .onSuccess { _ui.update { it.copy(changed = true) } }
+            .onSuccess { manager.markRestartNeeded(id); _ui.update { it.copy(changed = true) } }
         _ui.update { it.copy(busy = it.busy - projectId) }
         refresh()
     }
@@ -256,7 +301,7 @@ class ContentViewModel @Inject constructor(
         runCatching {
             modrinth.download(file, dir(kind))
             if (file.filename != item.file) withContext(Dispatchers.IO) { File(dir(kind), item.file).delete() }
-        }.onFailure { e -> _ui.update { it.copy(message = e.message ?: "$e") } }.onSuccess { _ui.update { it.copy(changed = true) } }
+        }.onFailure { e -> _ui.update { it.copy(message = e.message ?: "$e") } }.onSuccess { manager.markRestartNeeded(id); _ui.update { it.copy(changed = true) } }
         _ui.update { it.copy(busy = it.busy - (item.projectId ?: item.file)) }
         refresh()
     }
@@ -269,6 +314,7 @@ class ContentViewModel @Inject constructor(
             val f = File(dir(kind), item.file)
             f.renameTo(File(dir(kind), if (item.enabled) "${item.file}.disabled" else item.file.removeSuffix(".disabled")))
         }
+        manager.markRestartNeeded(id)
         _ui.update { it.copy(changed = true) }
         refresh()
     }
@@ -276,6 +322,7 @@ class ContentViewModel @Inject constructor(
     fun delete(item: InstalledItem) = viewModelScope.launch {
         val kind = _ui.value.kind ?: return@launch
         withContext(Dispatchers.IO) { File(dir(kind), File(item.file).name).delete() }
+        manager.markRestartNeeded(id)
         _ui.update { it.copy(changed = true) }
         refresh()
     }

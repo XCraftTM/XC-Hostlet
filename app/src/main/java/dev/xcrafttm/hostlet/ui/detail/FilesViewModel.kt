@@ -12,6 +12,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.xcrafttm.hostlet.ServerRoute
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -22,8 +24,29 @@ import javax.inject.Inject
 
 data class FileEntry(val name: String, val directory: Boolean, val size: Long, val modified: Long)
 
+/** What a file search inside the current folder looks at. */
+enum class FileSearchMode { Both, Name, Content }
+
+/** One matching line inside a file during content search. */
+data class ContentSnippet(val line: Int, val text: String)
+
+/** A search result inside the current folder (by file name and/or key/value content). */
+data class FileSearchHit(
+    val relativePath: String,
+    val displayPath: String,
+    val directory: Boolean,
+    val nameMatch: Boolean,
+    val snippets: List<ContentSnippet> = emptyList(),
+)
+
 /** A text file open in the editor. */
-data class OpenFile(val path: String, val text: String, val original: String) {
+data class OpenFile(
+    val path: String,
+    val text: String,
+    val original: String,
+    val canRestore: Boolean = false,
+    val initialFilter: String = "",
+) {
     val changed get() = text != original
 }
 
@@ -31,20 +54,112 @@ data class FilesUi(
     /** Path inside the server folder, "" = root. */
     val path: String = "",
     val entries: List<FileEntry> = emptyList(),
+    val searchQuery: String = "",
+    val searchMode: FileSearchMode = FileSearchMode.Both,
+    val searching: Boolean = false,
+    val searchResults: List<FileSearchHit> = emptyList(),
     val open: OpenFile? = null,
     val message: String? = null,
     val busy: Boolean = false,
 )
+
+/** Pure file & content searcher scoped to a folder inside a server directory. */
+object FileSearcher {
+    private val SKIP_DIRS = setOf("region", "entities", "poi", "DIM1", "DIM-1", ".git", "web", "cache", "libraries", "versions")
+    private const val MAX_CONTENT_SIZE = 512 * 1024L
+    private const val MAX_HITS = 80
+    private const val MAX_SNIPPETS = 3
+    private const val MAX_DEPTH = 6
+
+    fun search(
+        baseDir: File,
+        serverRoot: File,
+        query: String,
+        mode: FileSearchMode,
+        textExtensions: Set<String>,
+    ): List<FileSearchHit> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty() || !baseDir.isDirectory) return emptyList()
+        val hits = ArrayList<FileSearchHit>()
+        val baseCanonical = baseDir.canonicalFile
+        val rootCanonical = serverRoot.canonicalFile
+
+        fun isSearchableText(f: File): Boolean {
+            if (!f.isFile || f.length() > MAX_CONTENT_SIZE) return false
+            val ext = f.name.substringAfterLast('.', "").lowercase()
+            return ext in textExtensions || f.name in setOf("eula.txt", ".gitignore")
+        }
+
+        fun walk(dir: File, depth: Int) {
+            if (depth > MAX_DEPTH || hits.size >= MAX_HITS) return
+            val children = dir.listFiles().orEmpty().sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+            for (f in children) {
+                if (hits.size >= MAX_HITS) return
+                val relFromBase = f.canonicalFile.relativeTo(baseCanonical).path.replace('\\', '/')
+                val relFromRoot = f.canonicalFile.relativeTo(rootCanonical).path.replace('\\', '/')
+                val nameHit = (mode == FileSearchMode.Name || mode == FileSearchMode.Both) &&
+                    (f.name.lowercase().contains(q) || relFromBase.lowercase().contains(q))
+
+                val snippets = if (!f.isDirectory && (mode == FileSearchMode.Content || mode == FileSearchMode.Both) && isSearchableText(f)) {
+                    findContentMatches(f, q)
+                } else emptyList()
+
+                if (nameHit || snippets.isNotEmpty()) {
+                    hits += FileSearchHit(
+                        relativePath = relFromRoot,
+                        displayPath = relFromBase,
+                        directory = f.isDirectory,
+                        nameMatch = nameHit,
+                        snippets = snippets,
+                    )
+                }
+                if (f.isDirectory && f.name !in SKIP_DIRS) {
+                    walk(f, depth + 1)
+                }
+            }
+        }
+        walk(baseCanonical, 0)
+        return hits
+    }
+
+    private fun findContentMatches(file: File, queryLower: String): List<ContentSnippet> {
+        val out = ArrayList<ContentSnippet>(MAX_SNIPPETS)
+        runCatching {
+            file.bufferedReader().useLines { lines ->
+                var lineNum = 0
+                for (raw in lines) {
+                    lineNum++
+                    val trimmed = raw.trim()
+                    if (trimmed.isEmpty()) continue
+                    if (trimmed.lowercase().contains(queryLower)) {
+                        out += ContentSnippet(lineNum, trimmed.take(120))
+                        if (out.size >= MAX_SNIPPETS) break
+                    }
+                }
+            }
+        }
+        return out
+    }
+}
 
 /** File manager of one server's folder. Every path is confined to that folder. */
 @HiltViewModel
 class FilesViewModel @Inject constructor(
     savedState: SavedStateHandle,
     @ApplicationContext private val context: Context,
+    private val manager: dev.xcrafttm.hostlet.servers.ServerManager,
 ) : ViewModel() {
-    private val root = File(context.filesDir, "servers/${savedState.toRoute<ServerRoute>().id}").canonicalFile
+    private val serverId = savedState.toRoute<ServerRoute>().id
+    private val root = File(context.filesDir, "servers/$serverId").canonicalFile
+    private val backupDir = File(context.cacheDir, "editor-bak/$serverId")
     private val _ui = MutableStateFlow(FilesUi())
     val ui: StateFlow<FilesUi> = _ui
+    private var searchJob: Job? = null
+
+    private fun backupFile(path: String): File {
+        val safe = path.replace('/', '_').replace('\\', '_')
+        return File(backupDir, "$safe.bak")
+    }
 
     init { refresh() }
 
@@ -69,7 +184,7 @@ class FilesViewModel @Inject constructor(
         _ui.update { it.copy(entries = entries) }
     }
 
-    fun enter(name: String) { _ui.update { it.copy(path = child(name)) }; refresh() }
+    fun enter(name: String) { _ui.update { it.copy(path = child(name)) }; refresh(); rerunSearch() }
 
     /** Goes to the parent folder; false at the root. */
     fun up(): Boolean {
@@ -77,10 +192,46 @@ class FilesViewModel @Inject constructor(
         if (path.isEmpty()) return false
         _ui.update { it.copy(path = path.substringBeforeLast('/', "")) }
         refresh()
+        rerunSearch()
         return true
     }
 
-    fun goTo(path: String) { _ui.update { it.copy(path = path) }; refresh() }
+    fun goTo(path: String) { _ui.update { it.copy(path = path) }; refresh(); rerunSearch() }
+
+    fun setSearchQuery(query: String) {
+        _ui.update { it.copy(searchQuery = query) }
+        rerunSearch(debounce = true)
+    }
+
+    fun setSearchMode(mode: FileSearchMode) {
+        _ui.update { it.copy(searchMode = mode) }
+        rerunSearch(debounce = false)
+    }
+
+    fun clearSearch() {
+        searchJob?.cancel()
+        _ui.update { it.copy(searchQuery = "", searching = false, searchResults = emptyList()) }
+    }
+
+    private fun rerunSearch(debounce: Boolean = false) {
+        searchJob?.cancel()
+        val u = _ui.value
+        val q = u.searchQuery.trim()
+        if (q.isEmpty()) {
+            _ui.update { it.copy(searching = false, searchResults = emptyList()) }
+            return
+        }
+        val currentPath = u.path
+        val mode = u.searchMode
+        searchJob = viewModelScope.launch {
+            if (debounce) delay(220)
+            _ui.update { it.copy(searching = true) }
+            val results = withContext(Dispatchers.IO) {
+                FileSearcher.search(resolve(currentPath), root, q, mode, TEXT)
+            }
+            _ui.update { it.copy(searching = false, searchResults = results) }
+        }
+    }
 
     private fun work(block: suspend () -> Unit) = viewModelScope.launch {
         _ui.update { it.copy(busy = true, message = null) }
@@ -92,10 +243,13 @@ class FilesViewModel @Inject constructor(
     fun isText(entry: FileEntry) = !entry.directory && entry.size <= MAX_EDIT &&
         (entry.name.substringAfterLast('.', "").lowercase() in TEXT || entry.name in setOf("eula.txt", ".gitignore"))
 
-    fun open(name: String) = work {
-        val path = child(name)
+    fun open(name: String) = openPath(child(name))
+
+    /** Opens a file anywhere inside the server folder by its relative [path]. */
+    fun openPath(path: String, initialFilter: String = "") = work {
         val text = resolve(path).readText()
-        _ui.update { it.copy(open = OpenFile(path, text, text)) }
+        val hasBak = backupFile(path).isFile
+        _ui.update { it.copy(open = OpenFile(path, text, text, canRestore = hasBak, initialFilter = initialFilter)) }
     }
 
     fun edit(text: String) = _ui.update { it.copy(open = it.open?.copy(text = text)) }
@@ -103,8 +257,23 @@ class FilesViewModel @Inject constructor(
 
     fun save() = work {
         val open = _ui.value.open ?: return@work
-        resolve(open.path).writeText(open.text)
-        _ui.update { it.copy(open = open.copy(original = open.text)) }
+        val target = resolve(open.path)
+        if (target.isFile) {
+            backupDir.mkdirs()
+            runCatching { backupFile(open.path).writeText(target.readText()) }
+        }
+        target.writeText(open.text)
+        manager.markRestartNeeded(serverId)
+        _ui.update { it.copy(open = open.copy(original = open.text, canRestore = backupFile(open.path).isFile)) }
+    }
+
+    /** Restores the previous saved version of the currently open file into the editor. */
+    fun restoreBackup() = work {
+        val open = _ui.value.open ?: return@work
+        val bak = backupFile(open.path)
+        if (!bak.isFile) return@work
+        val previous = bak.readText()
+        _ui.update { it.copy(open = open.copy(text = previous)) }
     }
 
     fun createFolder(name: String) = work { check(resolve(child(name)).mkdirs()) { "could not create folder" } }

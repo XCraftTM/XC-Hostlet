@@ -50,9 +50,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DataObject
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
@@ -64,10 +68,18 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.text.font.FontFamily
+import dev.xcrafttm.hostlet.ui.common.Grouped
+import dev.xcrafttm.hostlet.ui.common.IconBadge
+import dev.xcrafttm.hostlet.ui.common.Tone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,9 +115,10 @@ private fun ProjectIcon(url: String?) {
 /** Plugins, mods and datapacks: installed files with updates, and the Modrinth store. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
+fun ContentTab(running: Boolean, onOpenConfig: ((String) -> Unit)? = null, vm: ContentViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf<String?>(null) }
+    var configPicker by remember { mutableStateOf<InstalledItem?>(null) }
     val kind = ui.kind
     if (kind == null) {
         Text(stringResource(R.string.content_none), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -157,9 +170,16 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
                             )
                         },
                         trailingContent = {
-                            if (item.update != null) {
-                                if ((item.projectId ?: item.file) in ui.busy) LoadingIndicator(Modifier.size(32.dp))
-                                else FilledTonalIconButton(onClick = { vm.update(item) }) { Icon(Icons.Rounded.Update, stringResource(R.string.content_update)) }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (onOpenConfig != null && item.configs.isNotEmpty()) {
+                                    FilledTonalIconButton(onClick = {
+                                        if (item.configs.size == 1) onOpenConfig(item.configs.first()) else configPicker = item
+                                    }) { Icon(Icons.Rounded.Tune, stringResource(R.string.content_config)) }
+                                }
+                                if (item.update != null) {
+                                    if ((item.projectId ?: item.file) in ui.busy) LoadingIndicator(Modifier.size(32.dp))
+                                    else FilledTonalIconButton(onClick = { vm.update(item) }) { Icon(Icons.Rounded.Update, stringResource(R.string.content_update)) }
+                                }
                             }
                         },
                     )
@@ -243,6 +263,10 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
             text = {
                 Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     Text(item.file, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (onOpenConfig != null && item.configs.isNotEmpty()) TextButton(onClick = {
+                        selected = null
+                        if (item.configs.size == 1) onOpenConfig(item.configs.first()) else configPicker = item
+                    }) { Text(stringResource(R.string.content_config)) }
                     if (item.projectId != null) TextButton(onClick = { vm.openProject(item.projectId); selected = null }) { Text(stringResource(R.string.content_page)) }
                     if (item.update != null) TextButton(onClick = { vm.update(item); selected = null }) { Text(stringResource(R.string.content_update_to, item.update.number)) }
                     TextButton(onClick = { vm.toggle(item); selected = null }) { Text(stringResource(if (item.enabled) R.string.content_disable else R.string.content_enable)) }
@@ -250,6 +274,16 @@ fun ContentTab(running: Boolean, vm: ContentViewModel = hiltViewModel()) {
                 }
             },
             confirmButton = { TextButton(onClick = { selected = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    configPicker?.let { item ->
+        ConfigPickerSheet(
+            item = item,
+            onDismiss = { configPicker = null },
+            onPick = { path ->
+                configPicker = null
+                onOpenConfig?.invoke(path)
+            },
         )
     }
         // The filters slide in from the left; the dimmed rest only closes them and passes no tap on.
@@ -416,5 +450,165 @@ private fun Pager(page: Int, pages: Int, go: (Int) -> Unit) {
             )
         }
         androidx.compose.material3.IconButton(enabled = page < pages - 1, onClick = { go(page + 1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.page_next)) }
+    }
+}
+
+/** Expressive bottom sheet to pick a plugin or mod config file, grouped by subfolder. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConfigPickerSheet(item: InstalledItem, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var query by remember { mutableStateOf("") }
+
+    // Common root directory (e.g. "plugins/BlueMap") shown once in the header.
+    val baseDir = remember(item.configs) {
+        val parents = item.configs.map { it.substringBeforeLast('/', "") }
+        val first = parents.firstOrNull().orEmpty()
+        if (first.isEmpty()) "" else {
+            val parts = first.split('/')
+            var common = parts
+            for (p in parents.drop(1)) {
+                val segs = p.split('/')
+                val n = minOf(common.size, segs.size)
+                var k = 0
+                while (k < n && common[k] == segs[k]) k++
+                common = common.take(k)
+            }
+            common.joinToString("/")
+        }
+    }
+
+    val filtered = remember(item.configs, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) item.configs else item.configs.filter { it.lowercase().contains(q) }
+    }
+
+    val grouped = remember(filtered, baseDir) {
+        val prefix = if (baseDir.isEmpty()) "" else "$baseDir/"
+        filtered.groupBy { path ->
+            val rel = path.removePrefix(prefix)
+            if ('/' in rel) rel.substringBeforeLast('/') else ""
+        }.entries.sortedBy { it.key.lowercase() }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            Modifier.fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (item.icon != null) ProjectIcon(item.icon)
+                else IconBadge(Icons.Rounded.Tune, tone = Tone.Primary, size = 40.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        item.title ?: item.file,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (baseDir.isNotEmpty()) {
+                        Text(
+                            baseDir,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        "${item.configs.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            if (item.configs.size > 6) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    placeholder = { Text(stringResource(R.string.content_config_search)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            val generalTitle = stringResource(R.string.content_config_general)
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                grouped.forEach { (folder, paths) ->
+                    val title = if (folder.isEmpty()) {
+                        if (grouped.size > 1) generalTitle else null
+                    } else {
+                        folder.split('/').joinToString(" › ") { ConfigDocument.humanLabel(it) }
+                    }
+                    Grouped(title = title) {
+                        paths.forEach { path ->
+                            val fileName = path.substringAfterLast('/')
+                            val stem = fileName.substringBeforeLast('.', fileName)
+                            val ext = fileName.substringAfterLast('.', "").uppercase()
+                            val (icon, tone) = when (ext) {
+                                "YML", "YAML" -> Icons.Rounded.Tune to Tone.Primary
+                                "CONF" -> Icons.Rounded.Description to Tone.Tertiary
+                                "JSON" -> Icons.Rounded.DataObject to Tone.Secondary
+                                else -> Icons.Rounded.Settings to Tone.Secondary
+                            }
+                            row(onClick = { onPick(path) }) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    IconBadge(icon, tone = tone, size = 36.dp)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            ConfigDocument.humanLabel(stem),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            fileName,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (ext.isNotEmpty()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        ) {
+                                            Text(
+                                                ext,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+                                    Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
