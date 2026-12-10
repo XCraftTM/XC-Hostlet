@@ -30,6 +30,35 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Pure schedule timing & countdown helpers (unit-testable without Android). */
+object ScheduleMatcher {
+    /** Maps [Calendar.DAY_OF_WEEK] (Sun=1, Mon=2 .. Sat=7) to our bitmask index (Mon=0 .. Sun=6). */
+    fun dayBit(calendarDayOfWeek: Int): Int = when (calendarDayOfWeek) {
+        Calendar.MONDAY -> 0
+        Calendar.TUESDAY -> 1
+        Calendar.WEDNESDAY -> 2
+        Calendar.THURSDAY -> 3
+        Calendar.FRIDAY -> 4
+        Calendar.SATURDAY -> 5
+        Calendar.SUNDAY -> 6
+        else -> 0
+    }
+
+    fun matchesDay(daysMask: Int, calendarDayOfWeek: Int): Boolean {
+        val effective = if (daysMask <= 0) ScheduleEntity.ALL_DAYS else daysMask
+        return (effective and (1 shl dayBit(calendarDayOfWeek))) != 0
+    }
+
+    /** Returns `(announceSeconds, waitMs)` steps for a Restart/Stop countdown of [warnSeconds]. */
+    fun countdownSteps(warnSeconds: Int): List<Pair<Int, Long>> = when {
+        warnSeconds <= 0 -> emptyList()
+        warnSeconds <= 15 -> listOf(warnSeconds to warnSeconds * 1_000L)
+        warnSeconds <= 30 -> listOf(30 to 20_000L, 10 to 10_000L)
+        warnSeconds <= 60 -> listOf(60 to 30_000L, 30 to 20_000L, 10 to 10_000L)
+        else -> listOf(warnSeconds to (warnSeconds - 60) * 1_000L, 60 to 30_000L, 30 to 20_000L, 10 to 10_000L)
+    }
+}
+
 /** One reading of a running server. */
 data class Sample(
     val time: Long, val cpuPercent: Float, val memoryMb: Int, val players: Int,
@@ -243,15 +272,18 @@ class Automation @Inject constructor(
                 _history.update { it + (id to (it[id].orEmpty() + sample).takeLast(MAX_SAMPLES)) }
             }
 
+            val dayOfWeek = calendar.get(Calendar.DAY_OF_WEEK)
             for (s in schedules.enabled(id)) {
                 val due = if (s.everyMinutes > 0) {
                     now - maxOf(lastRun[s.id] ?: 0, process.startedAt) >= s.everyMinutes * 60_000L
-                } else minute == s.atMinute && lastDay[s.id] != day
+                } else {
+                    minute == s.atMinute && lastDay[s.id] != day && ScheduleMatcher.matchesDay(s.daysMask, dayOfWeek)
+                }
                 if (!due) continue
                 lastRun[s.id] = now
                 lastDay[s.id] = day
                 if (s.skipEmpty && empty) continue
-                run(id, s, empty)
+                run(id, s, empty, now)
             }
 
             val since = emptySince[id]
@@ -301,19 +333,37 @@ class Automation @Inject constructor(
         problem("storage".hashCode(), context.getString(R.string.notify_storage_title), context.getString(R.string.notify_storage, ServerSizes.format(free)))
     }
 
-    private fun run(id: Long, s: ScheduleEntity, empty: Boolean) {
+    /** Triggers a scheduled task immediately from the UI (e.g. to test it). */
+    fun runNow(id: Long, task: ScheduleEntity) {
+        val now = System.currentTimeMillis()
+        val empty = _players.value[id].isNullOrEmpty()
+        run(id, task, empty, now)
+    }
+
+    private fun run(id: Long, s: ScheduleEntity, empty: Boolean, now: Long = System.currentTimeMillis()) {
+        if (s.id > 0) scope.launch { runCatching { schedules.setLastRun(s.id, now) } }
         when (s.action) {
             ScheduleAction.Save -> manager.requestSend(id, "save-all")
-            ScheduleAction.Announce -> if (s.text.isNotBlank()) manager.requestSend(id, "say ${s.text.trim()}")
-            ScheduleAction.Command -> if (s.text.isNotBlank()) manager.requestSend(id, s.text.trim().removePrefix("/"))
-            ScheduleAction.Backup -> exclusive(id) { backups.create(id, keep = KEEP_BACKUPS) }
+            ScheduleAction.Announce -> s.text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
+                manager.requestSend(id, "say $line")
+            }
+            ScheduleAction.Command -> s.text.lineSequence().map { it.trim().removePrefix("/") }.filter { it.isNotEmpty() }.forEach { cmd ->
+                manager.requestSend(id, cmd)
+            }
+            ScheduleAction.Backup -> exclusive(id) { backups.create(id, keep = s.keepBackups.coerceAtLeast(0)) }
             ScheduleAction.Restart -> exclusive(id) {
-                // Players get a countdown; an empty server restarts right away.
-                if (!empty) for ((seconds, wait) in listOf(60 to 30_000L, 30 to 20_000L, 10 to 10_000L)) {
+                if (!empty) for ((seconds, wait) in ScheduleMatcher.countdownSteps(s.warnSeconds)) {
                     manager.send(id, "say " + context.getString(R.string.restart_warning, seconds))
                     delay(wait)
                 }
                 if (manager.process(id).state.value == ServerState.Running) manager.restart(id)
+            }
+            ScheduleAction.Stop -> exclusive(id) {
+                if (!empty) for ((seconds, wait) in ScheduleMatcher.countdownSteps(s.warnSeconds)) {
+                    manager.send(id, "say " + context.getString(R.string.stop_warning, seconds))
+                    delay(wait)
+                }
+                if (manager.process(id).state.value == ServerState.Running) manager.stop(id)
             }
         }
     }
